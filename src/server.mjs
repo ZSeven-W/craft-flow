@@ -94,8 +94,9 @@ import {
 import { createFlowStudio } from "./engines/flow-studio.mjs";
 import { resultMonitor, trackMusic, trackOriginal } from "./engines/flow-background.mjs";
 import { createMacFlow } from "./engines/flow-mac.mjs";
-import { macDownloads, windowsDownloads } from "./engines/flow-windows-downloads.mjs";
+import { macDownloads, windowsDownloads, linuxDownloads } from "./engines/flow-windows-downloads.mjs";
 import { createWindowsFlowDriver } from "./engines/flow-windows.mjs";
+import { linuxClient } from "./engines/flow-linux-client.mjs";
 import { accountBook } from "./engines/flow-account-book.mjs";
 import { macProjectBookmark } from "./engines/flow-mac-start.mjs";
 import { macReceipt } from "./engines/flow-receipt.mjs";
@@ -198,13 +199,17 @@ const studioMusic = createFlowMusic({
 });
 const flowStudio = createFlowStudio(DATA_DIR);
 const windowsFolders=process.platform==="win32" ? windowsDownloads(DATA_DIR,atomicWriteJson) : null;
+const linuxFolders=process.platform==="linux" ? linuxDownloads(DATA_DIR,atomicWriteJson) : null;
 const windowsFlow=windowsFolders ? createWindowsFlowDriver({folders:windowsFolders}) : null;
-const desktopFolders=windowsFolders || (process.platform==="darwin" ? macDownloads(DATA_DIR,atomicWriteJson) : null);
+const linuxFlow=linuxFolders ? createWindowsFlowDriver({withClient:linuxClient(),folders:linuxFolders,platform:"linux"}) : null;
+const bridgeFlow=windowsFlow || linuxFlow;
+const desktopFolders=windowsFolders || linuxFolders || (process.platform==="darwin" ? macDownloads(DATA_DIR,atomicWriteJson) : null);
 const folderActions=windowsFolders ? ["windowsPickDownloads","windowsResetDownloads"] :
+  linuxFolders ? ["linuxPickDownloads","linuxResetDownloads"] :
   desktopFolders ? ["macPickDownloads","macResetDownloads"] : [];
 const desktopFlow = createMacFlow({
-  folders:windowsFlow ? undefined : desktopFolders,
-  ...windowsFlow,
+  folders:bridgeFlow ? undefined : desktopFolders,
+  ...bridgeFlow,
   book:accountBook(DATA_DIR,atomicWriteJson),
   bookmark:macProjectBookmark(DATA_DIR,atomicWriteJson),
   receipt:macReceipt(DATA_DIR,atomicWriteJson),
@@ -6758,7 +6763,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
         else if (String(args.action).startsWith("browser")) result = await flowBrowser.app(args, save);
         else if (desktopFolders && folderActions.includes(args.action))
           result = {downloads:await desktopFolders.change(args.action,signal)};
-        else if (windowsFlow || String(args.action).startsWith("mac") || String(args.linkId).startsWith("mac-") ||
+        else if (bridgeFlow || String(args.action).startsWith("mac") || String(args.linkId).startsWith("mac-") ||
                  (args.action === "status" && desktopFlow.active())) {
           const resumed=args.action==="status" && await mediaMonitor.take(projectId);
           result = await desktopFlow.request(args, options);
@@ -6772,7 +6777,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
           if (args.action === "status" || args.action === "disconnect") result.mac = await desktopFlow.support(signal);
         }
         if(desktopFolders && result && !String(args.action).startsWith("browser")){
-          result={...result,desktop:windowsFlow?"windows":"mac"};
+          result={...result,desktop:windowsFlow?"windows":linuxFlow?"linux":"mac"};
           if(args.action==="status" || result.connected)result.downloads=desktopFolders.label();
         }
       }

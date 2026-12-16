@@ -66,6 +66,15 @@ if (fs.existsSync(srcPlaza)) {
   fs.cpSync(srcPlaza, dstPlaza, { recursive: true });
 }
 
+const srcLinuxHelper = path.join(ROOT, "native", "linux", "flow-ui.py");
+const dstLinuxDir = path.join(DIST, "linux");
+if (fs.existsSync(srcLinuxHelper)) {
+  fs.mkdirSync(dstLinuxDir, { recursive: true });
+  const dstLinuxHelper = path.join(dstLinuxDir, "flow-ui.py");
+  fs.copyFileSync(srcLinuxHelper, dstLinuxHelper);
+  fs.chmodSync(dstLinuxHelper, 0o755);
+}
+
 const serverKb = (fs.statSync(path.join(DIST, "server.cjs")).size / 1024).toFixed(1);
 const htmlKb = (fs.statSync(outHtmlPath).size / 1024).toFixed(1);
 console.log(`[craft-flow build] dist/server.cjs (${serverKb} KB) | dist/app.html (${htmlKb} KB) | dist/workflows + dist/plaza copied`);

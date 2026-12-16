@@ -7,6 +7,7 @@ import { inspectMusic } from "./music-file.mjs";
 import { watchMusicOriginal } from "./flow-download.mjs";
 import { createMusicWindows } from "./flow-music-windows.mjs";
 import { createMusicMac } from "./flow-music-mac.mjs";
+import { linuxClient } from "./flow-linux-client.mjs";
 
 const digest = value => createHash("sha256").update(value).digest("hex");
 const identity = page => digest(JSON.stringify([page.profile, page.ref.url]));
@@ -20,7 +21,7 @@ const samePage = (a, b) => a.profile === b.profile && a.model === b.model &&
 // Bind all billing decisions to a private in-memory record. The UI never
 // supplies a Chrome target, a download path, a balance or a site account.
 export function createFlowMusic({directory, verifyProject, save, mac,
-    driver = mac ?? (process.platform==="win32" ? createMusicWindows() : createMusicMac()),
+    driver = mac ?? (process.platform==="win32" ? createMusicWindows() : process.platform==="linux" ? createMusicWindows({withClient:linuxClient({timeout:45_000})}) : createMusicMac()),
     downloads,
     now = Date.now, watch = watchMusicOriginal, results = {
       async find(page, job, signal) {

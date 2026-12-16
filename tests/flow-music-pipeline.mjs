@@ -27,6 +27,11 @@ export async function replayMusicPipeline(dir, bytes, clientFor) {
         replaced = true;
         return {contents:src, loader:"js", resolveDir:path.dirname(file)};
       });
+      builder.onLoad({filter:/flow-music\.mjs$/}, ({path:file}) => {
+        const src = fs.readFileSync(file,"utf8")
+          .replace(/process\.platform\s*===\s*"(?:win32|linux)"/g, "false");
+        return {contents:src, loader:"js", resolveDir:path.dirname(file)};
+      });
     }}],
   });
   assert.ok(replaced);

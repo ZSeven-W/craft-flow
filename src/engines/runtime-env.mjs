@@ -35,6 +35,18 @@ export function installedWindowsChrome() {
   });
 }
 
+const linuxChrome = process.platform === "linux" ? [
+  process.env.CRAFT_FLOW_CHROME_PATH,
+  "/usr/bin/google-chrome",
+  "/usr/bin/chromium",
+  "/usr/bin/chromium-browser",
+  "/snap/bin/chromium",
+].filter(Boolean) : [];
+
+export function installedLinuxChrome() {
+  return linuxChrome.find(p => isExecutableFile(p)) || null;
+}
+
 const CHROME_CANDIDATES = [
   process.env.CRAFT_FLOW_CHROME_PATH,
   ...windowsChrome,
@@ -196,8 +208,8 @@ export function getRuntimeHealth(forceRefresh = false) {
   const nodeMajor = Number(String(process.versions.node || "0").split(".")[0]) || 0;
 
   cachedHealth = {
-    musicSession: ["darwin","win32"].includes(process.platform),
-    backgroundMusic: ["darwin","win32"].includes(process.platform),
+    musicSession: ["darwin","win32","linux"].includes(process.platform),
+    backgroundMusic: ["darwin","win32","linux"].includes(process.platform),
     nodeVersion: process.versions.node,
     nodeSupported: nodeMajor >= 20,
     pythonPath: py.path,

@@ -3,6 +3,7 @@ import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {join,win32,posix} from "node:path";
 import {pickWindowsDownloads} from "./flow-windows-client.mjs";
+import {pickLinuxDownloads} from "./flow-linux-client.mjs";
 
 const folderError=()=>new Error("无法使用该下载文件夹。请重新选择 Chrome 下载到的本地文件夹，或恢复默认位置。");
 const validWindows=value=>typeof value==="string" && /^[A-Z]:\\[^\\]/i.test(value) &&
@@ -28,6 +29,13 @@ export function windowsDownloads(dataDir,write,options={}){
   return folderPreference(dataDir,write,"windows",win32,validWindows,{
     pick:pickWindowsDownloads,
     check:dir=>lstatSync(dir).isDirectory() && realpathSync.native(dir).toLowerCase()===dir.toLowerCase(),
+    ...options
+  });
+}
+export function linuxDownloads(dataDir,write,options={}){
+  return folderPreference(dataDir,write,"linux",posix,validMac,{
+    pick:pickLinuxDownloads,
+    check:dir=>lstatSync(dir).isDirectory() && realpathSync.native(dir)===dir,
     ...options
   });
 }

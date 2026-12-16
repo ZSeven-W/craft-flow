@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { openBrowser } from "./system-browser.mjs";
 import { openWindowsChrome } from "./flow-windows-client.mjs";
+import { openLinuxChrome } from "./flow-linux-client.mjs";
 import { MAX_AUDIO_PREVIEW_BYTES as MAX_MUSIC_BYTES } from "../audio-preview.mjs";
 
 // Let the site restore the selected account's conversation. Never persist a
@@ -10,12 +11,13 @@ import { MAX_AUDIO_PREVIEW_BYTES as MAX_MUSIC_BYTES } from "../audio-preview.mjs
 const FLOW_MUSIC_URL = "https://www.flowmusic.app/session";
 
 export async function openFlowMusic(open = process.platform === "win32" ? openWindowsChrome
+  : process.platform === "linux" ? openLinuxChrome
   : url => openBrowser(url, {macChrome:true})) {
   try {
     await open(FLOW_MUSIC_URL);
     return { opened: true };
   } catch {
-    throw new Error((["darwin","win32"].includes(process.platform) ? "请在常用 Chrome 打开 " : "请在浏览器打开 ") + FLOW_MUSIC_URL);
+    throw new Error((["darwin","win32","linux"].includes(process.platform) ? "请在常用 Chrome 打开 " : "请在浏览器打开 ") + FLOW_MUSIC_URL);
   }
 }
 

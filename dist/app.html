@@ -3483,8 +3483,7 @@ input[type="range"]::-moz-range-thumb {
     <div id="app" class="cf-app"></div>
     <div id="modal-root"></div>
     <div id="toasts" class="cf-toasts" role="status" aria-live="polite"></div>
-    <script>"use strict";
-(() => {
+    <script>(() => {
   var __defProp = Object.defineProperty;
   var __export = (target, all) => {
     for (var name in all)
@@ -29086,6 +29085,7 @@ container holding the app. Specify either width or maxWidth, and either height o
     let draftOwner;
     let accounts;
     let windows = false;
+    let desktopKind = "mac";
     let downloads;
     let connection = { connected: false };
     const selection = { image: "", video: "" };
@@ -29099,9 +29099,12 @@ container holding the app. Specify either width or maxWidth, and either height o
       host.clearFlowPrompts();
     }
     function updateConnection(result, switching = false) {
-      if (result.desktop) windows = result.desktop === "windows";
+      if (result.desktop) {
+        desktopKind = result.desktop === "windows" ? "windows" : result.desktop === "linux" ? "linux" : "mac";
+        windows = desktopKind === "windows";
+      }
       if (result.downloads) downloads = result.downloads;
-      else if (windows && !downloads) downloads = { custom: false };
+      else if ((windows || desktopKind === "linux") && !downloads) downloads = { custom: false };
       if (result.linkId !== connection.linkId || result.account?.email !== connection.account?.email) {
         selection.image = selection.video = "";
         delete models.image;
@@ -29777,8 +29780,9 @@ container holding the app. Specify either width or maxWidth, and either height o
     }
     function downloadFolder(disabled) {
       if (!downloads || setup || tracking || accounts) return "";
-      const prefix = windows ? "windows" : "mac";
-      const folder = downloads.invalid ? t("\u8BF7\u91CD\u65B0\u9009\u62E9", "Choose again") : downloads.custom ? downloads.name : !windows ? t("Mac \u7684\u300C\u4E0B\u8F7D\u300D\u6587\u4EF6\u5939", "Mac Downloads") : t("Windows \u7684\u300C\u4E0B\u8F7D\u300D\u6587\u4EF6\u5939", "Windows Downloads");
+      const prefix = desktopKind;
+      const defaultLabel = desktopKind === "windows" ? t("Windows \u7684\u300C\u4E0B\u8F7D\u300D\u6587\u4EF6\u5939", "Windows Downloads") : desktopKind === "linux" ? t("Linux \u7684\u300C\u4E0B\u8F7D\u300D\u6587\u4EF6\u5939", "Linux Downloads") : t("Mac \u7684\u300C\u4E0B\u8F7D\u300D\u6587\u4EF6\u5939", "Mac Downloads");
+      const folder = downloads.invalid ? t("\u8BF7\u91CD\u65B0\u9009\u62E9", "Choose again") : downloads.custom ? downloads.name : defaultLabel;
       return `<div class="cf-flow-row" data-download-folder>
       <span>${t("Chrome \u4E0B\u8F7D\u4F4D\u7F6E", "Chrome downloads")} \xB7 <bdi>${host.escape(folder || "")}</bdi></span>
       <button type="button" class="cf-chip" data-download-action="${prefix}PickDownloads" ${disabled}>${pending === prefix + "PickDownloads" ? t("\u9009\u62E9\u4E2D\u2026", "Choosing\u2026") : t("\u9009\u62E9\u6587\u4EF6\u5939", "Choose folder")}</button>
