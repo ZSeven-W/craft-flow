@@ -43,6 +43,7 @@ export function flowStudioPanel(host: FlowHost) {
   // Both desktop adapters use the original mac* protocol. The host, not
   // the browser rendering this view, selects the adapter for this session.
   let windows = false;
+  let desktopKind: "mac" | "windows" | "linux" = "mac";
   type Downloads = {custom:boolean; name?:string; invalid?:boolean};
   let downloads:Downloads | undefined;
   let connection: {
@@ -65,9 +66,12 @@ export function flowStudioPanel(host: FlowHost) {
     host.clearFlowPrompts();
   }
   function updateConnection(result: typeof connection, switching = false) {
-    if (result.desktop) windows = result.desktop === "windows";
+    if (result.desktop) {
+      desktopKind = result.desktop === "windows" ? "windows" : result.desktop === "linux" ? "linux" : "mac";
+      windows = desktopKind === "windows";
+    }
     if (result.downloads) downloads = result.downloads;
-    else if (windows && !downloads) downloads = {custom:false};
+    else if ((windows || desktopKind === "linux") && !downloads) downloads = {custom:false};
     if (result.linkId !== connection.linkId || result.account?.email !== connection.account?.email) {
       selection.image = selection.video = "";
       delete models.image; delete models.video;
@@ -772,9 +776,14 @@ export function flowStudioPanel(host: FlowHost) {
   }
   function downloadFolder(disabled:string) {
     if (!downloads || setup || tracking || accounts) return "";
-    const prefix = windows ? "windows" : "mac";
+    const prefix = desktopKind;
+    const defaultLabel = desktopKind === "windows"
+      ? t("Windows 的「下载」文件夹","Windows Downloads")
+      : desktopKind === "linux"
+        ? t("Linux 的「下载」文件夹","Linux Downloads")
+        : t("Mac 的「下载」文件夹","Mac Downloads");
     const folder = downloads.invalid ? t("请重新选择","Choose again") :
-      downloads.custom ? downloads.name : !windows ? t("Mac 的「下载」文件夹","Mac Downloads") : t("Windows 的「下载」文件夹","Windows Downloads");
+      downloads.custom ? downloads.name : defaultLabel;
     return `<div class="cf-flow-row" data-download-folder>
       <span>${t("Chrome 下载位置","Chrome downloads")} · <bdi>${host.escape(folder || "")}</bdi></span>
       <button type="button" class="cf-chip" data-download-action="${prefix}PickDownloads" ${disabled}>${pending===prefix+"PickDownloads" ? t("选择中…","Choosing…") : t("选择文件夹","Choose folder")}</button>

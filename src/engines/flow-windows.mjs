@@ -23,7 +23,7 @@ const validateUrl=url=>{
 
 // The MCP service owns approvals, local project IDs, recovery and selection.
 // This driver only understands one visible Flow page and a single operation.
-export function createWindowsFlowDriver({withClient=windowsClient(),sleep=wait,now=Date.now,folders,watchOriginal=watchFlowOriginal}={}){
+export function createWindowsFlowDriver({withClient=windowsClient(),sleep=wait,now=Date.now,folders,watchOriginal=watchFlowOriginal,platform="win32"}={}){
   async function run(q,signal){
     signal?.throwIfAborted();
     try{return await withClient(async client=>{
@@ -33,7 +33,10 @@ export function createWindowsFlowDriver({withClient=windowsClient(),sleep=wait,n
         signal?.throwIfAborted();
         if(value?.error==="PERMISSION"){
           if(q.op==="support")return {mac:"permission"};
-          throw Object.assign(new Error("无法访问 Chrome 窗口。请用普通用户权限打开 Antigravity 和 Chrome，再检查连接。"),{macCode:"PERMISSION"});
+          const msg=platform==="linux"
+            ? "无法访问 Chrome 窗口。请确认系统已启用 AT-SPI2 无障碍服务与 python3-gi，并重新检查连接。"
+            : "无法访问 Chrome 窗口。请用普通用户权限打开 Antigravity 和 Chrome，再检查连接。";
+          throw Object.assign(new Error(msg),{macCode:"PERMISSION"});
         }
         if(value?.error)fail(value.error);
         if(!value)fail("CONTROL");
@@ -335,6 +338,11 @@ export function createWindowsFlowDriver({withClient=windowsClient(),sleep=wait,n
   }
   async function downloadsDirectory(signal){
     const downloads=folders?.resolve() ?? (await withClient(client=>client.call("support"),signal)).downloads;
+    if(platform==="linux"){
+      if(typeof downloads!=="string" || !downloads.startsWith("/") ||
+         !path.posix.isAbsolute(downloads) || path.posix.parse(downloads).root===downloads)fail("ORIGINAL");
+      return downloads;
+    }
     if(typeof downloads!=="string" || !/^[A-Z]:[\\/]/i.test(downloads) ||
        !path.win32.isAbsolute(downloads) || path.win32.parse(downloads).root===downloads)fail("ORIGINAL");
     return downloads;
