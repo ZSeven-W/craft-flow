@@ -66,9 +66,9 @@ function execute(q) {
     const bar=ax(app,"AXMenuBar"), choices=[];
     if(!bar)stop("WINDOW");
     for(const file of list(bar,"AXChildren")){
-      if(!/^(File|文件)$/.test(label(file)))continue;
+      if(!/^(File|文件|檔案)$/.test(label(file)))continue;
       for(const menu of list(file,"AXChildren"))for(const item of list(menu,"AXChildren")){
-        if(/^(New Window|打开新的窗口|新建窗口|新窗口)$/.test(label(item)))choices.push(item);
+        if(/^(New Window|打开新的窗口|新建窗口|新窗口|新增視窗)$/.test(label(item)))choices.push(item);
       }
     }
     const target=unique(choices,"WINDOW");
@@ -77,8 +77,13 @@ function execute(q) {
       delay(.15);
       const current=list(app,"AXWindows");
       const added=current.filter(w=>!windows.some(old=>key(old)===key(w)));
-      if(added.length===1 && key(current[0])===key(added[0]) &&
-        /^(?:New Tab|新标签页|新分頁)\s*[-–]\s*Google Chrome$/.test(val(added[0],"AXTitle")||"")){
+      const sub=added.length===1 ? val(added[0],"AXSubrole") : null;
+      const title=added.length===1 ? (val(added[0],"AXTitle")||"") : "";
+      const incognito=/[（(](?:Incognito|无痕模式?|無痕模式?)[)）]|^(?:New Incognito Tab|无痕式新标签页|無痕式新分頁)\b/i.test(title);
+      const isNewTab=/^(?:New Tab|新标签页|新分頁)\s*[-–]\s*Google Chrome(?:\s*[-–]\s*.+)?$/.test(title);
+      const isOtherNewTab=i>=6 && /\S\s*[-–]\s*Google Chrome(?:\s*[-–]\s*.+)?$/.test(title);
+      if(added.length===1 && key(current[0])===key(added[0]) && (!sub || sub==="AXStandardWindow") &&
+        !incognito && (isNewTab || isOtherNewTab)){
         const target={pid:pid,window:key(added[0]),source:source && source.id};
         return {target:target};
       }
@@ -198,28 +203,45 @@ function execute(q) {
   if(q.op==="new" || (q.op==="follow" && home.test(url))){
     if(!q.target || !home.test(url))stop("CHANGED");
     if(q.url || q.created)return {waiting:true};
-    const buttons=[];
-    let count=0, projects=false, blocked=false, welcome=false;
-    function check(e,d){
-      if(d>40 || ++count>1800)stop("PAGE");
-      const role=val(e,"AXRole");
-      if(!role || ["AXWebArea","AXTextField","AXTextArea","AXStaticText","AXImage","AXLink"].includes(role))return;
-      if(role==="AXButton"){
-        if(/^(Get started|开始使用|開始使用)$/i.test(label(e)))welcome=true;
-        if(/^(New project|新建项目|创建项目|新项目)$/i.test(label(e)) && val(e,"AXEnabled")===true)buttons.push(e);
-        return;
+    function scanHome(){
+      guard();
+      const buttons=[], tabs=[];
+      let count=0, blocked=false, welcome=false;
+      function check(e,d){
+        if(d>40 || ++count>1800)stop("PAGE");
+        const role=val(e,"AXRole");
+        if(!role || ["AXWebArea","AXTextField","AXTextArea","AXStaticText","AXImage","AXLink"].includes(role))return;
+        if(role==="AXButton"){
+          if(/^(Get started|开始使用|開始使用)$/i.test(label(e)))welcome=true;
+          if(/^(New project|新建项目|创建项目|新项目)$/i.test(label(e)) && val(e,"AXEnabled")===true)buttons.push(e);
+          return;
+        }
+        if(role==="AXRadioButton" && /^(Projects|项目|專案)$/.test(label(e)))tabs.push(e);
+        if(role==="AXDialog" || role==="AXSheet" || role==="AXMenu" || val(e,"AXModal")===true)blocked=true;
+        for(const c of list(e,"AXChildren"))check(c,d+1);
       }
-      if(role==="AXRadioButton" && /^(Projects|项目|專案)$/.test(label(e)))projects=true;
-      if(role==="AXDialog" || role==="AXSheet" || role==="AXMenu" || val(e,"AXModal")===true)blocked=true;
-      for(const c of list(e,"AXChildren"))check(c,d+1);
+      for(const c of list(doc,"AXChildren"))check(c,0);
+      return {buttons:buttons,tabs:tabs,blocked:blocked,welcome:welcome};
     }
-    for(const c of list(doc,"AXChildren"))check(c,0);
-    if(welcome)return {waiting:true,welcome:true};
-    if(blocked || !projects || buttons.length!==1)return {waiting:true};
+    let state=scanHome();
+    if(state.welcome)return {waiting:true,welcome:true};
+    const unselectedProjects=state.tabs.length===1 && val(state.tabs[0],"AXEnabled")===true && val(state.tabs[0],"AXValue")===0;
+    const ready=!state.blocked && state.tabs.length>0 && (state.buttons.length===1 || (state.buttons.length===0 && unselectedProjects));
+    if(!ready)return {waiting:true};
     const homeDoc=key(doc)+"/"+url.split("?")[0];
     if(q.op==="follow")return {homeDoc:homeDoc};
     if(q.homeDoc!==homeDoc)stop("CHANGED");
-    press(buttons[0]);
+    if(state.buttons.length===0 && unselectedProjects){
+      press(state.tabs[0]);
+      for(let i=0;i<16;i++){
+        delay(.15);
+        state=scanHome();
+        if(state.welcome || state.blocked)stop("CHANGED");
+        if(state.buttons.length===1)break;
+      }
+    }
+    if(state.buttons.length!==1)stop("CONTROL");
+    press(state.buttons[0]);
     return {created:true};
   }
   function snapshot(){
@@ -246,7 +268,7 @@ function execute(q) {
         return;
       }
       const name=label(e);
-      const node={role:role,name:name,e:e};
+      const node={role:role,name:name,e:e,level:role==="AXHeading"?val(e,"AXValue"):undefined};
       if(role==="AXGroup" && /^(Account settings|账号设置|帳戶設定|帳號設定)$/i.test(name)){
         panels.push(e);
         return;
@@ -269,7 +291,9 @@ function execute(q) {
     const get=(role,re)=>unique(find(role,re),"CONTROL").e;
     if(q.op==="follow" && find("AXButton",/^(Get started|开始使用|開始使用)$/i).length &&
        !find("AXButton",/^(Start generation|开始生成)$/i).length)return {welcome:true};
-    const title=unique(find("AXHeading",/^.{1,160}$/),"PAGE").name;
+    const headings=find("AXHeading",/^.{1,160}$/);
+    const primary=headings.filter(n=>n.level===1);
+    const title=unique(primary.length?primary:headings,"PAGE").name;
     if(ref && (q.op!=="account" || ref.title!==undefined) && title!==ref.title)stop("CHANGED");
     return {get:get,find:find,title:title,items:items,radio:radio,text:text,pending:pending,panels:panels};
   }
@@ -460,7 +484,7 @@ function execute(q) {
   const model=q.mode==="video" ? "Omni 1.2 Flash":"Nano Banana 3";
   function price(s) {
     if(!selected(s,mode)||!selected(s,one)||s.find("AXMenuItem",/.*/).length)stop("COST");
-    const link=unique(s.find("AXLink",/^\d+(?:,\d{3})*\s*(?:AI\s*)?(credits?|积分|点数)$/i),"COST");
+    const link=unique(s.find("AXLink",/^\d+(?:,\d{3})*\s*(?:(?:个|個)\s*)?(?:AI\s*)?(credits?|积分|積分|点数|點數)$/i),"COST");
     const credits=Number(link.name.replace(/[^\d]/g,""));
     const settings=s.radio.filter(v=>!one.test(v)&&!mode.test(v));
     const aspect=s.find("AXPopUpButton",/^(Aspect ratio|宽高比|画幅)[：:]/i);

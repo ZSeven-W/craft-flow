@@ -108,7 +108,7 @@ export function priceFor(page,mode,model,fail) {
   const selected=page.find("RadioButton").filter(n=>n.selected===true);
   if(page.menu || selected.filter(n=>mode.test(n.name)).length!==1 ||
      selected.filter(n=>labels.one.test(n.name)).length!==1)fail("COST");
-  const link=page.get("Hyperlink",/^\d+(?:,\d{3})*\s*(?:AI\s*)?(credits?|积分|点数)$/i,"COST");
+  const link=page.get("Hyperlink",/^\d+(?:,\d{3})*\s*(?:(?:个|個)\s*)?(?:AI\s*)?(credits?|积分|積分|点数|點數)$/i,"COST");
   const credits=Number(link.name.replace(/\D/g,""));
   const settings=selected.map(n=>n.name).filter(v=>!mode.test(v)&&!labels.one.test(v));
   const aspect=page.find(["Button","ComboBox"],/^(Aspect ratio|宽高比|画幅)[：:]/i);

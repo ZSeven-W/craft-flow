@@ -171,7 +171,7 @@ export function musicSession(q, ui) {
     const amounts = [], tiers = [];
     for (const row of inner) {
       if (row.role !== "AXLink" && row.role !== "AXMenuItem") continue;
-      const amount = /^(\d{1,3}(?:,\d{3})+|\d+)\s*(?:credits?|积分|点数|點數)$/i.exec(row.label);
+      const amount = /^(\d{1,3}(?:,\d{3})+|\d+)\s*(?:(?:个|個)\s*)?(?:credits?|积分|積分|点数|點數)$/i.exec(row.label);
       if (amount) amounts.push({role:row.role, value:Number(amount[1].replace(/,/g, ""))});
       const plan = /^(?:avatar\s+)?(\S+)\s+(MEMBER|PLUS|STARTER|FREE)$/i.exec(row.label);
       if (plan) tiers.push({role:row.role, value:plan[1] === profile ? plan[2].toUpperCase() : null});

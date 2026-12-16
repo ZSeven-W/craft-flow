@@ -3,8 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import vm from "node:vm";
 import {createMacFlow} from "../src/engines/flow-mac.mjs";
 import {canonicalProject, macProjectBookmark} from "../src/engines/flow-mac-start.mjs";
+import {macScript} from "../src/engines/flow-mac-ui.mjs";
 
 const origin="https://flow.google.com/";
 const id="11111111-1111-1111-1111-111111111111";
@@ -437,4 +439,242 @@ test("Existing home may be selected directly; a changed account or window invali
   assert.equal(bookmark.read(),scoped);
   assert.deepEqual(opened,[]);
   assert.equal(calls.filter(s=>s==="new").length,1);
+});
+
+function runMacWindowScript({fileMenu="File",newWindowItem="New Window",newTitle,subrole="AXStandardWindow"}) {
+  const nsArray=items=>({count:items.length,objectAtIndex:i=>items[i]});
+  const makeNode=(hash,attrs)=>({__hash:hash,attrs});
+  const existingWindow=makeNode(101,{AXTitle:"Existing - Google Chrome - Work",AXSubrole:"AXStandardWindow"});
+  const windows=[existingWindow];
+  let created=null;
+  const menuItem=makeNode(12,{AXTitle:newWindowItem,AXEnabled:true});
+  const menu=makeNode(11,{AXChildren:nsArray([menuItem])});
+  const file=makeNode(10,{AXTitle:fileMenu,AXChildren:nsArray([menu])});
+  const menuBar=makeNode(9,{AXChildren:nsArray([file])});
+  const chromeApp=makeNode(1,{AXMenuBar:menuBar});
+  const chromeProc={processIdentifier:4242,activationPolicy:0,active:false,bundleURL:{path:"/Applications/Google Chrome.app"}};
+  const payload=JSON.stringify({op:"window",url:"https://flow.google.com/"});
+  const ctx={
+    ObjC:{import(){},unwrap:v=>v,castRefToObject:v=>v},
+    Ref:()=>[],
+    delay(){},
+    $:Object.assign(v=>v,{
+      NSUTF8StringEncoding:4,
+      NSFileHandle:{fileHandleWithStandardInput:{readDataToEndOfFile:payload}},
+      NSString:{alloc:{initWithDataEncoding:data=>data}},
+      NSWorkspace:{sharedWorkspace:{URLForApplicationWithBundleIdentifier:()=>({path:"/Applications/Google Chrome.app",isNil:()=>false})}},
+      NSRunningApplication:{runningApplicationsWithBundleIdentifier:id=>nsArray(id==="com.google.Chrome"?[chromeProc]:[])},
+      AXIsProcessTrusted:()=>true,
+      AXUIElementCreateApplication:()=>chromeApp,
+      CFHash:node=>node.__hash,
+      AXUIElementCopyAttributeValue(el,attr,out){
+        if(el===chromeApp && attr==="AXWindows"){out[0]=nsArray(windows);return 0;}
+        if(el && el.attrs && Object.prototype.hasOwnProperty.call(el.attrs,attr)){out[0]=el.attrs[attr];return 0;}
+        return -25212;
+      },
+      AXUIElementPerformAction(el,action){
+        if(el===menuItem && action==="AXPress"){
+          created=makeNode(202,{AXTitle:newTitle,AXSubrole:subrole});
+          windows.unshift(created);
+          return 0;
+        }
+        return -25200;
+      },
+    }),
+  };
+  vm.runInNewContext(macScript,ctx);
+  return JSON.parse(ctx.run());
+}
+
+test("Mac Chrome new-window detection accepts single-profile, multi-profile, localized and custom new-tab windows while rejecting incognito and dialogs",()=>{
+  for(const [fileMenu,newWindowItem,newTitle] of [
+    ["File","New Window","New Tab - Google Chrome"],
+    ["File","New Window","New Tab - Google Chrome - Work"],
+    ["File","New Window","New Tab – Google Chrome – Profile 2"],
+    ["文件","打开新的窗口","新标签页 - Google Chrome"],
+    ["文件","打开新的窗口","新标签页 - Google Chrome - zeus (zeusdeug)"],
+    ["檔案","新增視窗","新分頁 - Google Chrome"],
+    ["檔案","新增視窗","新分頁 - Google Chrome - 個人"],
+    ["File","New Window","Momentum - Google Chrome - zeus (zeusdeug)"],
+    ["File","New Window","新しいタブ - Google Chrome - 仕事"],
+  ]){
+    const result=runMacWindowScript({fileMenu,newWindowItem,newTitle});
+    assert.deepEqual(result,{target:{pid:4242,window:"202"}},newTitle);
+  }
+  for(const [newTitle,subrole] of [
+    ["New Incognito Tab - Google Chrome (Incognito)","AXStandardWindow"],
+    ["无痕式新标签页 - Google Chrome（无痕模式）","AXStandardWindow"],
+    ["無痕式新分頁 - Google Chrome（無痕模式）","AXStandardWindow"],
+    ["New Tab - Google Chrome (Incognito)","AXStandardWindow"],
+    ["Google Chrome","AXStandardWindow"],
+    ["","AXStandardWindow"],
+    ["New Tab - Google Chrome - Work","AXDialog"],
+  ]){
+    const result=runMacWindowScript({newTitle,subrole});
+    assert.deepEqual(result,{error:"WINDOW"},`${newTitle} (${subrole})`);
+  }
+});
+
+function runMacDocScript({payload,winTitle,docUrl,docChildren,onPress}) {
+  const nsArray=items=>({count:items.length,objectAtIndex:i=>items[i]});
+  const makeNode=(hash,attrs,children=[])=>{
+    const node={__hash:hash,attrs:{...attrs}};
+    if(children.length)node.attrs.AXChildren=nsArray(children);
+    return node;
+  };
+  const doc=makeNode(301,{AXRole:"AXWebArea",AXURL:{absoluteString:docUrl}},docChildren);
+  const win=makeNode(202,{AXTitle:winTitle,AXSubrole:"AXStandardWindow",AXMinimized:false},[doc]);
+  const chromeApp=makeNode(1,{});
+  const chromeProc={processIdentifier:4242,activationPolicy:0,active:false,bundleURL:{path:"/Applications/Google Chrome.app"}};
+  const ctx={
+    ObjC:{import(){},unwrap:v=>v,castRefToObject:v=>v},
+    Ref:()=>[],
+    delay(){},
+    $:Object.assign(v=>v,{
+      NSUTF8StringEncoding:4,
+      NSFileHandle:{fileHandleWithStandardInput:{readDataToEndOfFile:JSON.stringify(payload)}},
+      NSString:{alloc:{initWithDataEncoding:data=>data}},
+      NSWorkspace:{sharedWorkspace:{URLForApplicationWithBundleIdentifier:()=>({path:"/Applications/Google Chrome.app",isNil:()=>false})}},
+      NSRunningApplication:{runningApplicationsWithBundleIdentifier:id=>nsArray(id==="com.google.Chrome"?[chromeProc]:[])},
+      AXIsProcessTrusted:()=>true,
+      AXUIElementCreateApplication:()=>chromeApp,
+      CFHash:node=>node.__hash,
+      AXUIElementCopyAttributeValue(el,attr,out){
+        if(el===chromeApp && attr==="AXWindows"){out[0]=nsArray([win]);return 0;}
+        if(el && el.attrs && Object.prototype.hasOwnProperty.call(el.attrs,attr)){out[0]=el.attrs[attr];return 0;}
+        return -25212;
+      },
+      AXUIElementPerformAction(el,action){
+        if(onPress)return onPress(el,action,doc,nsArray);
+        return -25200;
+      },
+    }),
+  };
+  vm.runInNewContext(macScript,ctx);
+  return JSON.parse(ctx.run());
+}
+
+test("Mac Flow home detection works on the default Quick flow tab and switches to Projects only on explicit create",()=>{
+  const makeNode=(hash,attrs)=>({__hash:hash,attrs});
+  const quickTab=makeNode(401,{AXRole:"AXRadioButton",AXTitle:"快速流程",AXValue:1,AXEnabled:true});
+  const projectsTab=makeNode(402,{AXRole:"AXRadioButton",AXTitle:"项目",AXValue:0,AXEnabled:true});
+  const newProjectBtn=makeNode(403,{AXRole:"AXButton",AXTitle:"新建项目",AXEnabled:true});
+  const pressed=[];
+  const followed=runMacDocScript({
+    payload:{op:"follow",target:{pid:4242,window:"202"},url:"",created:false},
+    winTitle:"Google Flow - 打造视频、图片与自定义工具的 AI 创意工作室 - Google Chrome - liu (xiaoliu)",
+    docUrl:"https://flow.google.com/",
+    docChildren:[quickTab,projectsTab],
+    onPress(el){pressed.push(el.__hash);return 0;},
+  });
+  assert.deepEqual(followed,{homeDoc:"301/https://flow.google.com/"});
+  assert.deepEqual(pressed,[]);
+
+  const created=runMacDocScript({
+    payload:{op:"new",target:{pid:4242,window:"202"},homeDoc:followed.homeDoc},
+    winTitle:"Google Flow - 打造视频、图片与自定义工具的 AI 创意工作室 - Google Chrome - liu (xiaoliu)",
+    docUrl:"https://flow.google.com/",
+    docChildren:[quickTab,projectsTab],
+    onPress(el,action,doc,nsArray){
+      if(action!=="AXPress")return -25200;
+      pressed.push(el.__hash);
+      if(el===projectsTab){
+        quickTab.attrs.AXValue=0;
+        projectsTab.attrs.AXValue=1;
+        doc.attrs.AXChildren=nsArray([quickTab,projectsTab,newProjectBtn]);
+      }
+      return 0;
+    },
+  });
+  assert.deepEqual(created,{created:true});
+  assert.deepEqual(pressed,[402,403]);
+});
+
+test("Mac Flow project connect selects the level-1 project heading when date group subheadings exist",()=>{
+  const makeNode=(hash,attrs)=>({__hash:hash,attrs});
+  const baseNodes=[
+    makeNode(501,{AXRole:"AXHeading",AXTitle:"12月 09 - 16:15",AXValue:1}),
+    makeNode(502,{AXRole:"AXHeading",AXTitle:"12月9日周三",AXValue:2}),
+    makeNode(503,{AXRole:"AXHeading",AXTitle:"12月10日周四",AXValue:2}),
+    makeNode(504,{AXRole:"AXTextArea",AXDescription:"您希望创作什么？",AXValue:"\n",AXEnabled:true}),
+    makeNode(505,{AXRole:"AXButton",AXDescription:"设置触发器",AXEnabled:true}),
+    makeNode(506,{AXRole:"AXButton",AXDescription:"开始生成",AXEnabled:false}),
+  ];
+  const connected=runMacDocScript({
+    payload:{op:"connect",frontOnly:true},
+    winTitle:"Google Flow - 12月 09 - 16:15 - Google Chrome - liu (xiaoliu)",
+    docUrl:url,
+    docChildren:baseNodes,
+  });
+  assert.equal(connected.ref.title,"12月 09 - 16:15");
+  assert.equal(connected.ref.url,url);
+
+  const ambiguous=runMacDocScript({
+    payload:{op:"connect",frontOnly:true},
+    winTitle:"Google Flow - 12月 09 - 16:15 - Google Chrome - liu (xiaoliu)",
+    docUrl:url,
+    docChildren:[...baseNodes,makeNode(507,{AXRole:"AXHeading",AXTitle:"Second H1",AXValue:1})],
+  });
+  assert.deepEqual(ambiguous,{error:"PAGE"});
+});
+
+test("Mac Flow quote parses localized Chinese and English credit links with optional measure word",()=>{
+  const makeNode=(hash,attrs,children=[])=>{
+    const node={__hash:hash,attrs:{...attrs}};
+    if(children.length)node.attrs.AXChildren={count:children.length,objectAtIndex:i=>children[i]};
+    return node;
+  };
+  for(const [mode,creditLabel,expectedCredits,modelItem,extraNodes] of [
+    ["image","0 个点数",0,"🍌 Nano Banana 3",[
+      makeNode(620,{AXRole:"AXRadioButton",AXTitle:"图片",AXValue:1,AXEnabled:true}),
+      makeNode(621,{AXRole:"AXRadioButton",AXTitle:"2K",AXValue:1,AXEnabled:true}),
+      makeNode(622,{AXRole:"AXPopUpButton",AXTitle:"宽高比：16:9",AXEnabled:true}),
+    ]],
+    ["video","24 个点数",24,"Omni 1.2 Flash",[
+      makeNode(620,{AXRole:"AXRadioButton",AXTitle:"视频",AXValue:1,AXEnabled:true}),
+      makeNode(621,{AXRole:"AXRadioButton",AXTitle:"16:9",AXValue:1,AXEnabled:true}),
+      makeNode(622,{AXRole:"AXRadioButton",AXTitle:"720p",AXValue:1,AXEnabled:true}),
+      makeNode(623,{AXRole:"AXStaticText",AXValue:"8 秒"}),
+    ]],
+    ["image","12 個點數",12,"🍌 Nano Banana 3",[
+      makeNode(620,{AXRole:"AXRadioButton",AXTitle:"图片",AXValue:1,AXEnabled:true}),
+      makeNode(622,{AXRole:"AXPopUpButton",AXTitle:"宽高比：16:9",AXEnabled:true}),
+    ]],
+  ]){
+    const trigger=makeNode(605,{AXRole:"AXButton",AXDescription:"设置触发器",AXEnabled:true});
+    const picker=makeNode(610,{AXRole:"AXPopUpButton",AXTitle:"选择模型系列",AXEnabled:true});
+    const oneRadio=makeNode(611,{AXRole:"AXRadioButton",AXTitle:"x1",AXValue:1,AXEnabled:true});
+    const creditLink=makeNode(612,{AXRole:"AXLink",AXTitle:creditLabel,AXEnabled:true});
+    const menuItem=makeNode(613,{AXRole:"AXMenuItem",AXTitle:modelItem,AXEnabled:true});
+    const base=[
+      makeNode(601,{AXRole:"AXHeading",AXTitle:"12月 09 - 16:15",AXValue:1}),
+      makeNode(602,{AXRole:"AXHeading",AXTitle:"12月9日周三",AXValue:2}),
+      makeNode(603,{AXRole:"AXTextArea",AXDescription:"您希望创作什么？",AXValue:"\n",AXEnabled:true}),
+      makeNode(604,{AXRole:"AXCheckBox",AXTitle:"Flow 智能体",AXValue:0,AXEnabled:true}),
+      trigger,
+      makeNode(606,{AXRole:"AXButton",AXDescription:"开始生成",AXEnabled:false}),
+    ];
+    let popoverOpen=false, menuOpen=false;
+    const sync=(doc,nsArray)=>{
+      const children=[...base];
+      if(popoverOpen)children.push(picker,oneRadio,creditLink,...extraNodes);
+      if(menuOpen)children.push(menuItem);
+      doc.attrs.AXChildren=nsArray(children);
+    };
+    const quoted=runMacDocScript({
+      payload:{op:"quote",mode,ref:{pid:4242,window:"202",doc:"301",url,title:"12月 09 - 16:15"}},
+      winTitle:"Google Flow - 12月 09 - 16:15 - Google Chrome - liu (xiaoliu)",
+      docUrl:url,
+      docChildren:base,
+      onPress(el,action,doc,nsArray){
+        if(action!=="AXPress")return -25200;
+        if(el===trigger){popoverOpen=!popoverOpen;if(!popoverOpen)menuOpen=false;sync(doc,nsArray);return 0;}
+        if(el===picker){menuOpen=true;sync(doc,nsArray);return 0;}
+        if(el===menuItem){menuOpen=false;sync(doc,nsArray);return 0;}
+        return 0;
+      },
+    });
+    assert.equal(quoted.credits,expectedCredits,creditLabel);
+    assert.equal(popoverOpen,false);
+  }
 });
