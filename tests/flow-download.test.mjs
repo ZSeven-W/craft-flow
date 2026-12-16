@@ -31,6 +31,16 @@ test("Match only Flow's exact title and filename suffix",()=>{
     base+".mp4\n",base+"9.mp4","Red_paper_boat_426b733b.mp4","Red_paper_boat_on_lake_foo.mp4"]) assert.equal(ok(name),false);
   for (const input of ["../boat", "", null, "*", "a/b", "a\\b", "a\n"]) assert.throws(()=>flowDownloadName(input));
   assert.ok(flowDownloadName("湖上小船")("湖上小船_45f7b2d1.mp4"));
+  // Flow keeps prompt punctuation in the downloaded filename (issue #5):
+  // a trailing Chinese full stop must not make the work unselectable.
+  const punctuated = "请绘制一幅拿破仑生平的信息图。";
+  assert.ok(flowDownloadName(punctuated,"image")(punctuated+"_3463d7ba.jpg"));
+  assert.equal(flowDownloadName(punctuated,"image")("请绘制一幅拿破仑生平的信息图_3463d7ba.jpg"),false);
+  assert.ok(flowDownloadName("《拿破仑》生平、事迹！","image")("《拿破仑》生平、事迹！_3463d7ba.jpg"));
+  assert.ok(flowDownloadName("Boat, lake (at dusk)!","image")("Boat,_lake_(at_dusk)!_3463d7ba.jpg"));
+  // Path separators, wildcards and Windows-forbidden characters stay rejected.
+  for (const input of ["a:b", "a\"b", "a<b", "a>b", "a|b", "a?b", "a*b", ".hidden", "…boat"])
+    assert.throws(()=>flowDownloadName(input),input);
 });
 
 test("Ignore old, partial and unrelated files. Import one new completed copy",async t=>{

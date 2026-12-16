@@ -12,7 +12,13 @@ export function flowDownloadName(title, mode = "video", tile = false) {
   // Flow keeps the literal ellipsis in a clipped tile's downloaded filename.
   // Require all 32 displayed characters and the ellipsis, never a prefix match.
   const clipped = tile && typeof title === "string" && /^.{32}…$/u.test(title);
-  if (typeof title !== "string" || !/^[\p{L}\p{N}][\p{L}\p{M}\p{N} _-]{0,159}$/u.test(clipped ? title.slice(0,-1) : title)) {
+  const candidate = clipped ? title.slice(0,-1) : title;
+  // Flow keeps prompt punctuation (e.g. a trailing "。") in the downloaded
+  // filename, so allow Unicode punctuation. Path separators, wildcards and
+  // other characters Windows forbids in filenames stay rejected, as does an
+  // ellipsis anywhere but the clipped-tile suffix handled above.
+  if (typeof title !== "string" || !/^[\p{L}\p{N}\p{Ps}\p{Pi}][\p{L}\p{M}\p{N}\p{P} _-]{0,159}$/u.test(candidate) ||
+      /[<>:"\/\\|?*…]/u.test(candidate)) {
     throw new Error("无法匹配这件作品的文件名。请下载原件后手动导入。");
   }
   const prefix = title.normalize("NFC").trim().replace(/ +/g, "_") + "_";
