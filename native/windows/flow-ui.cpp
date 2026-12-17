@@ -168,7 +168,11 @@ Route route(const wstring &url) {
     if (url.compare(pos, 8, L"project/") != 0) return Route::Other;
     pos += 8;
   }
-  if (url.size() != pos + 36 && !(url.size() == pos + 37 && url.back() == L'/')) return Route::Other;
+  if (url.size() < pos + 36) return Route::Other;
+  size_t end = pos + 36;
+  if (end < url.size() && url[end] == L'/') ++end;
+  if (session && url.size() == end + 7 && url.compare(end, 7, L"?t=true") == 0) end += 7;
+  if (url.size() != end) return Route::Other;
   for (size_t i = 0; i < 36; i++) {
     wchar_t c = url[pos + i];
     bool dash = (i == 8 || i == 13 || i == 18 || i == 23);

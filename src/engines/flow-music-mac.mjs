@@ -34,7 +34,8 @@ export function musicSession(q, ui) {
     if (typeof q.prompt !== "string" || !q.prompt.trim() || q.prompt !== q.prompt.trim()) stop("PROMPT");
   }
   if (confirming) consent();
-  const session = /^https:\/\/www\.flowmusic\.app\/session\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/?$/i;
+  const session = /^https:\/\/www\.flowmusic\.app\/session\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/?(?:\?t=true)?$/i;
+  const validSession = value => typeof value === "string" && session.test(value) && (!value.includes("?") || value.endsWith("?t=true"));
   const producer = /^(?:Producer settings|制作人设置|製作人設定)$/i;
   const settings = /^(?:Settings menu|设置菜单|設定選單)$/i;
   const close = /^(?:Close|关闭|關閉)$/i;
@@ -47,7 +48,7 @@ export function musicSession(q, ui) {
   const modelName = /^(?:Music model|音乐模型|音樂模型)\s*[,，:：]\s*Lyria\s+(4|3\.5)$/i;
 
   const start = ui.front();
-  if (!session.test(start.ref.url)) stop("CONNECT");
+  if (!validSession(start.ref.url)) stop("CONNECT");
   const ref = start.ref;
   function same(a, b) {
     return a && b && a.pid === b.pid && a.window === b.window && a.doc === b.doc && a.url === b.url;
@@ -112,8 +113,8 @@ export function musicSession(q, ui) {
     if (attr(input, "AXEnabled") !== true) stop("INPUT");
     if ((placeholder || empty) && (attr(input, "AXValue") !== "" ||
         (!placeholder && attr(sender, "AXEnabled") !== false))) stop("DRAFT");
-    // Chrome can remount a single-field wrapper when closing Producer settings.
-    // Only accept this shape when the original send control is its direct sibling.
+    // Chrome can remount a single-field wrapper (and its sibling send button) when closing Producer settings.
+    // Only accept this shape when the current send control is its direct sibling.
     const wrapped = !!field.path && attr(field.parent, "AXRole") === "AXGroup" &&
       children(field.parent).length === 1 && key(children(field.parent)[0]) === key(input) &&
       attr(field.outer, "AXRole") === "AXGroup" && children(field.outer).some(e=>key(e)===key(sender));
@@ -413,7 +414,9 @@ export function musicSession(q, ui) {
   skipDuplicate(after);
   const ready = editor(after, draft);
   const remounted = before.wrapped && ready.wrapped && attr(before.input, "AXRole") === null;
-  if ((!remounted && key(ready.input) !== key(before.input)) || key(ready.sender) !== key(before.sender) ||
+  const senderRemounted = remounted && attr(before.sender, "AXRole") === null;
+  if ((!remounted && key(ready.input) !== key(before.input)) ||
+      (!senderRemounted && key(ready.sender) !== key(before.sender)) ||
       ready.placeholder !== before.placeholder) stop("CHANGED");
   guard();
   if (confirming) {
@@ -607,7 +610,8 @@ function binding(ref) {
   const id = value => typeof value === "string" && /^[a-z0-9_.-]{1,80}$/i.test(value);
   if (!Number.isSafeInteger(ref?.pid) || ref.pid < 1 || !id(ref.window) || !id(ref.doc) ||
       typeof ref.url !== "string" ||
-      !/^https:\/\/www\.flowmusic\.app\/session\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/?$/i.test(ref.url))
+      !/^https:\/\/www\.flowmusic\.app\/session\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/?(?:\?t=true)?$/i.test(ref.url) ||
+      (ref.url.includes("?") && !ref.url.endsWith("?t=true")))
     fail("CHANGED");
   return {pid:ref.pid, window:ref.window, doc:ref.doc, url:ref.url};
 }

@@ -51,7 +51,7 @@ function fixture() {
     expand:e => state.expand(e),
     press:e => {
       if (state.pressTrack) return state.pressTrack(e);
-      if (e === send) {
+      if (e === state.send) {
         events.push(e.name);
         assert.equal(state.approved, true);
         return state.onSend ? state.onSend() : true;
@@ -73,10 +73,10 @@ function fixture() {
       return true;
     },
     setDraft:(e, value) => {
-      assert.equal(e, input);
+      assert.equal(e, state.input);
       events.push("draft");
-      input.AXValue = value;
-      send.AXEnabled = true;
+      state.input.AXValue = value;
+      state.send.AXEnabled = true;
       state.onWrite?.();
       return true;
     }

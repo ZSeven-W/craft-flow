@@ -2,7 +2,7 @@ import {setTimeout as wait} from "node:timers/promises";
 import {musicDriver, musicSession} from "./flow-music-mac.mjs";
 import {windowsClient} from "./flow-windows-client.mjs";
 
-const session=/^https:\/\/www\.flowmusic\.app\/session\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/?$/;
+const session=/^https:\/\/www\.flowmusic\.app\/session\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/?(?:\?t=true)?$/;
 const roles=new Map(Object.entries({
   button:"AXButton",link:"AXLink",hyperlink:"AXLink",textbox:"AXTextArea",edit:"AXTextArea",
   menu:"AXMenu",menuitem:"AXMenuItem",combobox:"AXComboBox",text:"AXStaticText",img:"AXImage",image:"AXImage",

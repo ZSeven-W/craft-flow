@@ -164,3 +164,64 @@ test("UIA empty live text is not a dialog, but a message, child, or alertdialog 
   await assert.rejects(review(),{macCode:"MENU"});
   assert.deepEqual(actions,[]);
 });
+
+test("Windows Music accepts exact ?t=true session URLs and rejects other queries",async()=>{
+  for(const suffix of ["?t=true","/?t=true"]){
+    const {request,actions,st}=setup();
+    const tagged=st.state.ref.url+suffix;
+    st.state.ref.url=tagged;
+    const page=await request({op:"inspect"});
+    assert.equal(page.ref.url,tagged);
+    assert.equal((await request({...draft,ref:page.ref})).drafted,true);
+    assert.equal((await request({...confirm(),ref:page.ref})).sent,true);
+    assert.equal(actions.filter(a=>a==="musicSend").length,1);
+  }
+  for(const bad of ["?q=1","?T=TRUE","?t=false","?t=true&x=1"]){
+    const other=setup();
+    other.st.state.ref.url+=bad;
+    await assert.rejects(other.request({op:"inspect"}),{macCode:"CONNECT"});
+    assert.deepEqual(other.actions,[]);
+  }
+});
+
+test("Windows Music allows a remounted wrapped input and detached Send button, never a live or isolated replacement",async()=>{
+  for(const mode of ["both-detached","send-only"]){
+    const st=fixture();
+    st.state.approved=true;
+    st.input.AXValue=draft.prompt;
+    st.send.AXEnabled=true;
+    const wrap=input=>st.make("AXGroup","",{children:[input]});
+    st.composer.children[0]=wrap(st.input);
+    const {request,actions}=setup(st);
+    const origClose=st.page;
+    const origSend=st.send;
+    const origInput=st.input;
+    let remountedOnce=false;
+    const trigger=()=>{
+      if(remountedOnce)return;
+      remountedOnce=true;
+      if(mode!=="send-only"){
+        const nextInput={...origInput};
+        st.composer.children[0]=wrap(nextInput);
+        st.input=nextInput;
+      }
+      const nextSend={...origSend};
+      st.composer.children[3]=nextSend;
+      st.send=nextSend;
+    };
+    const origChildren=st.doc.children;
+    Object.defineProperty(st.doc,"children",{
+      get(){return this._c;},
+      set(v){this._c=v; if(v===origClose && this._sawDialog)trigger(); if(v.length===1 && v[0]===st.dialog)this._sawDialog=true;},
+      configurable:true,
+    });
+    st.doc._c=origChildren;
+    if(mode==="both-detached"){
+      assert.equal((await request(confirm())).sent,true);
+      assert.equal(actions.filter(a=>a==="musicSend").length,1);
+    }else{
+      await assert.rejects(request(confirm()),{macCode:"CHANGED",beforeSend:true});
+      assert.equal(actions.filter(a=>a==="musicSend").length,0);
+    }
+  }
+});

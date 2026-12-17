@@ -473,3 +473,66 @@ test("A detached Chrome input can remount inside a single-field wrapper, never a
     assert.equal(st.events.includes("Send message"),!extra);
   }
 });
+
+test("Flow Music session URLs accept exact ?t=true while rejecting other queries and uppercase variants", async () => {
+  for (const suffix of ["?t=true", "/?t=true"]) {
+    const st = ready();
+    const tagged = url + suffix;
+    st.state.ref.url = st.doc.url = tagged;
+    const inspected = await st.request({op:"inspect"});
+    assert.equal(inspected.ref.url, tagged);
+    assert.equal((await st.request({...approved(), ref:{...ref, url:tagged}})).sent, true);
+  }
+  let calls = 0;
+  const boundRequest = createMusicMac({platform:"darwin", execute:() => { calls++; }});
+  for (const bad of ["?t=false", "?t=true&x=1", "?T=TRUE", "?q=1"]) {
+    const st = fixture();
+    st.state.ref.url = st.doc.url = url + bad;
+    await assert.rejects(st.request({op:"inspect"}), code("CONNECT"));
+    await assert.rejects(boundRequest({...draft, ref:{...ref, url:url + bad}}), {...code("CHANGED"), beforeSend:true});
+  }
+  assert.equal(calls, 0);
+});
+
+test("A detached Send button can remount with a detached wrapped input on draft and confirmSend, never while live or alone", async () => {
+  for (const mode of ["both-detached", "live-send", "send-only"]) {
+    const st = ready();
+    const wrap = input => st.make("AXGroup", "", {children:[input]});
+    st.composer.children[0] = wrap(st.input);
+    st.state.onCancel = () => {
+      if (mode !== "send-only") {
+        const nextInput = {...st.input, key:"remount-input"};
+        st.input.AXRole = null;
+        st.composer.children[0] = wrap(nextInput);
+        st.state.input = nextInput;
+      }
+      const nextSend = {...st.send, key:"remount-send"};
+      if (mode !== "live-send") st.send.AXRole = null;
+      st.composer.children[3] = nextSend;
+      st.state.send = nextSend;
+    };
+    if (mode === "both-detached") {
+      assert.equal((await st.request(approved())).sent, true);
+      assert.equal(st.events.filter(e => e === "Send message").length, 1);
+    } else {
+      await assert.rejects(st.request(approved()), {...code("CHANGED"), beforeSend:true});
+      assert.ok(!st.events.includes("Send message"), mode);
+    }
+  }
+  const ds = fixture();
+  const wrap = input => ds.make("AXGroup", "", {children:[input]});
+  ds.composer.children[0] = wrap(ds.input);
+  ds.state.onPress = e => {
+    if (e.name !== "Close") return;
+    const nextInput = {...ds.input, key:"remount-draft-input"};
+    ds.input.AXRole = null;
+    ds.composer.children[0] = wrap(nextInput);
+    ds.state.input = nextInput;
+    const nextSend = {...ds.send, key:"remount-draft-send"};
+    ds.send.AXRole = null;
+    ds.composer.children[3] = nextSend;
+    ds.state.send = nextSend;
+  };
+  assert.equal((await ds.request(draft)).drafted, true);
+  assert.equal(ds.state.input.AXValue, draft.prompt);
+});
