@@ -1,0 +1,679 @@
+// Direct Google Flow driver for Chrome, Chromium, and Microsoft Edge on Linux
+// using Node's built-in WebSocket client over Chrome DevTools Protocol (CDP).
+//
+// Zero external dependencies (no agent-browser or npm ws package). Works on
+// Wayland and X11, backgrounded, with full ProseMirror contenteditable input
+// and trusted CDP mouse clicks for Confirm generation.
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { buildFlowPageScript, HOME_URL_RE, PROJECT_URL_RE } from "./flow-dom-adapter.mjs";
+import { failFlow as fail } from "./flow-mac.mjs";
+import { canonicalProject } from "./flow-mac-start.mjs";
+import { installedLinuxChrome, installedLinuxEdge } from "./runtime-env.mjs";
+
+const FLOW_HOME = "https://flow.google.com/";
+const FLOW_MUSIC_STUDIO = "https://www.flowmusic.app/session";
+const LOCAL_WS_RE = /^ws:\/\/(?:127\.0\.0\.1|localhost):([1-9]\d{0,4})(\/devtools\/browser\/[\w-]+)$/i;
+const PORT_RE = /^([1-9]\d{0,4})$/;
+
+function isValidPort(port) {
+  return Number.isInteger(port) && port > 0 && port < 65536;
+}
+
+export function parseCdpEndpoint(raw) {
+  const value = String(raw || "").trim();
+  if (!value) return null;
+  const wsMatch = LOCAL_WS_RE.exec(value);
+  if (wsMatch) {
+    const port = Number(wsMatch[1]);
+    return isValidPort(port) ? { wsUrl: `ws://127.0.0.1:${port}${wsMatch[2]}`, port } : null;
+  }
+  const portMatch = PORT_RE.exec(value);
+  if (portMatch) {
+    const port = Number(portMatch[1]);
+    return isValidPort(port) ? { port } : null;
+  }
+  return null;
+}
+
+export function readDevToolsActivePort(file) {
+  try {
+    const st = fs.lstatSync(file);
+    if (!st.isFile() || st.size <= 0 || st.size > 4096) return null;
+    const lines = fs.readFileSync(file, "utf8").trim().split(/\r?\n/);
+    const port = Number(lines[0]);
+    const wsPath = (lines[1] || "").trim();
+    if (!isValidPort(port)) return null;
+    if (wsPath.startsWith("/devtools/browser/")) {
+      return { wsUrl: `ws://127.0.0.1:${port}${wsPath}`, port, source: file };
+    }
+    return { port, source: file };
+  } catch {
+    return null;
+  }
+}
+
+export function detectLinuxCdpTargets(dataDir) {
+  const envRaw = (process.env.CRAFT_FLOW_CHROME_CDP || process.env.CRAFT_FLOW_CDP || "").trim();
+  if (envRaw) {
+    const parsed = parseCdpEndpoint(envRaw);
+    if (!parsed) fail("CONNECT");
+    return [{ ...parsed, source: "env" }];
+  }
+  const home = os.homedir();
+  const xdgConfig = process.env.XDG_CONFIG_HOME || path.join(home, ".config");
+  const candidates = [
+    dataDir ? path.join(dataDir, "cdp-profile", "DevToolsActivePort") : null,
+    path.join(xdgConfig, "google-chrome", "DevToolsActivePort"),
+    path.join(xdgConfig, "chromium", "DevToolsActivePort"),
+    path.join(xdgConfig, "microsoft-edge", "DevToolsActivePort"),
+    path.join(xdgConfig, "microsoft-edge-beta", "DevToolsActivePort"),
+    path.join(xdgConfig, "microsoft-edge-dev", "DevToolsActivePort"),
+    path.join(xdgConfig, "google-chrome-beta", "DevToolsActivePort"),
+    path.join(xdgConfig, "google-chrome-unstable", "DevToolsActivePort"),
+  ].filter(Boolean);
+  const out = [];
+  const seen = new Set();
+  for (const file of candidates) {
+    const entry = readDevToolsActivePort(file);
+    if (!entry) continue;
+    const key = entry.wsUrl || String(entry.port);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(entry);
+  }
+  return out;
+}
+
+export async function resolveCdpWsUrl(target, { signal, fetchImpl = globalThis.fetch } = {}) {
+  if (target?.wsUrl) return target.wsUrl;
+  if (!target?.port || !isValidPort(target.port)) return null;
+  const timeout = AbortSignal.timeout(3_000);
+  const stop = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const res = await fetchImpl(`http://127.0.0.1:${target.port}/json/version`, { signal: stop });
+  if (!res.ok) return null;
+  const info = await res.json();
+  const parsed = parseCdpEndpoint(info?.webSocketDebuggerUrl);
+  return parsed?.wsUrl || null;
+}
+
+function minimalBrowserEnv() {
+  const env = {};
+  for (const name of [
+    "HOME", "USER", "LOGNAME", "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR",
+    "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "XDG_SESSION_DESKTOP",
+    "XDG_CONFIG_HOME", "XDG_DATA_HOME", "DESKTOP_SESSION",
+    "DBUS_SESSION_BUS_ADDRESS", "AT_SPI_BUS_ADDRESS", "PATH", "LANG", "LC_ALL",
+  ]) {
+    if (process.env[name]) env[name] = process.env[name];
+  }
+  return env;
+}
+
+export async function openCdpConnection(wsUrl, {
+  WebSocketImpl = globalThis.WebSocket,
+  connectTimeoutMs = 20_000,
+  signal,
+} = {}) {
+  if (typeof WebSocketImpl !== "function") throw new Error("WebSocket unavailable");
+  signal?.throwIfAborted();
+
+  return await new Promise((resolve, reject) => {
+    const ws = new WebSocketImpl(wsUrl);
+    let nextId = 1;
+    let opened = false;
+    let closed = false;
+    const pending = new Map();
+
+    const failAll = (err) => {
+      for (const entry of pending.values()) {
+        clearTimeout(entry.timer);
+        entry.reject(err);
+      }
+      pending.clear();
+    };
+
+    const cleanupConnect = () => {
+      clearTimeout(openTimer);
+      signal?.removeEventListener("abort", onAbortConnect);
+    };
+
+    const onAbortConnect = () => {
+      cleanupConnect();
+      closed = true;
+      try { ws.close(); } catch {}
+      reject(signal.reason || new Error("Aborted"));
+    };
+
+    const openTimer = setTimeout(() => {
+      cleanupConnect();
+      closed = true;
+      try { ws.close(); } catch {}
+      reject(new Error("CDP connection timeout"));
+    }, connectTimeoutMs);
+
+    signal?.addEventListener("abort", onAbortConnect, { once: true });
+
+    ws.addEventListener("open", () => {
+      opened = true;
+      cleanupConnect();
+      resolve({
+        wsUrl,
+        isOpen: () => !closed && ws.readyState === 1,
+        send(method, params = {}, { sessionId, timeoutMs = 30_000, signal: reqSignal } = {}) {
+          if (closed || ws.readyState !== 1) {
+            return Promise.reject(new Error("CDP connection closed"));
+          }
+          reqSignal?.throwIfAborted();
+          const id = nextId++;
+          return new Promise((res, rej) => {
+            const onReqAbort = () => {
+              pending.delete(id);
+              clearTimeout(timer);
+              rej(reqSignal.reason || new Error("Aborted"));
+            };
+            const timer = setTimeout(() => {
+              pending.delete(id);
+              reqSignal?.removeEventListener("abort", onReqAbort);
+              rej(new Error(`CDP timeout: ${method}`));
+            }, timeoutMs);
+            reqSignal?.addEventListener("abort", onReqAbort, { once: true });
+            pending.set(id, {
+              timer,
+              resolve: (val) => {
+                reqSignal?.removeEventListener("abort", onReqAbort);
+                res(val);
+              },
+              reject: (err) => {
+                reqSignal?.removeEventListener("abort", onReqAbort);
+                rej(err);
+              },
+            });
+            const frame = sessionId ? { id, sessionId, method, params } : { id, method, params };
+            try {
+              ws.send(JSON.stringify(frame));
+            } catch (err) {
+              pending.delete(id);
+              clearTimeout(timer);
+              reqSignal?.removeEventListener("abort", onReqAbort);
+              rej(err);
+            }
+          });
+        },
+        close() {
+          if (closed) return;
+          closed = true;
+          failAll(new Error("CDP connection closed"));
+          try { ws.close(); } catch {}
+        },
+      });
+    });
+
+    ws.addEventListener("message", (event) => {
+      let msg;
+      try {
+        msg = JSON.parse(String(event.data));
+      } catch {
+        return;
+      }
+      if (!msg || typeof msg.id !== "number") return;
+      const entry = pending.get(msg.id);
+      if (!entry) return;
+      pending.delete(msg.id);
+      clearTimeout(entry.timer);
+      if (msg.error) {
+        entry.reject(new Error(msg.error.message || "CDP error"));
+      } else {
+        entry.resolve(msg.result);
+      }
+    });
+
+    ws.addEventListener("error", () => {
+      if (!opened) {
+        cleanupConnect();
+        closed = true;
+        reject(new Error("CDP connection error"));
+      }
+    });
+
+    ws.addEventListener("close", () => {
+      closed = true;
+      if (!opened) {
+        cleanupConnect();
+        reject(new Error("CDP connection closed"));
+      } else {
+        failAll(new Error("CDP connection closed"));
+      }
+    });
+  });
+}
+
+function defaultFindBrowser() {
+  return installedLinuxChrome() || installedLinuxEdge() || null;
+}
+
+export function createCdpFlowDriver({
+  dataDir,
+  getBrowserBin = defaultFindBrowser,
+  detectTargets = () => detectLinuxCdpTargets(dataDir),
+  resolveWs = resolveCdpWsUrl,
+  connect = openCdpConnection,
+  WebSocketImpl = globalThis.WebSocket,
+  startProcess = spawn,
+  sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+  now = Date.now,
+} = {}) {
+  const profileDir = dataDir ? path.join(dataDir, "cdp-profile") : null;
+  const canonical = (u) => canonicalProject(u);
+  let activeConn = null;
+  let consentTimedOut = false;
+
+  function failDetailed(code, message) {
+    throw Object.assign(new Error(message), { macCode: code, detailed: true });
+  }
+
+  function dropConn() {
+    const old = activeConn;
+    activeConn = null;
+    try { old?.close(); } catch {}
+  }
+
+  process.once("exit", dropConn);
+
+  function hasLiveTargets() {
+    try {
+      return detectTargets().length > 0;
+    } catch {
+      return false;
+    }
+  }
+
+  async function support() {
+    if (typeof WebSocketImpl !== "function") return "unavailable";
+    if (!getBrowserBin() && !hasLiveTargets()) return "chrome";
+    return "ready";
+  }
+
+  async function attachExisting(signal, { connectTimeoutMs = 20_000 } = {}) {
+    consentTimedOut = false;
+    if (activeConn?.isOpen()) return activeConn;
+    dropConn();
+    const targets = detectTargets();
+    for (const target of targets) {
+      signal?.throwIfAborted();
+      const isManaged = Boolean(profileDir && target.source === path.join(profileDir, "DevToolsActivePort"));
+      try {
+        const wsUrl = await resolveWs(target, { signal });
+        if (!wsUrl) continue;
+        // Dedicated Craft Flow profile connects immediately; user's regular
+        // Chrome 144+ remote-debugging dialog may need time for user Allow click.
+        const conn = await connect(wsUrl, {
+          WebSocketImpl,
+          connectTimeoutMs: isManaged ? 5_000 : connectTimeoutMs,
+          signal,
+        });
+        await conn.send("Target.getTargets", {}, { timeoutMs: 5_000, signal });
+        activeConn = conn;
+        return conn;
+      } catch (err) {
+        signal?.throwIfAborted();
+        if (!isManaged && /timeout/i.test(String(err?.message || ""))) {
+          consentTimedOut = true;
+        }
+      }
+    }
+    return null;
+  }
+
+  async function launchManaged(url, signal) {
+    const browserBin = getBrowserBin();
+    if (!browserBin || !profileDir) fail("CONNECT");
+    fs.mkdirSync(profileDir, { recursive: true, mode: 0o700 });
+    const portFile = path.join(profileDir, "DevToolsActivePort");
+    try { fs.rmSync(portFile, { force: true }); } catch {}
+
+    await new Promise((resolve, reject) => {
+      const child = startProcess(
+        browserBin,
+        [
+          `--user-data-dir=${profileDir}`,
+          "--remote-debugging-port=0",
+          "--no-first-run",
+          "--no-default-browser-check",
+          "--new-window",
+          url,
+        ],
+        {
+          env: minimalBrowserEnv(),
+          stdio: "ignore",
+          detached: true,
+          shell: false,
+        }
+      );
+      child.once("error", reject);
+      child.once("spawn", () => {
+        child.unref();
+        resolve();
+      });
+    });
+
+    const deadline = now() + 12_000;
+    while (now() < deadline) {
+      signal?.throwIfAborted();
+      const entry = readDevToolsActivePort(portFile);
+      if (entry) {
+        try {
+          const wsUrl = await resolveWs(entry, { signal });
+          if (wsUrl) {
+            const conn = await connect(wsUrl, { WebSocketImpl, connectTimeoutMs: 4_000, signal });
+            await conn.send("Target.getTargets", {}, { timeoutMs: 4_000, signal });
+            activeConn = conn;
+            return conn;
+          }
+        } catch {
+          signal?.throwIfAborted();
+        }
+      }
+      await sleep(200);
+    }
+    fail("WINDOW");
+  }
+
+  async function listTabs(conn, signal) {
+    const res = await conn.send("Target.getTargets", {}, { timeoutMs: 8_000, signal });
+    const infos = Array.isArray(res?.targetInfos) ? res.targetInfos : [];
+    return infos
+      .filter((t) => t && t.type === "page" && typeof t.targetId === "string" && t.targetId)
+      .map((t) => ({
+        id: t.targetId,
+        url: String(t.url || ""),
+        title: String(t.title || ""),
+        active: Boolean(t.attached),
+      }));
+  }
+
+  async function withPageSession(conn, targetId, fn, signal) {
+    const { sessionId } = await conn.send(
+      "Target.attachToTarget",
+      { targetId, flatten: true },
+      { timeoutMs: 8_000, signal }
+    );
+    if (!sessionId) fail("CLOSED");
+    try {
+      return await fn(sessionId);
+    } finally {
+      await conn.send("Target.detachFromTarget", { sessionId }, { timeoutMs: 3_000 }).catch(() => {});
+    }
+  }
+
+  async function evalScript(conn, targetId, script, signal, timeoutMs = 35_000) {
+    return await withPageSession(conn, targetId, async (sessionId) => {
+      const reply = await conn.send(
+        "Runtime.evaluate",
+        {
+          expression: script,
+          awaitPromise: true,
+          returnByValue: true,
+        },
+        { sessionId, timeoutMs, signal }
+      );
+      if (reply?.exceptionDetails) fail("PAGE");
+      return reply?.result?.value;
+    }, signal);
+  }
+
+  async function trustedClick(conn, targetId, clickId, signal) {
+    await conn.send("Target.activateTarget", { targetId }, { timeoutMs: 5_000, signal }).catch(() => {});
+    return await withPageSession(conn, targetId, async (sessionId) => {
+      const locateExpr = `(() => {
+        const btn = document.querySelector('button[data-craft-flow-confirm=${JSON.stringify(clickId)}]');
+        if (!btn) return null;
+        btn.scrollIntoView?.({ block: "center", inline: "center" });
+        const r = btn.getBoundingClientRect();
+        if (!r || r.width <= 0 || r.height <= 0) return null;
+        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+      })()`;
+      const posReply = await conn.send(
+        "Runtime.evaluate",
+        { expression: locateExpr, returnByValue: true },
+        { sessionId, timeoutMs: 5_000, signal }
+      );
+      const pos = posReply?.result?.value;
+      if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) {
+        throw new Error("Confirm button unavailable");
+      }
+      await conn.send(
+        "Input.dispatchMouseEvent",
+        { type: "mouseMoved", x: pos.x, y: pos.y },
+        { sessionId, timeoutMs: 5_000, signal }
+      );
+      await conn.send(
+        "Input.dispatchMouseEvent",
+        { type: "mousePressed", x: pos.x, y: pos.y, button: "left", buttons: 1, clickCount: 1 },
+        { sessionId, timeoutMs: 5_000, signal }
+      );
+      await conn.send(
+        "Input.dispatchMouseEvent",
+        { type: "mouseReleased", x: pos.x, y: pos.y, button: "left", buttons: 0, clickCount: 1 },
+        { sessionId, timeoutMs: 5_000, signal }
+      );
+    }, signal);
+  }
+
+  // A launch never navigates an existing tab. Bind the newly opened tab once.
+  async function launch(targetUrl, signal) {
+    if (!targetUrl) fail("CHANGED");
+    let conn = await attachExisting(signal);
+    if (conn) {
+      const created = await conn.send("Target.createTarget", { url: targetUrl }, { timeoutMs: 15_000, signal });
+      if (!created?.targetId) fail("WINDOW");
+      await conn.send("Target.activateTarget", { targetId: created.targetId }, { timeoutMs: 5_000, signal }).catch(() => {});
+      return { id: created.targetId, url: targetUrl };
+    }
+    conn = await launchManaged(targetUrl, signal);
+    const deadline = now() + 8_000;
+    while (now() < deadline) {
+      signal?.throwIfAborted();
+      const tabs = await listTabs(conn, signal);
+      const matches = tabs.filter(
+        (t) =>
+          t.url === targetUrl ||
+          (canonical(targetUrl) && canonical(t.url) === canonical(targetUrl)) ||
+          t.url.startsWith("https://accounts.google.com/") ||
+          HOME_URL_RE.test(t.url) ||
+          (targetUrl === FLOW_MUSIC_STUDIO && t.url.startsWith("https://www.flowmusic.app/"))
+      );
+      if (matches.length === 1) return matches[0];
+      await sleep(200);
+    }
+    fail("WINDOW");
+  }
+
+  async function open(settings, url = FLOW_HOME) {
+    if (!settings) await launch(url === FLOW_HOME ? FLOW_HOME : canonical(url));
+  }
+
+  function makeRef(tab) {
+    return {
+      pid: 1,
+      window: "linux-cdp",
+      doc: tab.id,
+      url: canonical(tab.url) || tab.url,
+      tabId: tab.id,
+      browser: "chrome-cdp",
+      transport: "cdp",
+    };
+  }
+
+  async function run(payload, signal) {
+    const op = payload?.op;
+    if (op === "support") return { mac: await support(signal) };
+    if (op === "background") return { done: true };
+    if (op === "wakeQueue") return { raised: false, deferred: false };
+
+    if (op === "window") {
+      const tab = await launch(!payload.url || payload.url === FLOW_HOME ? FLOW_HOME : canonical(payload.url), signal);
+      return {
+        navigated: true,
+        target: { pid: 1, window: "linux-cdp", tabId: tab.id, browser: "chrome-cdp", transport: "cdp" },
+      };
+    }
+
+    const conn = await attachExisting(signal);
+    if (!conn) {
+      if (op === "accounts") return { refs: [] };
+      if (op === "find") return { missing: true };
+      if (consentTimedOut) {
+        failDetailed(
+          "CONNECT",
+          "Chrome 正在等待「允许远程调试」确认。请在 Chrome 弹窗点击「允许」，或直接点「登录 Google Flow」启动无需确认的专用配置。"
+        );
+      }
+      fail("CONNECT");
+    }
+
+    if (op === "accounts") {
+      const tabs = await listTabs(conn, signal);
+      const found = tabs.filter((t) => PROJECT_URL_RE.test(t.url));
+      return {
+        refs: found.slice(0, 10).map((t) => ({
+          url: canonical(t.url),
+          doc: t.id,
+          window: "linux-cdp",
+          pid: 1,
+          tabId: t.id,
+          browser: "chrome-cdp",
+          transport: "cdp",
+        })),
+        incomplete: found.length > 10,
+      };
+    }
+
+    if (op === "find") {
+      const targetUrl = canonical(payload.url);
+      if (!targetUrl) fail("CHANGED");
+      const tabs = await listTabs(conn, signal);
+      const matches = tabs.filter((t) => canonical(t.url) === targetUrl);
+      if (!matches.length) return { missing: true };
+      if (matches.length > 1) fail("MULTIPLE");
+      const tab = matches[0];
+      const result = await evalScript(conn, tab.id, buildFlowPageScript({ ...payload, url: targetUrl }), signal);
+      if (result?.error) fail(result.error);
+      return {
+        ref: { ...makeRef(tab), title: result.title, layout: result.layout },
+        items: result.items || [],
+        pending: result.pending || 0,
+      };
+    }
+
+    if (op === "useWindow" || op === "connect") {
+      const includeHome = op === "useWindow";
+      const tabs = await listTabs(conn, signal);
+      const candidates = tabs.filter((t) => PROJECT_URL_RE.test(t.url) || (includeHome && HOME_URL_RE.test(t.url)));
+      if (!candidates.length) fail(includeHome ? "HOME" : "CONNECT");
+      if (candidates.length > 1) {
+        failDetailed(
+          includeHome ? "HOME" : "CONNECT",
+          includeHome
+            ? "检测到多个 Google Flow 标签页。请只保留一个 Flow 窗口或首页标签页，再点「使用当前 Flow 窗口」。"
+            : "检测到多个 Google Flow 项目标签页。请只保留一个 Flow 项目标签页，再点「连接当前项目」。"
+        );
+      }
+      const tab = candidates[0];
+      if (includeHome) {
+        return { target: { pid: 1, window: "linux-cdp", tabId: tab.id, browser: "chrome-cdp", transport: "cdp" } };
+      }
+      const result = await evalScript(conn, tab.id, buildFlowPageScript({ ...payload, url: canonical(tab.url) }), signal);
+      if (result?.error) fail(result.error);
+      return {
+        ref: { ...makeRef(tab), title: result.title, layout: result.layout },
+        items: result.items || [],
+        pending: result.pending || 0,
+      };
+    }
+
+    const tabId = payload.target?.tabId ?? payload.ref?.tabId ?? payload.ref?.doc;
+    if (!tabId) fail(payload.ref ? "CHANGED" : "WINDOW");
+    const tabs = await listTabs(conn, signal);
+    const tab = tabs.find((t) => t.id === tabId);
+    if (!tab) fail("CLOSED");
+
+    if (op === "show") {
+      await conn.send("Target.activateTarget", { targetId: tab.id }, { timeoutMs: 5_000, signal }).catch(() => {});
+      return { shown: true };
+    }
+
+    if (op === "follow" && !tab.url.startsWith(FLOW_HOME)) return { waiting: true };
+    if (!tab.url.startsWith(FLOW_HOME) || (payload.ref && (!canonical(tab.url) || canonical(tab.url) !== canonical(payload.ref.url)))) {
+      fail("CHANGED");
+    }
+
+    const clickId = op === "submit" ? randomUUID() : null;
+    const timeoutMs = op === "submit" || op === "quote" ? 45_000 : 25_000;
+    const result = await evalScript(
+      conn,
+      tab.id,
+      buildFlowPageScript(op === "submit" ? { ...payload, clickId } : payload),
+      signal,
+      timeoutMs
+    );
+    if (result?.error) fail(result.error);
+
+    if (result?.needsTrustedClick) {
+      if (!clickId || result.clickId !== clickId || !Array.isArray(result.items)) fail("CHANGED");
+      const liveTabs = await listTabs(conn, signal);
+      const live = liveTabs.find((t) => t.id === tab.id);
+      if (!live || live.url !== tab.url || !(now() < payload.expires)) fail("CHANGED");
+      try {
+        await trustedClick(conn, tab.id, clickId, signal);
+        return { submitted: true, items: result.items };
+      } catch {
+        fail("UNCERTAIN");
+      }
+    }
+
+    if (op === "follow") {
+      if (result?.waiting || result?.homeDoc) return result;
+      return {
+        ref: { ...makeRef(tab), title: result.title, layout: result.layout },
+        items: result.items || [],
+        pending: result.pending || 0,
+      };
+    }
+    if (op === "account") {
+      return {
+        account: result.account,
+        ref: { ...makeRef(tab), title: result.title, layout: result.layout },
+        items: result.items || [],
+        pending: result.pending || 0,
+      };
+    }
+    return result;
+  }
+
+  const guarded = (fn) => async (...args) => {
+    try {
+      return await fn(...args);
+    } catch (err) {
+      if (err?.macCode || err?.name === "AbortError") throw err;
+      dropConn();
+      fail(args[0]?.op === "submit" ? "UNCERTAIN" : "CONNECT");
+    }
+  };
+
+  return {
+    support,
+    hasLiveTargets,
+    wasConsentTimeout: () => consentTimedOut,
+    close: dropConn,
+    attachExisting,
+    listTabs,
+    withPageSession,
+    launchTab: launch,
+    run: guarded(run),
+    open: guarded(open),
+  };
+}

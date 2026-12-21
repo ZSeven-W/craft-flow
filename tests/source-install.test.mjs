@@ -65,7 +65,11 @@ test("Bash source install keeps the guides and cover art, excludes Windows helpe
   assert.match(output, /无需 API Key/);
   assert.doesNotMatch(output, /内置浏览器|对话助手/);
   if (process.platform === "darwin") assert.match(output, /辅助功能/);
-  assert.deepEqual(fs.readdirSync(path.join(installed, "dist")).sort(), ["app.html", "plaza", "server.cjs", "workflows"]);
+  if (process.platform === "linux") assert.match(output, /AT-SPI2/);
+  const expectedDist = process.platform === "linux" && fs.existsSync(path.join(checkout, "dist/linux/flow-ui.py"))
+    ? ["app.html", "linux", "plaza", "server.cjs", "workflows"]
+    : ["app.html", "plaza", "server.cjs", "workflows"];
+  assert.deepEqual(fs.readdirSync(path.join(installed, "dist")).sort(), expectedDist);
   for (const excluded of ["docs/screenshots", "docs/flow-demo.html.in", "flow-link", "node_modules"]) {
     assert.equal(fs.existsSync(path.join(installed, excluded)), false);
   }

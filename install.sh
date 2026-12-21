@@ -54,9 +54,9 @@ check_deps() {
   fi
   echo "✓ Node.js: ${node_ver} (>= 20)"
 
-  # Check Homebrew / standard dirs too (matches runtime GUI discovery)
+  # Check Homebrew / standard dirs + system Python (essential on Arch/Ubuntu with uv/pyenv in PATH)
   local py_bin=""
-  for cand in "${CRAFT_FLOW_PYTHON:-}" "/opt/homebrew/bin/python3" "/usr/local/bin/python3" "/opt/local/bin/python3" "$HOME/.local/bin/python3" "$(command -v python3 2>/dev/null || true)"; do
+  for cand in "${CRAFT_FLOW_PYTHON:-}" "/opt/homebrew/bin/python3" "/usr/local/bin/python3" "/opt/local/bin/python3" "$HOME/.local/bin/python3" "$(command -v python3 2>/dev/null || true)" "/usr/bin/python3"; do
     if [[ -n "$cand" && -f "$cand" && -x "$cand" ]]; then
       if "$cand" -c "import PIL; v=tuple(int(x) for x in PIL.__version__.split('.')[:2]); exit(0 if v >= (9,1) else 1)" >/dev/null 2>&1; then
         py_bin="$cand"
@@ -70,11 +70,15 @@ check_deps() {
     pil_ver="$("$py_bin" -c 'import PIL; print(PIL.__version__)' 2>/dev/null || echo '?')"
     echo "✓ Python3 + Pillow ${pil_ver} 已就绪 (${py_bin})"
   else
-    echo "! 提示：未检测到支持 Pillow >= 9.1 的 python3（Extract 预览/导出/Polish、2.5D 视差、破框裸眼 3D、贴纸切图、Blueprint 平面图均需要），请执行：pip3 install -U pillow"
+    if [[ "${OSTYPE:-}" == linux* ]]; then
+      echo "! 提示：未检测到支持 Pillow >= 9.1 的 python3（Extract 预览/导出/Polish、2.5D 视差、破框裸眼 3D、贴纸切图、Blueprint 平面图均需要），Arch 可执行 pacman -S python-pillow，Ubuntu 可执行 apt install python3-pil"
+    else
+      echo "! 提示：未检测到支持 Pillow >= 9.1 的 python3（Extract 预览/导出/Polish、2.5D 视差、破框裸眼 3D、贴纸切图、Blueprint 平面图均需要），请执行：pip3 install -U pillow"
+    fi
   fi
 
   local ff_bin=""
-  for cand in "${CRAFT_FLOW_FFMPEG:-}" "/opt/homebrew/bin/ffmpeg" "/usr/local/bin/ffmpeg" "/opt/local/bin/ffmpeg" "$HOME/.local/bin/ffmpeg" "$(command -v ffmpeg 2>/dev/null || true)"; do
+  for cand in "${CRAFT_FLOW_FFMPEG:-}" "/opt/homebrew/bin/ffmpeg" "/usr/local/bin/ffmpeg" "/opt/local/bin/ffmpeg" "$HOME/.local/bin/ffmpeg" "$(command -v ffmpeg 2>/dev/null || true)" "/usr/bin/ffmpeg"; do
     if [[ -n "$cand" && -f "$cand" && -x "$cand" ]]; then
       ff_bin="$cand"
       break
@@ -83,20 +87,36 @@ check_deps() {
   if [[ -n "$ff_bin" ]]; then
     echo "✓ FFmpeg 已就绪 (${ff_bin})"
   else
-    echo "! 提示：未检测到 ffmpeg（MP4 渲染、2.5D 视差、时间线合片、L2 脚本视频实帧验收及 WebM/MOV 转码 MP4 需要），可执行：brew install ffmpeg"
+    if [[ "${OSTYPE:-}" == linux* ]]; then
+      echo "! 提示：未检测到 ffmpeg（MP4 渲染、2.5D 视差、时间线合片、L2 脚本视频实帧验收及 WebM/MOV 转码 MP4 需要），Arch 可执行 pacman -S ffmpeg，Ubuntu 可执行 apt install ffmpeg"
+    else
+      echo "! 提示：未检测到 ffmpeg（MP4 渲染、2.5D 视差、时间线合片、L2 脚本视频实帧验收及 WebM/MOV 转码 MP4 需要），可执行：brew install ffmpeg"
+    fi
   fi
 
   local chrome_bin=""
-  for cand in "${CRAFT_FLOW_CHROME_PATH:-}" "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" "/Applications/Chromium.app/Contents/MacOS/Chromium" "/usr/bin/google-chrome" "/usr/bin/chromium"; do
+  for cand in "${CRAFT_FLOW_CHROME_PATH:-}" "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" "/Applications/Chromium.app/Contents/MacOS/Chromium" "/usr/bin/google-chrome-stable" "/usr/bin/google-chrome" "/usr/bin/chromium" "/usr/bin/chromium-browser" "/snap/bin/chromium" "/usr/bin/microsoft-edge-stable" "/usr/bin/microsoft-edge"; do
     if [[ -n "$cand" && -f "$cand" && -x "$cand" ]]; then
       chrome_bin="$cand"
       break
     fi
   done
   if [[ -n "$chrome_bin" ]]; then
-    echo "✓ Chrome/Chromium 已就绪（服务端无头 SVG 栅格预览/导出可用）"
+    echo "✓ Chrome/Chromium 已就绪（${chrome_bin}）"
   else
-    echo "! 提示：未检测到本机 Chrome/Chromium（无头 SVG 栅格预览与导出 PNG 需要；交互式 SVG 编辑不受影响）"
+    echo "! 提示：未检测到本机 Chrome/Chromium（Google Flow 连接与服务端无头 SVG 栅格预览/导出需要；交互式 SVG 编辑不受影响）"
+  fi
+
+  if [[ "${OSTYPE:-}" == linux* ]]; then
+    local atspi_py="${CRAFT_FLOW_LINUX_PYTHON:-}"
+    if [[ -z "$atspi_py" ]]; then
+      atspi_py="$([[ -x /usr/bin/python3 ]] && echo /usr/bin/python3 || command -v python3 2>/dev/null || true)"
+    fi
+    if [[ -n "$atspi_py" ]] && "$atspi_py" -c "import gi; gi.require_version('Atspi','2.0'); from gi.repository import Atspi" >/dev/null 2>&1; then
+      echo "✓ Linux AT-SPI2 Python 绑定已就绪 (${atspi_py})"
+    else
+      echo "! 提示：未检测到 Linux AT-SPI2 Python 绑定（免扩展连接 Chrome/Chromium/Edge 需要）。Arch: sudo pacman -S python-gobject at-spi2-core；Ubuntu: sudo apt install python3-gi gir1.2-atspi-2.0 at-spi2-core"
+    fi
   fi
 }
 
@@ -152,8 +172,12 @@ show_next_steps() {
     echo "  2. 使用普通版 Google Chrome。连接前请了解 macOS 辅助功能权限，并在 Chrome 中亲自登录 Google。"
     echo "  3. 在面板核对账号和项目，点「查看所需积分」即可检查连接，无需确认生成或安装扩展。"
     echo "  Mac guide · ${TARGET_DIR}/docs/FLOW_QUICKSTART.md"
+  elif [[ "${OSTYPE:-}" == linux* ]]; then
+    echo "  2. Linux 免扩展模式通过原生 CDP 与 AT-SPI2 连接普通 Chrome、Chromium 或 Edge（Arch: python-gobject + at-spi2-core；Ubuntu: python3-gi + gir1.2-atspi-2.0）。"
+    echo "  3. 在面板核对账号、下载目录与项目，点「查看所需积分」即可检查连接，无需确认生成或安装扩展。"
+    echo "  Linux guide · ${TARGET_DIR}/docs/LINUX_QUICKSTART.md"
   else
-    echo "  2. 可在官网生成后拖入原件。免扩展连接普通 Chrome 请使用 Mac 版或独立的 Windows x64 预览版 ZIP。"
+    echo "  2. 可在官网生成后拖入原件。免扩展连接普通 Chrome 请使用 Mac 版、Linux 预览版或独立的 Windows x64 预览版 ZIP。"
   fi
   echo "  Google Flow 积分模式无需 API Key。可选 API 服务单独计费。"
 }
@@ -247,6 +271,15 @@ fi
 mkdir -p "${STAGING_DIR}/dist" "${STAGING_DIR}/docs"
 cp "${ROOT_DIR}/dist/server.cjs" "${ROOT_DIR}/dist/app.html" "${STAGING_DIR}/dist/"
 cp -R "${ROOT_DIR}/dist/workflows" "${ROOT_DIR}/dist/plaza" "${STAGING_DIR}/dist/"
+if [[ "${OSTYPE:-}" == linux* && -f "${ROOT_DIR}/dist/linux/flow-ui.py" ]]; then
+  mkdir -p "${STAGING_DIR}/dist/linux"
+  cp "${ROOT_DIR}/dist/linux/flow-ui.py" "${STAGING_DIR}/dist/linux/flow-ui.py"
+  chmod 755 "${STAGING_DIR}/dist/linux/flow-ui.py"
+fi
+if [[ "${OSTYPE:-}" == linux* && -f "${ROOT_DIR}/scripts/verify-linux.sh" ]]; then
+  cp "${ROOT_DIR}/scripts/verify-linux.sh" "${STAGING_DIR}/verify-linux.sh"
+  chmod 755 "${STAGING_DIR}/verify-linux.sh"
+fi
 cp -R "${ROOT_DIR}/assets" "${ROOT_DIR}/skills" "${STAGING_DIR}/"
 
 # Retain the guides and cover images locally. The secondary gallery remains

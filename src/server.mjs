@@ -95,9 +95,12 @@ import { createFlowStudio } from "./engines/flow-studio.mjs";
 import { resultMonitor, trackMusic, trackOriginal } from "./engines/flow-background.mjs";
 import { createUpdater } from "./engines/plugin-update.mjs";
 import { createMacFlow } from "./engines/flow-mac.mjs";
-import { checkDownloadFolder, macDownloads, windowsDownloads } from "./engines/flow-windows-downloads.mjs";
+import { checkDownloadFolder, macDownloads, windowsDownloads, linuxDownloads } from "./engines/flow-windows-downloads.mjs";
 import { OriginalDownloadError } from "./engines/flow-download.mjs";
 import { createWindowsFlowDriver } from "./engines/flow-windows.mjs";
+import { createCdpFlowDriver } from "./engines/flow-cdp-driver.mjs";
+import { createLinuxFlowDriver } from "./engines/flow-linux-driver.mjs";
+import { createMusicLinux, openLinuxMusicHybrid } from "./engines/flow-music-linux.mjs";
 import { createBrowserBackendStore, createBrowserMultiplexer } from "./engines/flow-browser-backend.mjs";
 import { createEdgeFlowDriver } from "./engines/flow-edge-driver.mjs";
 import { createEgoFlowDriver } from "./engines/flow-ego-driver.mjs";
@@ -200,7 +203,7 @@ const updatePlugin = createUpdater({
   inUse: () => activeCalls > 0 || mediaMonitor.busy() || musicMonitor.busy(),
 });
 async function checkDesktopDownloads(signal) {
-  const dir = windowsFlow ? await windowsFlow.downloadsDirectory(signal)
+  const dir = bridgeFlow ? await bridgeFlow.downloadsDirectory(signal)
     : desktopFolders?.resolve() ?? path.join(os.homedir(), "Downloads");
   signal?.throwIfAborted();
   return checkDownloadFolder(dir);
@@ -208,8 +211,10 @@ async function checkDesktopDownloads(signal) {
 const desktopReceipt=macReceipt(DATA_DIR,atomicWriteJson);
 const tasks=flowTasks({directory:DATA_DIR,write:atomicWriteJson,receipt:desktopReceipt,
   mediaMonitor,musicMonitor,projects:listAllProjectIds,load:loadProject});
+const linuxCdp = process.platform==="linux" ? createCdpFlowDriver({ dataDir: DATA_DIR }) : null;
 const requestMusic = createFlowMusic({
   directory: DATA_DIR,
+  driver: linuxCdp ? createMusicLinux({ dataDir: DATA_DIR, cdp: linuxCdp }) : undefined,
   verifyProject: musicProject,
   downloads: checkDesktopDownloads,
   preflight: checkDesktopDownloads,
@@ -234,9 +239,13 @@ async function studioMusic(args,signal){
 }
 const flowStudio = createFlowStudio(DATA_DIR);
 const windowsFolders=process.platform==="win32" ? windowsDownloads(DATA_DIR,atomicWriteJson) : null;
+const linuxFolders=process.platform==="linux" ? linuxDownloads(DATA_DIR,atomicWriteJson) : null;
 const windowsFlow=windowsFolders ? createWindowsFlowDriver({folders:windowsFolders}) : null;
-const desktopFolders=windowsFolders || (process.platform==="darwin" ? macDownloads(DATA_DIR,atomicWriteJson) : null);
+const linuxFlow=linuxFolders ? createLinuxFlowDriver({dataDir:DATA_DIR,folders:linuxFolders,cdp:linuxCdp}) : null;
+const bridgeFlow=windowsFlow || linuxFlow;
+const desktopFolders=windowsFolders || linuxFolders || (process.platform==="darwin" ? macDownloads(DATA_DIR,atomicWriteJson) : null);
 const folderActions=windowsFolders ? ["windowsPickDownloads","windowsResetDownloads"] :
+  linuxFolders ? ["linuxPickDownloads","linuxResetDownloads"] :
   desktopFolders ? ["macPickDownloads","macResetDownloads"] : [];
 const desktopCommon = {
   book: accountBook(DATA_DIR, atomicWriteJson),
@@ -244,9 +253,9 @@ const desktopCommon = {
   receipt: desktopReceipt,
 };
 const chromeDriver = createMacFlow({
-  folders: windowsFlow ? undefined : desktopFolders,
+  folders: bridgeFlow ? undefined : desktopFolders,
   preflight: checkDesktopDownloads,
-  ...windowsFlow,
+  ...bridgeFlow,
   ...desktopCommon,
 });
 const browserBackendStore = process.platform === "darwin" ? createBrowserBackendStore(DATA_DIR, atomicWriteJson) : null;
@@ -5241,7 +5250,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
         if (state.pendingId)state.backgroundUntil=musicMonitor.until(args.projectId,state.pendingId);
         return { content: [{ type: "text", text: state.audio ? "已收取配乐。" : "OK" }], structuredContent: state };
       }
-      const result = args.action === "open" ? await openFlowMusic() : await importFlowMusic(args, signal, (buffer, fileName) => {
+      const result = args.action === "open"
+        ? await openFlowMusic(linuxCdp ? url => openLinuxMusicHybrid(url, { cdp: linuxCdp }) : undefined)
+        : await importFlowMusic(args, signal, (buffer, fileName) => {
         const format = inspectMusic(buffer);
         const project = resolveOrCreateProject(args.projectId, "audio", "Audio 音轨工坊");
         const title = path.basename(String(fileName || "Flow Music")).replace(/\.(wav|mp3)$/i, "").trim().slice(0, 96);
@@ -6893,7 +6904,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
         else if (String(args.action).startsWith("browser")) result = await flowBrowser.app(args, save);
         else if (desktopFolders && folderActions.includes(args.action))
           result = {downloads:await desktopFolders.change(args.action,signal)};
-        else if (windowsFlow || String(args.action).startsWith("mac") || String(args.linkId).startsWith("mac-") ||
+        else if (bridgeFlow || String(args.action).startsWith("mac") || String(args.linkId).startsWith("mac-") ||
                  (args.action === "status" && desktopFlow.active())) {
           const resumed=args.action==="status" && await mediaMonitor.take(projectId);
           result = await desktopFlow.request(args, options);
@@ -6917,7 +6928,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
           }
         }
         if(desktopFolders && result && !String(args.action).startsWith("browser")){
-          result={...result,desktop:windowsFlow?"windows":"mac"};
+          result={...result,desktop:windowsFlow?"windows":linuxFlow?"linux":"mac"};
           if(args.action==="status" || result.connected)result.downloads=desktopFolders.label();
         }
       }

@@ -1,7 +1,7 @@
 import {t} from "./i18n";
 
 export type Setup = {
-  platform:"win32"|"darwin"; access:"ready"|"chrome"|"permission"|"unavailable";
+  platform:"win32"|"darwin"|"linux"; access:"ready"|"chrome"|"permission"|"unavailable";
   folder:boolean; ffmpeg:boolean; video:boolean;
 };
 type Escape = (value:string)=>string;
@@ -14,11 +14,18 @@ export type TaskList = {pending:Task[]; recent:Task[]; incomplete:boolean};
 export function setupStatus(info?:Setup, warningsOnly=false){
   if (!info) return "";
   const win=info.platform==="win32";
+  const linux=info.platform==="linux";
   const issues=[];
-  if(info.access==="chrome") issues.push(win ? t("请打开 Microsoft Edge 或 Google Chrome。","Open Microsoft Edge or Google Chrome.") : t("检查 Google Flow 面板中的浏览器和所需组件。","Check your browser and its requirements in the Google Flow panel."));
+  if(info.access==="chrome") issues.push(win
+    ? t("请打开 Microsoft Edge 或 Google Chrome。","Open Microsoft Edge or Google Chrome.")
+    : linux
+      ? t("请安装或打开 Google Chrome、Chromium 或 Microsoft Edge。","Install or open Google Chrome, Chromium or Microsoft Edge.")
+      : t("检查 Google Flow 面板中的浏览器和所需组件。","Check your browser and its requirements in the Google Flow panel."));
   if(info.access==="permission") issues.push(win
     ? t("请用普通权限打开 Chrome 或 Edge 和 Antigravity。","Open Chrome or Edge and Antigravity without administrator privileges.")
-    : t("请在系统设置的「隐私与安全性 → 辅助功能」中允许 Antigravity。","Allow Antigravity in System Settings → Privacy & Security → Accessibility."));
+    : linux
+      ? t("请确认系统已启用 AT-SPI2 并安装 Python GObject 绑定（Arch: python-gobject 与 at-spi2-core；Ubuntu: python3-gi 与 gir1.2-atspi-2.0）。","Enable AT-SPI2 accessibility and install Python GObject bindings (Arch: python-gobject and at-spi2-core; Ubuntu: python3-gi and gir1.2-atspi-2.0).")
+      : t("请在系统设置的「隐私与安全性 → 辅助功能」中允许 Antigravity。","Allow Antigravity in System Settings → Privacy & Security → Accessibility."));
   if(info.access==="unavailable") issues.push(t("未能检测浏览器，请重新检查本机组件。","Could not check the browser. Recheck the desktop components."));
   if(!info.folder) issues.push(t("在 Google Flow 面板中重新选择浏览器下载目录。","Choose your browser download folder in the Google Flow panel."));
   if(!info.video) issues.push(t("视频导入不可用。请检查媒体组件或安装 FFmpeg 和 FFprobe。","Video import unavailable. Check media components or install FFmpeg and FFprobe."));
