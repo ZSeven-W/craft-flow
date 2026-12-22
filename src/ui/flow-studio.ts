@@ -41,9 +41,11 @@ export function flowStudioPanel(host: FlowHost) {
   }
   let draftOwner: string | undefined;
   let accounts: FlowAccounts | undefined;
-  // Both desktop adapters use the original mac* protocol. The host, not
-  // the browser rendering this view, selects the adapter for this session.
+  // Desktop adapters (macOS, Windows, Linux) share the original mac* protocol.
+  // The host, not the browser rendering this view, selects the adapter for this session.
+  let desktopKind: "mac" | "windows" | "linux" = "mac";
   let windows = false;
+  let linux = false;
   type Downloads = {drive?:string; custom:boolean; name?:string; invalid?:boolean};
   let downloads:Downloads | undefined;
   type BrowserBackend = "chrome" | "edge" | "ego-lite";
@@ -68,10 +70,14 @@ export function flowStudioPanel(host: FlowHost) {
     host.clearFlowPrompts();
   }
   function updateConnection(result: typeof connection, switching = false) {
-    if (result.desktop) windows = result.desktop === "windows";
-    if (!windows && connection.backends) result = {backend:connection.backend,backends:connection.backends,...result};
+    if (result.desktop) {
+      desktopKind = result.desktop === "windows" ? "windows" : result.desktop === "linux" ? "linux" : "mac";
+      windows = desktopKind === "windows";
+      linux = desktopKind === "linux";
+    }
+    if (!windows && !linux && connection.backends) result = {backend:connection.backend,backends:connection.backends,...result};
     if (result.downloads) downloads = result.downloads;
-    else if (windows && !downloads) downloads = {custom:false};
+    else if ((windows || linux) && !downloads) downloads = {custom:false};
     if (result.linkId !== connection.linkId || result.account?.email !== connection.account?.email) {
       selection.image = selection.video = "";
       delete models.image; delete models.video;
@@ -176,7 +182,7 @@ export function flowStudioPanel(host: FlowHost) {
     if (host.visible()) host.redraw();
   }
   async function openMac(action: Start, selected?: FlowChoice) {
-    if (windows && action === "macPermission") return;
+    if ((windows || linux) && action === "macPermission") return;
     if (pending || setup || browser.active() || recovering || tracking || draftProject !== host.project()) return;
     const nonce = ++version;
     forgetQuote();
@@ -304,6 +310,12 @@ export function flowStudioPanel(host: FlowHost) {
   function windowsPermissionHelp() {
     return browserHint("请以普通用户身份打开 Chrome 和 Antigravity，不要选择「以管理员身份运行」。然后重新检查连接。","Open Chrome and Antigravity normally, without choosing Run as administrator. Then check the connection again.");
   }
+  function linuxPermissionHelp() {
+    return t(
+      "请确认已安装 Node.js >= 20 与 Chrome、Chromium 或 Edge，点「登录 Google Flow」启动专用浏览器配置，或在 Chrome 中启用 chrome://inspect/#remote-debugging 并点击「允许」。",
+      "Ensure Node.js >= 20 and Chrome, Chromium, or Edge are installed. Click Sign in to Google Flow for Craft Flow's managed profile, or enable chrome://inspect/#remote-debugging and click Allow once in Chrome."
+    );
+  }
   function projectButton(disabled: string) {
     return `<button type="button" class="cf-chip" data-flow-projects ${disabled}>${t("选择已打开的项目","Choose an open project")}</button>`;
   }
@@ -349,16 +361,19 @@ export function flowStudioPanel(host: FlowHost) {
         ${choosing || creating ? selectProject : ""}
         ${setup.action === "macSwitch" && !setup.taskId ? "" : `<button class="cf-chip" data-stop-login>${t("停止等待","Stop waiting")}</button>`}`;
     }
-    if (connection.mac === "chrome" || connection.mac === "unavailable" || (windows && permission)) {
+    if (connection.mac === "chrome" || connection.mac === "unavailable" || ((windows || linux) && permission)) {
       const missing = connection.mac === "chrome";
-      const altReady = !windows ? (["ego-lite", "edge"] as const).filter(id => id !== connection.backend && connection.backends?.[id] === "ready") : [];
+      const altReady = !windows && !linux ? (["ego-lite", "edge"] as const).filter(id => id !== connection.backend && connection.backends?.[id] === "ready") : [];
       const title = missing && windows ? t("未找到 Google Chrome 或 Microsoft Edge","Google Chrome or Microsoft Edge not found")
+        : missing && linux ? t("未找到 Google Chrome、Chromium 或 Microsoft Edge","Google Chrome, Chromium or Microsoft Edge not found")
         : missing ? t(`未找到 ${activeBrowserName()}`,`${activeBrowserName()} not found`)
-        : windows ? browserHint("暂时无法连接 Chrome","Could not connect to Chrome")
+        : windows || linux ? browserHint("暂时无法连接 Chrome","Could not connect to Chrome")
         : connection.backend === "ego-lite" ? t("暂时无法连接 Ego-lite","Could not connect to Ego-lite")
         : t("暂时无法检查系统权限","Could not check Mac permissions");
       const help = missing && windows
         ? t("请安装或打开普通版 Microsoft Edge 或 Google Chrome，再点「重新检查」。只安装 Edge 就可以使用。","Open regular Microsoft Edge or Google Chrome, then choose Check again. Edge alone is enough.")
+        : missing && linux
+        ? t("请安装普通版 Google Chrome、Chromium 或 Microsoft Edge（Arch 可装 AUR google-chrome 或 extra 仓库 chromium；Ubuntu 可装官方 .deb 或 chromium），再点「重新检查」。","Install regular Google Chrome, Chromium or Microsoft Edge (Arch: google-chrome AUR or chromium; Ubuntu: official .deb or chromium), then choose Check again.")
         : missing && connection.backend === "edge"
         ? t("需要 Microsoft Edge 和 agent-browser。也可以切换回 Chrome。","Microsoft Edge and agent-browser are required. You can also switch to Chrome.")
         : missing && connection.backend === "ego-lite"
@@ -366,8 +381,10 @@ export function flowStudioPanel(host: FlowHost) {
         : missing && altReady.length
         ? t(`未找到 ${activeBrowserName()}。你可以直接点击上方切换到已就绪的 ${altReady.map(id => id === "ego-lite" ? "Ego-lite" : "Edge").join(" / ")}。`,`${activeBrowserName()} not found. Switch to ${altReady.map(id => id === "ego-lite" ? "Ego-lite" : "Edge").join(" / ")} above.`)
         : missing ? t("请从 google.com/chrome 安装 Google Chrome 并打开一次，然后回到这里重新检查。无需安装浏览器扩展。","Install Google Chrome from google.com/chrome and open it once. Then check again here. No extension is needed.")
-        : !windows ? t("请确认 Antigravity 可以使用系统设置中的「辅助功能」，然后重新检查。","Check Accessibility access for Antigravity in System Settings, then try again.")
+        : !windows && !linux ? t("请确认 Antigravity 可以使用系统设置中的「辅助功能」，然后重新检查。","Check Accessibility access for Antigravity in System Settings, then try again.")
+        : permission && linux ? linuxPermissionHelp()
         : permission ? windowsPermissionHelp()
+        : linux ? browserHint("请确认已使用 Node.js >= 20（内置 WebSocket）并已安装 Chrome，以通过原生本地 CDP 连接，再点「重新检查」。","Make sure Node.js >= 20 (with built-in WebSocket) and Chrome are available for native local CDP, then choose Check again.")
         : browserHint("请打开普通 Chrome 窗口，再点「重新检查」。如果仍然无法连接，请检查是否已完整解压并安装 Craft Flow 的 Windows 版。","Open a regular Chrome window and choose Check again. If the problem persists, make sure you extracted and installed the complete Windows version of Craft Flow.");
       return `<strong class="cf-flow-membership">${googleIcon}${title}</strong>
         <p role="status">${help}</p>
@@ -813,9 +830,14 @@ export function flowStudioPanel(host: FlowHost) {
   }
   function downloadFolder(disabled:string) {
     if (!downloads || setup || tracking || accounts) return "";
-    const prefix = windows ? "windows" : "mac";
+    const prefix = desktopKind;
+    const defaultLabel = desktopKind === "windows"
+      ? t("Windows 的「下载」文件夹","Windows Downloads")
+      : desktopKind === "linux"
+        ? t("Linux 的「下载」文件夹","Linux Downloads")
+        : t("Mac 的「下载」文件夹","Mac Downloads");
     const folder = downloads.invalid ? t("请重新选择","Choose again") :
-      downloads.custom ? (downloads.drive ? downloads.drive + " / … / " : "") + (downloads.name || "") : !windows ? t("Mac 的「下载」文件夹","Mac Downloads") : t("Windows 的「下载」文件夹","Windows Downloads");
+      downloads.custom ? (downloads.drive ? downloads.drive + " / … / " : "") + (downloads.name || "") : defaultLabel;
     return `<div class="cf-flow-row" data-download-folder>
       <span>${t("插件接收位置","Import folder")} · <bdi>${host.escape(folder || "")}</bdi></span>
       <button type="button" class="cf-chip" data-download-action="${prefix}PickDownloads" ${disabled}>${pending===prefix+"PickDownloads" ? t("选择中…","Choosing…") : t("选择文件夹","Choose folder")}</button>
@@ -902,12 +924,13 @@ export function flowStudioPanel(host: FlowHost) {
   }
   function activeBrowserName() {
     if (windows) return t("Chrome 或 Edge","Chrome or Edge");
+    if (linux) return t("Chrome、Chromium 或 Edge","Chrome, Chromium or Edge");
     if (connection.backend === "edge") return "Edge";
     if (connection.backend === "ego-lite") return "Ego-lite";
     return "Chrome";
   }
   function browserSwitcher(disabled: string) {
-    if (windows || !connection.backends || preferBuiltIn) return "";
+    if (windows || linux || !connection.backends || preferBuiltIn) return "";
     const { escape: esc } = host;
     const cur = connection.backend || "chrome";
     const items: Array<{ id: BrowserBackend; label: string }> = [
@@ -945,7 +968,9 @@ export function flowStudioPanel(host: FlowHost) {
       <div class="cf-modal-head">
         <h3 id="flow-title" class="cf-modal-title">Google Flow ${windows
           ? `<span class="cf-flow-badge" data-flow-windows-preview>${t("Windows 预览版","Windows preview")}</span>`
-          : `<small>${t("会员积分创作","Create with credits")}</small>`}</h3>
+          : linux
+            ? `<span class="cf-flow-badge" data-flow-linux-preview>${t("Linux 预览版","Linux preview")}</span>`
+            : `<small>${t("会员积分创作","Create with credits")}</small>`}</h3>
         <button class="cf-icon-btn" id="btn-close-modal" aria-label="${t("关闭","Close")}">${close}</button>
       </div>`;
     if (tracking) return `${header}
@@ -983,7 +1008,7 @@ export function flowStudioPanel(host: FlowHost) {
           ${host.canAsk() ? `<button type="button" class="cf-chip" data-switch-browser ${disabled}>${t("改用内置浏览器","Use built-in browser")}</button>` : ""}
           ${connection.helper ? `<button type="button" data-studio="status" class="cf-chip" ${disabled}>${t("检查扩展连接","Check extension")}</button>` : ""}</details>` : ""}`
           : assisted ? browser.header() : `<strong>${connected ? esc(title || "Google Flow") : t("使用自己的 Google 账号", "Use your Google account")}</strong>`}
-        ${connected && !setup && !connection.accountRequired && !(direct && pending) ? `<p class="cf-flow-ready" role="status">${direct ? t("免扩展 · ","Direct · ") : ""}${t(`已连接 · 可见图片 ${images || 0} 张，视频 ${videos || 0} 条。`, `Connected · ${images || 0} images and ${videos || 0} videos in view.`)}</p><p>${windows
+        ${connected && !setup && !connection.accountRequired && !(direct && pending) ? `<p class="cf-flow-ready" role="status">${direct ? t("免扩展 · ","Direct · ") : ""}${t(`已连接 · 可见图片 ${images || 0} 张，视频 ${videos || 0} 条。`, `Connected · ${images || 0} images and ${videos || 0} videos in view.`)}</p><p>${windows || linux
           ? browserHint("请在 Chrome 中选中项目标签页，保持窗口打开且不要最小化。","Keep the project tab selected in Chrome and leave its window open without minimizing it.")
           : browserHint("Chrome 可放在后台。请选中项目标签页，不要最小化窗口。","Chrome can stay in the background. Keep the project tab selected and the window unminimized.")}</p>`
           : !connected && !assisted && !showSetup && !checkingInitial && !pending ? `<p>${t("请在 Antigravity 已有的对话里点「⋯ → 插件 → Craft Flow」，使用内置浏览器查价和生成。也可在官网生成后拖入作品。", "In an existing Antigravity conversation, choose ⋯ → Plugins → Craft Flow to check prices and create with the built-in browser. Or create on Flow and drop the result here.")}</p>` : ""}
@@ -995,6 +1020,7 @@ export function flowStudioPanel(host: FlowHost) {
           ${connected ? `<button type="button" class="cf-btn cf-btn-ghost" data-studio="disconnect" ${disabled}>${direct ? t("断开并忘记","Disconnect and forget") : t("断开","Disconnect")}</button>` : ""}
           ${connected && !direct && connection.mac === "ready" ? `<button type="button" class="cf-chip" data-studio="macConnect" ${disabled}>${t("连接当前项目（免扩展）","Use current project without extension")}</button>` : ""}
           ${connected && !direct && connection.mac === "permission" ? windows ? `<p>${windowsPermissionHelp()}</p>`
+            : linux ? `<p>${linuxPermissionHelp()}</p>`
             : `<p>${t("免扩展模式需要 Mac 辅助功能权限，可控制其他应用。授权后点「检查连接」。","Direct mode requires Mac Accessibility access to control other apps. Check the connection again after granting access.")}</p><button type="button" class="cf-chip" data-mac-open="macPermission" ${disabled}>${t("打开辅助功能设置","Open Accessibility settings")}</button>` : ""}
           ${connected && host.canAsk() ? `<button type="button" class="cf-chip" data-switch-browser ${disabled}>${t("改用内置浏览器","Use built-in browser")}</button>` : ""}
         </div>`}
@@ -1045,7 +1071,7 @@ export function flowStudioPanel(host: FlowHost) {
         <button type="button" class="cf-chip" data-flow-pick>${t("导入作品","Import media")}</button>
       </div>
       ${direct || showSetup ? `<details class="cf-flow-signin cf-flow-privacy"><summary>${t("权限、积分与本机记录","Permissions, credits and local data")}</summary>
-        ${windows ? `<p>${browserHint("Craft Flow 使用 Windows 界面自动化操作 Chrome 中的 Flow 网页。登录和验证由你完成，生成积分由 Flow 结算。自选下载位置仅保存在本机，不会改动 Chrome 设置。","Craft Flow uses Windows UI Automation to operate the Flow page in Chrome. You handle sign-in and verification. Flow charges credits for generation. Your folder preference stays on this PC and leaves Chrome settings unchanged.")}</p>` : ""}
+        ${windows ? `<p>${browserHint("Craft Flow 使用 Windows 界面自动化操作 Chrome 中的 Flow 网页。登录和验证由你完成，生成积分由 Flow 结算。自选下载位置仅保存在本机，不会改动 Chrome 设置。","Craft Flow uses Windows UI Automation to operate the Flow page in Chrome. You handle sign-in and verification. Flow charges credits for generation. Your folder preference stays on this PC and leaves Chrome settings unchanged.")}</p>` : linux ? `<p>${browserHint("Craft Flow 使用原生本机 CDP 连接 Chrome、Chromium 或 Edge 中的 Flow 网页，无需浏览器扩展。登录和验证由你完成，生成积分由 Flow 结算。自选下载位置仅保存在本机，不会改动浏览器设置。","Craft Flow uses native local CDP to operate the Flow page in Chrome, Chromium, or Edge with no browser extension. You handle sign-in and verification. Flow charges credits for generation. Your folder preference stays on this machine and leaves browser settings unchanged.")}</p>` : ""}
         <p>${t("插件通过 Flow 网页核对当前邮箱和积分，不读取密码或 Cookie。本机为已连接的账号记住脱敏邮箱、账号比对摘要、上次项目编号及网址中可选的账号数字路径。提交后 7 天内可查找作品，前 30 分钟可自动检查。过期记录会在后续检查时尝试清理。取回原件时，最多用 60 秒匹配下载目录里的新文件名。","Craft Flow checks the email and credits shown in Flow, never passwords or cookies. This device remembers a masked email, account hash, last project ID and optional numeric path per connected account. Look up results for 7 days after submission, with automatic checks for the first 30 minutes. Later checks try to clear expired records. Imports match new filenames in the download folder for up to 60 seconds.")}</p></details>` : ""}
     </div>`;
   }

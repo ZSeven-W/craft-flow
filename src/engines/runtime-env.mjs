@@ -7,7 +7,7 @@ const windows=process.platform==="win32";
 const PREFERRED_BIN_DIRS = windows ? [] :
   process.platform === "darwin"
     ? ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin", path.join(os.homedir(), ".local", "bin")]
-    : ["/usr/local/bin"];
+    : ["/usr/local/bin", path.join(os.homedir(), ".local", "bin")];
 const SYSTEM_FALLBACK_BIN_DIRS = windows ? [] : ["/usr/bin", "/bin"];
 
 let macCltInstalledCache = null;
@@ -32,6 +32,34 @@ const windowsEdge = windows ? [process.env.ProgramFiles,process.env["ProgramFile
   .filter(dir => dir && path.isAbsolute(dir))
   .map(dir => path.join(dir,"Microsoft","Edge","Application","msedge.exe")) : [];
 
+const linuxChrome = process.platform === "linux" ? [
+  process.env.CRAFT_FLOW_CHROME_PATH,
+  "/usr/bin/google-chrome-stable",
+  "/usr/bin/google-chrome",
+  "/opt/google/chrome/google-chrome",
+  "/usr/bin/chromium",
+  "/usr/bin/chromium-browser",
+  "/snap/bin/chromium",
+  "/var/lib/flatpak/exports/bin/com.google.Chrome",
+  "/var/lib/flatpak/exports/bin/org.chromium.Chromium",
+].filter(Boolean) : [];
+
+const linuxEdge = process.platform === "linux" ? [
+  process.env.CRAFT_FLOW_EDGE_PATH,
+  "/usr/bin/microsoft-edge-stable",
+  "/usr/bin/microsoft-edge",
+  "/opt/microsoft/msedge/msedge",
+  "/var/lib/flatpak/exports/bin/com.microsoft.Edge",
+].filter(Boolean) : [];
+
+export function installedLinuxChrome() {
+  return linuxChrome.find(p => isExecutableFile(p)) || null;
+}
+
+export function installedLinuxEdge() {
+  return linuxEdge.find(p => isExecutableFile(p)) || null;
+}
+
 const CHROME_CANDIDATES = [
   process.env.CRAFT_FLOW_CHROME_PATH,
   ...windowsChrome,
@@ -39,6 +67,9 @@ const CHROME_CANDIDATES = [
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   "/Applications/Chromium.app/Contents/MacOS/Chromium",
   "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+  ...linuxChrome,
+  ...linuxEdge,
+  "/usr/bin/google-chrome-stable",
   "/usr/bin/google-chrome",
   "/usr/bin/chromium",
   "/usr/bin/chromium-browser",
@@ -185,6 +216,8 @@ function resolveEdge() {
     process.env.CRAFT_FLOW_EDGE_PATH,
     ...windowsEdge,
     "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    ...linuxEdge,
+    "/usr/bin/microsoft-edge-stable",
     "/usr/bin/microsoft-edge",
   ].filter(Boolean);
   for (const c of candidates) {
@@ -223,8 +256,8 @@ export function getRuntimeHealth(forceRefresh = false) {
 
   cachedHealth = {
     platform: process.platform, arch: process.arch,
-    musicSession: ["darwin","win32"].includes(process.platform),
-    backgroundMusic: ["darwin","win32"].includes(process.platform),
+    musicSession: ["darwin","win32","linux"].includes(process.platform),
+    backgroundMusic: ["darwin","win32","linux"].includes(process.platform),
     nodeVersion: process.versions.node,
     nodeSupported: nodeMajor >= 20,
     pythonPath: py.path,
@@ -244,9 +277,12 @@ export function getRuntimeHealth(forceRefresh = false) {
 
 export function requirePythonWithPillow(featureLabel = "图像处理") {
   const h = getRuntimeHealth();
+  const linuxHint = process.platform === "linux"
+    ? "（Arch: pacman -S python-pillow；Ubuntu: apt install python3-pil；或 pip install pillow）"
+    : "并执行 pip3 install pillow";
   if (!h.pythonPath) {
     throw new Error(
-      `${featureLabel}需要本机 Python 3 与 Pillow (>=9.1)，但未检测到 python3。请安装 Python 3 并执行 pip3 install pillow（也可设置环境变量 CRAFT_FLOW_PYTHON）。`
+      `${featureLabel}需要本机 Python 3 与 Pillow (>=9.1)，但未检测到 python3。请安装 Python 3 ${linuxHint}（也可设置环境变量 CRAFT_FLOW_PYTHON）。`
     );
   }
   if (!h.pillowSupported) {
@@ -262,8 +298,11 @@ export function requirePythonWithPillow(featureLabel = "图像处理") {
 export function requireFfmpeg(featureLabel = "视频渲染") {
   const h = getRuntimeHealth();
   if (!h.ffmpegPath) {
+    const installHint = process.platform === "linux"
+      ? "请安装 FFmpeg（Arch: sudo pacman -S ffmpeg；Ubuntu: sudo apt install ffmpeg）或设置环境变量 CRAFT_FLOW_FFMPEG。"
+      : "请执行 brew install ffmpeg 或设置环境变量 CRAFT_FLOW_FFMPEG。";
     throw new Error(
-      `${featureLabel}需要本机 FFmpeg，但未检测到 ffmpeg（已检查 PATH、/opt/homebrew/bin、/usr/local/bin、/opt/local/bin、~/.local/bin）。请执行 brew install ffmpeg 或设置环境变量 CRAFT_FLOW_FFMPEG。`
+      `${featureLabel}需要本机 FFmpeg，但未检测到 ffmpeg（已检查 PATH、/opt/homebrew/bin、/usr/local/bin、/opt/local/bin、~/.local/bin）。${installHint}`
     );
   }
   return h.ffmpegPath;

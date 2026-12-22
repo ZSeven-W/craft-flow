@@ -1,0 +1,121 @@
+# Maintainer: Craft Flow Contributors
+pkgname=craft-flow-antigravity
+pkgver=0.5.8
+pkgrel=1
+pkgdesc="AI-native creative studio plugin for Google Antigravity with GNU/Linux native CDP Google Flow & Flow Music support"
+arch=('any')
+url="https://github.com/ZSeven-W/craft-flow"
+license=('MIT')
+depends=(
+  'nodejs>=20'
+)
+makedepends=(
+  'npm'
+  'unzip'
+  'zip'
+)
+optdepends=(
+  'google-chrome: Regular Google Chrome for Google Flow and Flow Music (AUR)'
+  'chromium: Chromium browser for Google Flow and Flow Music'
+  'microsoft-edge-stable-bin: Microsoft Edge for Google Flow and Flow Music (AUR)'
+  'kdialog: Native KDE Plasma downloads folder picker'
+  'zenity: Native GTK/GNOME downloads folder picker'
+  'ffmpeg: Video import, compositing, and MP4 export (includes ffprobe)'
+  'python-pillow: Local image extraction, 2.5D parallax, stickers, and Naked-Eye 3D'
+  'xdg-user-dirs: Automatic localized XDG Downloads directory detection'
+)
+install=craft-flow.install
+source=("craft-flow-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+# To build from a local git checkout without mutating it (and without fetching
+# the release tarball), run: CRAFT_FLOW_LOCAL_SRC="$PWD/../.." makepkg -e -i
+_stage_local_src() {
+  local staged="${srcdir}/local-src"
+  rm -rf "$staged"
+  mkdir -p "$staged"
+  tar -C "${CRAFT_FLOW_LOCAL_SRC}" \
+    --exclude='./.git' \
+    --exclude='./node_modules' \
+    --exclude='./packaging/arch/src' \
+    --exclude='./packaging/arch/pkg' \
+    --exclude='./packaging/arch/*.pkg.tar.*' \
+    --exclude='./packaging/arch/*.tar.gz' \
+    -cf - . | tar -C "$staged" -xf -
+  printf '%s\n' "$staged"
+}
+
+_srcdir() {
+  if [[ -n "${CRAFT_FLOW_LOCAL_SRC:-}" && -d "${CRAFT_FLOW_LOCAL_SRC}" ]]; then
+    printf '%s\n' "${srcdir}/local-src"
+  else
+    printf '%s\n' "${srcdir}/craft-flow-${pkgver}"
+  fi
+}
+
+build() {
+  local src
+  if [[ -n "${CRAFT_FLOW_LOCAL_SRC:-}" && -d "${CRAFT_FLOW_LOCAL_SRC}" ]]; then
+    src="$(_stage_local_src)"
+  else
+    src="$(_srcdir)"
+  fi
+  cd "$src"
+  npm ci --no-audit --no-fund
+  npm run build
+  node scripts/package-linux.mjs "${srcdir}/out"
+}
+
+check() {
+  local src
+  src="$(_srcdir)"
+  bash -n "${src}/scripts/verify-linux.sh"
+  node -e 'if (typeof globalThis.WebSocket !== "function") process.exit(1);'
+}
+
+package() {
+  install -dm755 "${pkgdir}/usr/share"
+  unzip -oq "${srcdir}/out/Craft-Flow-${pkgver}-Linux.zip" -d "${pkgdir}/usr/share"
+  chmod 755 "${pkgdir}/usr/share/craft-flow/verify-linux.sh"
+
+  install -Dm644 "${pkgdir}/usr/share/craft-flow/LICENSE" \
+    "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+
+  install -dm755 "${pkgdir}/usr/bin"
+  cat > "${pkgdir}/usr/bin/craft-flow-install" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+SRC="/usr/share/craft-flow"
+DEST="${HOME}/.gemini/config/plugins/craft-flow"
+mkdir -p "$(dirname "${DEST}")"
+if command -v agy >/dev/null 2>&1; then
+  exec agy plugin install "${SRC}"
+fi
+STAGE="${DEST}.staging.$$"
+BACKUP="${DEST}.backup.$$"
+SWAP_DONE=0
+cleanup() {
+  rm -rf "${STAGE}"
+  if [[ "${SWAP_DONE}" -eq 0 && -e "${BACKUP}" && ! -e "${DEST}" ]]; then
+    mv "${BACKUP}" "${DEST}"
+  fi
+}
+trap cleanup EXIT
+cp -R "${SRC}" "${STAGE}"
+if [[ -e "${DEST}" ]]; then
+  mv "${DEST}" "${BACKUP}"
+fi
+if mv "${STAGE}" "${DEST}"; then
+  SWAP_DONE=1
+  rm -rf "${BACKUP}"
+else
+  if [[ -e "${BACKUP}" && ! -e "${DEST}" ]]; then
+    mv "${BACKUP}" "${DEST}"
+  fi
+  echo "Failed to replace ${DEST}; restored previous installation." >&2
+  exit 1
+fi
+echo "Installed Craft Flow to ${DEST}"
+SH
+  chmod 755 "${pkgdir}/usr/bin/craft-flow-install"
+}

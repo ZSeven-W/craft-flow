@@ -3529,8 +3529,7 @@ input[type="range"]::-moz-range-thumb {
     <div id="app" class="cf-app"></div>
     <div id="modal-root"></div>
     <div id="toasts" class="cf-toasts" role="status" aria-live="polite"></div>
-    <script>"use strict";
-(() => {
+    <script>(() => {
   var __defProp = Object.defineProperty;
   var __export = (target, all) => {
     for (var name in all)
@@ -3630,9 +3629,10 @@ input[type="range"]::-moz-range-thumb {
   function setupStatus(info, warningsOnly = false) {
     if (!info) return "";
     const win = info.platform === "win32";
+    const linux = info.platform === "linux";
     const issues = [];
-    if (info.access === "chrome") issues.push(win ? t("\u8BF7\u6253\u5F00 Microsoft Edge \u6216 Google Chrome\u3002", "Open Microsoft Edge or Google Chrome.") : t("\u68C0\u67E5 Google Flow \u9762\u677F\u4E2D\u7684\u6D4F\u89C8\u5668\u548C\u6240\u9700\u7EC4\u4EF6\u3002", "Check your browser and its requirements in the Google Flow panel."));
-    if (info.access === "permission") issues.push(win ? t("\u8BF7\u7528\u666E\u901A\u6743\u9650\u6253\u5F00 Chrome \u6216 Edge \u548C Antigravity\u3002", "Open Chrome or Edge and Antigravity without administrator privileges.") : t("\u8BF7\u5728\u7CFB\u7EDF\u8BBE\u7F6E\u7684\u300C\u9690\u79C1\u4E0E\u5B89\u5168\u6027 \u2192 \u8F85\u52A9\u529F\u80FD\u300D\u4E2D\u5141\u8BB8 Antigravity\u3002", "Allow Antigravity in System Settings \u2192 Privacy & Security \u2192 Accessibility."));
+    if (info.access === "chrome") issues.push(win ? t("\u8BF7\u6253\u5F00 Microsoft Edge \u6216 Google Chrome\u3002", "Open Microsoft Edge or Google Chrome.") : linux ? t("\u8BF7\u5B89\u88C5\u6216\u6253\u5F00 Google Chrome\u3001Chromium \u6216 Microsoft Edge\u3002", "Install or open Google Chrome, Chromium or Microsoft Edge.") : t("\u68C0\u67E5 Google Flow \u9762\u677F\u4E2D\u7684\u6D4F\u89C8\u5668\u548C\u6240\u9700\u7EC4\u4EF6\u3002", "Check your browser and its requirements in the Google Flow panel."));
+    if (info.access === "permission") issues.push(win ? t("\u8BF7\u7528\u666E\u901A\u6743\u9650\u6253\u5F00 Chrome \u6216 Edge \u548C Antigravity\u3002", "Open Chrome or Edge and Antigravity without administrator privileges.") : linux ? t("\u8BF7\u5728 Chrome \u4E2D\u70B9\u51FB\u300C\u5141\u8BB8\u8FDC\u7A0B\u8C03\u8BD5\u300D\uFF0C\u6216\u76F4\u63A5\u70B9\u300C\u767B\u5F55 Google Flow\u300D\u4F7F\u7528\u4E13\u7528\u6D4F\u89C8\u5668\u914D\u7F6E\u3002", "Click Allow on Chrome's remote debugging prompt, or click Sign in to Google Flow to launch Craft Flow's managed profile.") : t("\u8BF7\u5728\u7CFB\u7EDF\u8BBE\u7F6E\u7684\u300C\u9690\u79C1\u4E0E\u5B89\u5168\u6027 \u2192 \u8F85\u52A9\u529F\u80FD\u300D\u4E2D\u5141\u8BB8 Antigravity\u3002", "Allow Antigravity in System Settings \u2192 Privacy & Security \u2192 Accessibility."));
     if (info.access === "unavailable") issues.push(t("\u672A\u80FD\u68C0\u6D4B\u6D4F\u89C8\u5668\uFF0C\u8BF7\u91CD\u65B0\u68C0\u67E5\u672C\u673A\u7EC4\u4EF6\u3002", "Could not check the browser. Recheck the desktop components."));
     if (!info.folder) issues.push(t("\u5728 Google Flow \u9762\u677F\u4E2D\u91CD\u65B0\u9009\u62E9\u6D4F\u89C8\u5668\u4E0B\u8F7D\u76EE\u5F55\u3002", "Choose your browser download folder in the Google Flow panel."));
     if (!info.video) issues.push(t("\u89C6\u9891\u5BFC\u5165\u4E0D\u53EF\u7528\u3002\u8BF7\u68C0\u67E5\u5A92\u4F53\u7EC4\u4EF6\u6216\u5B89\u88C5 FFmpeg \u548C FFprobe\u3002", "Video import unavailable. Check media components or install FFmpeg and FFprobe."));
@@ -29890,7 +29890,9 @@ container holding the app. Specify either width or maxWidth, and either height o
     }
     let draftOwner;
     let accounts;
+    let desktopKind = "mac";
     let windows = false;
+    let linux = false;
     let downloads;
     let connection = { connected: false };
     const selection = { image: "", video: "" };
@@ -29904,10 +29906,14 @@ container holding the app. Specify either width or maxWidth, and either height o
       host.clearFlowPrompts();
     }
     function updateConnection(result, switching = false) {
-      if (result.desktop) windows = result.desktop === "windows";
-      if (!windows && connection.backends) result = { backend: connection.backend, backends: connection.backends, ...result };
+      if (result.desktop) {
+        desktopKind = result.desktop === "windows" ? "windows" : result.desktop === "linux" ? "linux" : "mac";
+        windows = desktopKind === "windows";
+        linux = desktopKind === "linux";
+      }
+      if (!windows && !linux && connection.backends) result = { backend: connection.backend, backends: connection.backends, ...result };
       if (result.downloads) downloads = result.downloads;
-      else if (windows && !downloads) downloads = { custom: false };
+      else if ((windows || linux) && !downloads) downloads = { custom: false };
       if (result.linkId !== connection.linkId || result.account?.email !== connection.account?.email) {
         selection.image = selection.video = "";
         delete models.image;
@@ -30008,7 +30014,7 @@ container holding the app. Specify either width or maxWidth, and either height o
       if (host.visible()) host.redraw();
     }
     async function openMac(action, selected) {
-      if (windows && action === "macPermission") return;
+      if ((windows || linux) && action === "macPermission") return;
       if (pending || setup || browser.active() || recovering || tracking || draftProject !== host.project()) return;
       const nonce = ++version2;
       forgetQuote();
@@ -30136,6 +30142,12 @@ container holding the app. Specify either width or maxWidth, and either height o
     function windowsPermissionHelp() {
       return browserHint("\u8BF7\u4EE5\u666E\u901A\u7528\u6237\u8EAB\u4EFD\u6253\u5F00 Chrome \u548C Antigravity\uFF0C\u4E0D\u8981\u9009\u62E9\u300C\u4EE5\u7BA1\u7406\u5458\u8EAB\u4EFD\u8FD0\u884C\u300D\u3002\u7136\u540E\u91CD\u65B0\u68C0\u67E5\u8FDE\u63A5\u3002", "Open Chrome and Antigravity normally, without choosing Run as administrator. Then check the connection again.");
     }
+    function linuxPermissionHelp() {
+      return t(
+        "\u8BF7\u786E\u8BA4\u5DF2\u5B89\u88C5 Node.js >= 20 \u4E0E Chrome\u3001Chromium \u6216 Edge\uFF0C\u70B9\u300C\u767B\u5F55 Google Flow\u300D\u542F\u52A8\u4E13\u7528\u6D4F\u89C8\u5668\u914D\u7F6E\uFF0C\u6216\u5728 Chrome \u4E2D\u542F\u7528 chrome://inspect/#remote-debugging \u5E76\u70B9\u51FB\u300C\u5141\u8BB8\u300D\u3002",
+        "Ensure Node.js >= 20 and Chrome, Chromium, or Edge are installed. Click Sign in to Google Flow for Craft Flow's managed profile, or enable chrome://inspect/#remote-debugging and click Allow once in Chrome."
+      );
+    }
     function projectButton(disabled) {
       return `<button type="button" class="cf-chip" data-flow-projects ${disabled}>${t("\u9009\u62E9\u5DF2\u6253\u5F00\u7684\u9879\u76EE", "Choose an open project")}</button>`;
     }
@@ -30164,11 +30176,11 @@ container holding the app. Specify either width or maxWidth, and either height o
         ${choosing || creating ? selectProject : ""}
         ${setup.action === "macSwitch" && !setup.taskId ? "" : `<button class="cf-chip" data-stop-login>${t("\u505C\u6B62\u7B49\u5F85", "Stop waiting")}</button>`}`;
       }
-      if (connection.mac === "chrome" || connection.mac === "unavailable" || windows && permission) {
+      if (connection.mac === "chrome" || connection.mac === "unavailable" || (windows || linux) && permission) {
         const missing = connection.mac === "chrome";
-        const altReady = !windows ? ["ego-lite", "edge"].filter((id) => id !== connection.backend && connection.backends?.[id] === "ready") : [];
-        const title = missing && windows ? t("\u672A\u627E\u5230 Google Chrome \u6216 Microsoft Edge", "Google Chrome or Microsoft Edge not found") : missing ? t(`\u672A\u627E\u5230 ${activeBrowserName()}`, `${activeBrowserName()} not found`) : windows ? browserHint("\u6682\u65F6\u65E0\u6CD5\u8FDE\u63A5 Chrome", "Could not connect to Chrome") : connection.backend === "ego-lite" ? t("\u6682\u65F6\u65E0\u6CD5\u8FDE\u63A5 Ego-lite", "Could not connect to Ego-lite") : t("\u6682\u65F6\u65E0\u6CD5\u68C0\u67E5\u7CFB\u7EDF\u6743\u9650", "Could not check Mac permissions");
-        const help = missing && windows ? t("\u8BF7\u5B89\u88C5\u6216\u6253\u5F00\u666E\u901A\u7248 Microsoft Edge \u6216 Google Chrome\uFF0C\u518D\u70B9\u300C\u91CD\u65B0\u68C0\u67E5\u300D\u3002\u53EA\u5B89\u88C5 Edge \u5C31\u53EF\u4EE5\u4F7F\u7528\u3002", "Open regular Microsoft Edge or Google Chrome, then choose Check again. Edge alone is enough.") : missing && connection.backend === "edge" ? t("\u9700\u8981 Microsoft Edge \u548C agent-browser\u3002\u4E5F\u53EF\u4EE5\u5207\u6362\u56DE Chrome\u3002", "Microsoft Edge and agent-browser are required. You can also switch to Chrome.") : missing && connection.backend === "ego-lite" ? t("\u9700\u8981 Ego-lite \u548C ego-browser\u3002\u4E5F\u53EF\u4EE5\u5207\u6362\u56DE Chrome\u3002", "Ego-lite and ego-browser are required. You can also switch to Chrome.") : missing && altReady.length ? t(`\u672A\u627E\u5230 ${activeBrowserName()}\u3002\u4F60\u53EF\u4EE5\u76F4\u63A5\u70B9\u51FB\u4E0A\u65B9\u5207\u6362\u5230\u5DF2\u5C31\u7EEA\u7684 ${altReady.map((id) => id === "ego-lite" ? "Ego-lite" : "Edge").join(" / ")}\u3002`, `${activeBrowserName()} not found. Switch to ${altReady.map((id) => id === "ego-lite" ? "Ego-lite" : "Edge").join(" / ")} above.`) : missing ? t("\u8BF7\u4ECE google.com/chrome \u5B89\u88C5 Google Chrome \u5E76\u6253\u5F00\u4E00\u6B21\uFF0C\u7136\u540E\u56DE\u5230\u8FD9\u91CC\u91CD\u65B0\u68C0\u67E5\u3002\u65E0\u9700\u5B89\u88C5\u6D4F\u89C8\u5668\u6269\u5C55\u3002", "Install Google Chrome from google.com/chrome and open it once. Then check again here. No extension is needed.") : !windows ? t("\u8BF7\u786E\u8BA4 Antigravity \u53EF\u4EE5\u4F7F\u7528\u7CFB\u7EDF\u8BBE\u7F6E\u4E2D\u7684\u300C\u8F85\u52A9\u529F\u80FD\u300D\uFF0C\u7136\u540E\u91CD\u65B0\u68C0\u67E5\u3002", "Check Accessibility access for Antigravity in System Settings, then try again.") : permission ? windowsPermissionHelp() : browserHint("\u8BF7\u6253\u5F00\u666E\u901A Chrome \u7A97\u53E3\uFF0C\u518D\u70B9\u300C\u91CD\u65B0\u68C0\u67E5\u300D\u3002\u5982\u679C\u4ECD\u7136\u65E0\u6CD5\u8FDE\u63A5\uFF0C\u8BF7\u68C0\u67E5\u662F\u5426\u5DF2\u5B8C\u6574\u89E3\u538B\u5E76\u5B89\u88C5 Craft Flow \u7684 Windows \u7248\u3002", "Open a regular Chrome window and choose Check again. If the problem persists, make sure you extracted and installed the complete Windows version of Craft Flow.");
+        const altReady = !windows && !linux ? ["ego-lite", "edge"].filter((id) => id !== connection.backend && connection.backends?.[id] === "ready") : [];
+        const title = missing && windows ? t("\u672A\u627E\u5230 Google Chrome \u6216 Microsoft Edge", "Google Chrome or Microsoft Edge not found") : missing && linux ? t("\u672A\u627E\u5230 Google Chrome\u3001Chromium \u6216 Microsoft Edge", "Google Chrome, Chromium or Microsoft Edge not found") : missing ? t(`\u672A\u627E\u5230 ${activeBrowserName()}`, `${activeBrowserName()} not found`) : windows || linux ? browserHint("\u6682\u65F6\u65E0\u6CD5\u8FDE\u63A5 Chrome", "Could not connect to Chrome") : connection.backend === "ego-lite" ? t("\u6682\u65F6\u65E0\u6CD5\u8FDE\u63A5 Ego-lite", "Could not connect to Ego-lite") : t("\u6682\u65F6\u65E0\u6CD5\u68C0\u67E5\u7CFB\u7EDF\u6743\u9650", "Could not check Mac permissions");
+        const help = missing && windows ? t("\u8BF7\u5B89\u88C5\u6216\u6253\u5F00\u666E\u901A\u7248 Microsoft Edge \u6216 Google Chrome\uFF0C\u518D\u70B9\u300C\u91CD\u65B0\u68C0\u67E5\u300D\u3002\u53EA\u5B89\u88C5 Edge \u5C31\u53EF\u4EE5\u4F7F\u7528\u3002", "Open regular Microsoft Edge or Google Chrome, then choose Check again. Edge alone is enough.") : missing && linux ? t("\u8BF7\u5B89\u88C5\u666E\u901A\u7248 Google Chrome\u3001Chromium \u6216 Microsoft Edge\uFF08Arch \u53EF\u88C5 AUR google-chrome \u6216 extra \u4ED3\u5E93 chromium\uFF1BUbuntu \u53EF\u88C5\u5B98\u65B9 .deb \u6216 chromium\uFF09\uFF0C\u518D\u70B9\u300C\u91CD\u65B0\u68C0\u67E5\u300D\u3002", "Install regular Google Chrome, Chromium or Microsoft Edge (Arch: google-chrome AUR or chromium; Ubuntu: official .deb or chromium), then choose Check again.") : missing && connection.backend === "edge" ? t("\u9700\u8981 Microsoft Edge \u548C agent-browser\u3002\u4E5F\u53EF\u4EE5\u5207\u6362\u56DE Chrome\u3002", "Microsoft Edge and agent-browser are required. You can also switch to Chrome.") : missing && connection.backend === "ego-lite" ? t("\u9700\u8981 Ego-lite \u548C ego-browser\u3002\u4E5F\u53EF\u4EE5\u5207\u6362\u56DE Chrome\u3002", "Ego-lite and ego-browser are required. You can also switch to Chrome.") : missing && altReady.length ? t(`\u672A\u627E\u5230 ${activeBrowserName()}\u3002\u4F60\u53EF\u4EE5\u76F4\u63A5\u70B9\u51FB\u4E0A\u65B9\u5207\u6362\u5230\u5DF2\u5C31\u7EEA\u7684 ${altReady.map((id) => id === "ego-lite" ? "Ego-lite" : "Edge").join(" / ")}\u3002`, `${activeBrowserName()} not found. Switch to ${altReady.map((id) => id === "ego-lite" ? "Ego-lite" : "Edge").join(" / ")} above.`) : missing ? t("\u8BF7\u4ECE google.com/chrome \u5B89\u88C5 Google Chrome \u5E76\u6253\u5F00\u4E00\u6B21\uFF0C\u7136\u540E\u56DE\u5230\u8FD9\u91CC\u91CD\u65B0\u68C0\u67E5\u3002\u65E0\u9700\u5B89\u88C5\u6D4F\u89C8\u5668\u6269\u5C55\u3002", "Install Google Chrome from google.com/chrome and open it once. Then check again here. No extension is needed.") : !windows && !linux ? t("\u8BF7\u786E\u8BA4 Antigravity \u53EF\u4EE5\u4F7F\u7528\u7CFB\u7EDF\u8BBE\u7F6E\u4E2D\u7684\u300C\u8F85\u52A9\u529F\u80FD\u300D\uFF0C\u7136\u540E\u91CD\u65B0\u68C0\u67E5\u3002", "Check Accessibility access for Antigravity in System Settings, then try again.") : permission && linux ? linuxPermissionHelp() : permission ? windowsPermissionHelp() : linux ? browserHint("\u8BF7\u786E\u8BA4\u5DF2\u4F7F\u7528 Node.js >= 20\uFF08\u5185\u7F6E WebSocket\uFF09\u5E76\u5DF2\u5B89\u88C5 Chrome\uFF0C\u4EE5\u901A\u8FC7\u539F\u751F\u672C\u5730 CDP \u8FDE\u63A5\uFF0C\u518D\u70B9\u300C\u91CD\u65B0\u68C0\u67E5\u300D\u3002", "Make sure Node.js >= 20 (with built-in WebSocket) and Chrome are available for native local CDP, then choose Check again.") : browserHint("\u8BF7\u6253\u5F00\u666E\u901A Chrome \u7A97\u53E3\uFF0C\u518D\u70B9\u300C\u91CD\u65B0\u68C0\u67E5\u300D\u3002\u5982\u679C\u4ECD\u7136\u65E0\u6CD5\u8FDE\u63A5\uFF0C\u8BF7\u68C0\u67E5\u662F\u5426\u5DF2\u5B8C\u6574\u89E3\u538B\u5E76\u5B89\u88C5 Craft Flow \u7684 Windows \u7248\u3002", "Open a regular Chrome window and choose Check again. If the problem persists, make sure you extracted and installed the complete Windows version of Craft Flow.");
         return `<strong class="cf-flow-membership">${googleIcon}${title}</strong>
         <p role="status">${help}</p>
         ${altReady.map((id) => `<button type="button" class="cf-btn cf-btn-primary" data-flow-backend="${id}" ${disabled}>${id === "ego-lite" ? t("\u5207\u6362\u5230 Ego-lite", "Use Ego-lite") : t("\u5207\u6362\u5230 Edge", "Use Edge")}</button>`).join("")}
@@ -30606,8 +30618,9 @@ container holding the app. Specify either width or maxWidth, and either height o
     }
     function downloadFolder(disabled) {
       if (!downloads || setup || tracking || accounts) return "";
-      const prefix = windows ? "windows" : "mac";
-      const folder = downloads.invalid ? t("\u8BF7\u91CD\u65B0\u9009\u62E9", "Choose again") : downloads.custom ? (downloads.drive ? downloads.drive + " / \u2026 / " : "") + (downloads.name || "") : !windows ? t("Mac \u7684\u300C\u4E0B\u8F7D\u300D\u6587\u4EF6\u5939", "Mac Downloads") : t("Windows \u7684\u300C\u4E0B\u8F7D\u300D\u6587\u4EF6\u5939", "Windows Downloads");
+      const prefix = desktopKind;
+      const defaultLabel = desktopKind === "windows" ? t("Windows \u7684\u300C\u4E0B\u8F7D\u300D\u6587\u4EF6\u5939", "Windows Downloads") : desktopKind === "linux" ? t("Linux \u7684\u300C\u4E0B\u8F7D\u300D\u6587\u4EF6\u5939", "Linux Downloads") : t("Mac \u7684\u300C\u4E0B\u8F7D\u300D\u6587\u4EF6\u5939", "Mac Downloads");
+      const folder = downloads.invalid ? t("\u8BF7\u91CD\u65B0\u9009\u62E9", "Choose again") : downloads.custom ? (downloads.drive ? downloads.drive + " / \u2026 / " : "") + (downloads.name || "") : defaultLabel;
       return `<div class="cf-flow-row" data-download-folder>
       <span>${t("\u63D2\u4EF6\u63A5\u6536\u4F4D\u7F6E", "Import folder")} \xB7 <bdi>${host.escape(folder || "")}</bdi></span>
       <button type="button" class="cf-chip" data-download-action="${prefix}PickDownloads" ${disabled}>${pending === prefix + "PickDownloads" ? t("\u9009\u62E9\u4E2D\u2026", "Choosing\u2026") : t("\u9009\u62E9\u6587\u4EF6\u5939", "Choose folder")}</button>
@@ -30677,12 +30690,13 @@ container holding the app. Specify either width or maxWidth, and either height o
     }
     function activeBrowserName() {
       if (windows) return t("Chrome \u6216 Edge", "Chrome or Edge");
+      if (linux) return t("Chrome\u3001Chromium \u6216 Edge", "Chrome, Chromium or Edge");
       if (connection.backend === "edge") return "Edge";
       if (connection.backend === "ego-lite") return "Ego-lite";
       return "Chrome";
     }
     function browserSwitcher(disabled) {
-      if (windows || !connection.backends || preferBuiltIn) return "";
+      if (windows || linux || !connection.backends || preferBuiltIn) return "";
       const { escape: esc3 } = host;
       const cur = connection.backend || "chrome";
       const items = [
@@ -30716,7 +30730,7 @@ container holding the app. Specify either width or maxWidth, and either height o
       const disabled = pending || setup || browser.active() ? "disabled" : "";
       const header = `<div class="cf-modal cf-flow-panel" role="dialog" aria-modal="true" aria-labelledby="flow-title">
       <div class="cf-modal-head">
-        <h3 id="flow-title" class="cf-modal-title">Google Flow ${windows ? `<span class="cf-flow-badge" data-flow-windows-preview>${t("Windows \u9884\u89C8\u7248", "Windows preview")}</span>` : `<small>${t("\u4F1A\u5458\u79EF\u5206\u521B\u4F5C", "Create with credits")}</small>`}</h3>
+        <h3 id="flow-title" class="cf-modal-title">Google Flow ${windows ? `<span class="cf-flow-badge" data-flow-windows-preview>${t("Windows \u9884\u89C8\u7248", "Windows preview")}</span>` : linux ? `<span class="cf-flow-badge" data-flow-linux-preview>${t("Linux \u9884\u89C8\u7248", "Linux preview")}</span>` : `<small>${t("\u4F1A\u5458\u79EF\u5206\u521B\u4F5C", "Create with credits")}</small>`}</h3>
         <button class="cf-icon-btn" id="btn-close-modal" aria-label="${t("\u5173\u95ED", "Close")}">${close2}</button>
       </div>`;
       if (tracking) return `${header}
@@ -30752,7 +30766,7 @@ container holding the app. Specify either width or maxWidth, and either height o
           ${!setup && !connection.paused && (host.canAsk() || connection.helper) ? `<details class="cf-flow-signin"><summary>${t("\u5176\u4ED6\u8FDE\u63A5\u65B9\u5F0F", "Other connection options")}</summary>
           ${host.canAsk() ? `<button type="button" class="cf-chip" data-switch-browser ${disabled}>${t("\u6539\u7528\u5185\u7F6E\u6D4F\u89C8\u5668", "Use built-in browser")}</button>` : ""}
           ${connection.helper ? `<button type="button" data-studio="status" class="cf-chip" ${disabled}>${t("\u68C0\u67E5\u6269\u5C55\u8FDE\u63A5", "Check extension")}</button>` : ""}</details>` : ""}` : assisted ? browser.header() : `<strong>${connected ? esc3(title || "Google Flow") : t("\u4F7F\u7528\u81EA\u5DF1\u7684 Google \u8D26\u53F7", "Use your Google account")}</strong>`}
-        ${connected && !setup && !connection.accountRequired && !(direct && pending) ? `<p class="cf-flow-ready" role="status">${direct ? t("\u514D\u6269\u5C55 \xB7 ", "Direct \xB7 ") : ""}${t(`\u5DF2\u8FDE\u63A5 \xB7 \u53EF\u89C1\u56FE\u7247 ${images || 0} \u5F20\uFF0C\u89C6\u9891 ${videos || 0} \u6761\u3002`, `Connected \xB7 ${images || 0} images and ${videos || 0} videos in view.`)}</p><p>${windows ? browserHint("\u8BF7\u5728 Chrome \u4E2D\u9009\u4E2D\u9879\u76EE\u6807\u7B7E\u9875\uFF0C\u4FDD\u6301\u7A97\u53E3\u6253\u5F00\u4E14\u4E0D\u8981\u6700\u5C0F\u5316\u3002", "Keep the project tab selected in Chrome and leave its window open without minimizing it.") : browserHint("Chrome \u53EF\u653E\u5728\u540E\u53F0\u3002\u8BF7\u9009\u4E2D\u9879\u76EE\u6807\u7B7E\u9875\uFF0C\u4E0D\u8981\u6700\u5C0F\u5316\u7A97\u53E3\u3002", "Chrome can stay in the background. Keep the project tab selected and the window unminimized.")}</p>` : !connected && !assisted && !showSetup && !checkingInitial && !pending ? `<p>${t("\u8BF7\u5728 Antigravity \u5DF2\u6709\u7684\u5BF9\u8BDD\u91CC\u70B9\u300C\u22EF \u2192 \u63D2\u4EF6 \u2192 Craft Flow\u300D\uFF0C\u4F7F\u7528\u5185\u7F6E\u6D4F\u89C8\u5668\u67E5\u4EF7\u548C\u751F\u6210\u3002\u4E5F\u53EF\u5728\u5B98\u7F51\u751F\u6210\u540E\u62D6\u5165\u4F5C\u54C1\u3002", "In an existing Antigravity conversation, choose \u22EF \u2192 Plugins \u2192 Craft Flow to check prices and create with the built-in browser. Or create on Flow and drop the result here.")}</p>` : ""}
+        ${connected && !setup && !connection.accountRequired && !(direct && pending) ? `<p class="cf-flow-ready" role="status">${direct ? t("\u514D\u6269\u5C55 \xB7 ", "Direct \xB7 ") : ""}${t(`\u5DF2\u8FDE\u63A5 \xB7 \u53EF\u89C1\u56FE\u7247 ${images || 0} \u5F20\uFF0C\u89C6\u9891 ${videos || 0} \u6761\u3002`, `Connected \xB7 ${images || 0} images and ${videos || 0} videos in view.`)}</p><p>${windows || linux ? browserHint("\u8BF7\u5728 Chrome \u4E2D\u9009\u4E2D\u9879\u76EE\u6807\u7B7E\u9875\uFF0C\u4FDD\u6301\u7A97\u53E3\u6253\u5F00\u4E14\u4E0D\u8981\u6700\u5C0F\u5316\u3002", "Keep the project tab selected in Chrome and leave its window open without minimizing it.") : browserHint("Chrome \u53EF\u653E\u5728\u540E\u53F0\u3002\u8BF7\u9009\u4E2D\u9879\u76EE\u6807\u7B7E\u9875\uFF0C\u4E0D\u8981\u6700\u5C0F\u5316\u7A97\u53E3\u3002", "Chrome can stay in the background. Keep the project tab selected and the window unminimized.")}</p>` : !connected && !assisted && !showSetup && !checkingInitial && !pending ? `<p>${t("\u8BF7\u5728 Antigravity \u5DF2\u6709\u7684\u5BF9\u8BDD\u91CC\u70B9\u300C\u22EF \u2192 \u63D2\u4EF6 \u2192 Craft Flow\u300D\uFF0C\u4F7F\u7528\u5185\u7F6E\u6D4F\u89C8\u5668\u67E5\u4EF7\u548C\u751F\u6210\u3002\u4E5F\u53EF\u5728\u5B98\u7F51\u751F\u6210\u540E\u62D6\u5165\u4F5C\u54C1\u3002", "In an existing Antigravity conversation, choose \u22EF \u2192 Plugins \u2192 Craft Flow to check prices and create with the built-in browser. Or create on Flow and drop the result here.")}</p>` : ""}
         ${connected && connection.notSaved ? `<p>${t("\u65E0\u6CD5\u5728\u672C\u673A\u8BB0\u4F4F\u9879\u76EE\uFF0C\u91CD\u542F\u540E\u8BF7\u91CD\u65B0\u8FDE\u63A5\u3002", "This project could not be remembered. Reconnect after restarting.")}</p>` : ""}
         ${assisted || showSetup || checkingInitial ? "" : `
         <div class="cf-flow-row">
@@ -30760,7 +30774,7 @@ container holding the app. Specify either width or maxWidth, and either height o
           ${connected || connection.helper || pending ? `<button type="button" class="cf-btn" data-studio="status" ${disabled}>${pending === "status" ? t("\u68C0\u67E5\u4E2D\u2026", "Checking\u2026") : t("\u68C0\u67E5\u8FDE\u63A5", "Check connection")}</button>` : ""}
           ${connected ? `<button type="button" class="cf-btn cf-btn-ghost" data-studio="disconnect" ${disabled}>${direct ? t("\u65AD\u5F00\u5E76\u5FD8\u8BB0", "Disconnect and forget") : t("\u65AD\u5F00", "Disconnect")}</button>` : ""}
           ${connected && !direct && connection.mac === "ready" ? `<button type="button" class="cf-chip" data-studio="macConnect" ${disabled}>${t("\u8FDE\u63A5\u5F53\u524D\u9879\u76EE\uFF08\u514D\u6269\u5C55\uFF09", "Use current project without extension")}</button>` : ""}
-          ${connected && !direct && connection.mac === "permission" ? windows ? `<p>${windowsPermissionHelp()}</p>` : `<p>${t("\u514D\u6269\u5C55\u6A21\u5F0F\u9700\u8981 Mac \u8F85\u52A9\u529F\u80FD\u6743\u9650\uFF0C\u53EF\u63A7\u5236\u5176\u4ED6\u5E94\u7528\u3002\u6388\u6743\u540E\u70B9\u300C\u68C0\u67E5\u8FDE\u63A5\u300D\u3002", "Direct mode requires Mac Accessibility access to control other apps. Check the connection again after granting access.")}</p><button type="button" class="cf-chip" data-mac-open="macPermission" ${disabled}>${t("\u6253\u5F00\u8F85\u52A9\u529F\u80FD\u8BBE\u7F6E", "Open Accessibility settings")}</button>` : ""}
+          ${connected && !direct && connection.mac === "permission" ? windows ? `<p>${windowsPermissionHelp()}</p>` : linux ? `<p>${linuxPermissionHelp()}</p>` : `<p>${t("\u514D\u6269\u5C55\u6A21\u5F0F\u9700\u8981 Mac \u8F85\u52A9\u529F\u80FD\u6743\u9650\uFF0C\u53EF\u63A7\u5236\u5176\u4ED6\u5E94\u7528\u3002\u6388\u6743\u540E\u70B9\u300C\u68C0\u67E5\u8FDE\u63A5\u300D\u3002", "Direct mode requires Mac Accessibility access to control other apps. Check the connection again after granting access.")}</p><button type="button" class="cf-chip" data-mac-open="macPermission" ${disabled}>${t("\u6253\u5F00\u8F85\u52A9\u529F\u80FD\u8BBE\u7F6E", "Open Accessibility settings")}</button>` : ""}
           ${connected && host.canAsk() ? `<button type="button" class="cf-chip" data-switch-browser ${disabled}>${t("\u6539\u7528\u5185\u7F6E\u6D4F\u89C8\u5668", "Use built-in browser")}</button>` : ""}
         </div>`}
       </div>
@@ -30805,7 +30819,7 @@ container holding the app. Specify either width or maxWidth, and either height o
         <button type="button" class="cf-chip" data-flow-pick>${t("\u5BFC\u5165\u4F5C\u54C1", "Import media")}</button>
       </div>
       ${direct || showSetup ? `<details class="cf-flow-signin cf-flow-privacy"><summary>${t("\u6743\u9650\u3001\u79EF\u5206\u4E0E\u672C\u673A\u8BB0\u5F55", "Permissions, credits and local data")}</summary>
-        ${windows ? `<p>${browserHint("Craft Flow \u4F7F\u7528 Windows \u754C\u9762\u81EA\u52A8\u5316\u64CD\u4F5C Chrome \u4E2D\u7684 Flow \u7F51\u9875\u3002\u767B\u5F55\u548C\u9A8C\u8BC1\u7531\u4F60\u5B8C\u6210\uFF0C\u751F\u6210\u79EF\u5206\u7531 Flow \u7ED3\u7B97\u3002\u81EA\u9009\u4E0B\u8F7D\u4F4D\u7F6E\u4EC5\u4FDD\u5B58\u5728\u672C\u673A\uFF0C\u4E0D\u4F1A\u6539\u52A8 Chrome \u8BBE\u7F6E\u3002", "Craft Flow uses Windows UI Automation to operate the Flow page in Chrome. You handle sign-in and verification. Flow charges credits for generation. Your folder preference stays on this PC and leaves Chrome settings unchanged.")}</p>` : ""}
+        ${windows ? `<p>${browserHint("Craft Flow \u4F7F\u7528 Windows \u754C\u9762\u81EA\u52A8\u5316\u64CD\u4F5C Chrome \u4E2D\u7684 Flow \u7F51\u9875\u3002\u767B\u5F55\u548C\u9A8C\u8BC1\u7531\u4F60\u5B8C\u6210\uFF0C\u751F\u6210\u79EF\u5206\u7531 Flow \u7ED3\u7B97\u3002\u81EA\u9009\u4E0B\u8F7D\u4F4D\u7F6E\u4EC5\u4FDD\u5B58\u5728\u672C\u673A\uFF0C\u4E0D\u4F1A\u6539\u52A8 Chrome \u8BBE\u7F6E\u3002", "Craft Flow uses Windows UI Automation to operate the Flow page in Chrome. You handle sign-in and verification. Flow charges credits for generation. Your folder preference stays on this PC and leaves Chrome settings unchanged.")}</p>` : linux ? `<p>${browserHint("Craft Flow \u4F7F\u7528\u539F\u751F\u672C\u673A CDP \u8FDE\u63A5 Chrome\u3001Chromium \u6216 Edge \u4E2D\u7684 Flow \u7F51\u9875\uFF0C\u65E0\u9700\u6D4F\u89C8\u5668\u6269\u5C55\u3002\u767B\u5F55\u548C\u9A8C\u8BC1\u7531\u4F60\u5B8C\u6210\uFF0C\u751F\u6210\u79EF\u5206\u7531 Flow \u7ED3\u7B97\u3002\u81EA\u9009\u4E0B\u8F7D\u4F4D\u7F6E\u4EC5\u4FDD\u5B58\u5728\u672C\u673A\uFF0C\u4E0D\u4F1A\u6539\u52A8\u6D4F\u89C8\u5668\u8BBE\u7F6E\u3002", "Craft Flow uses native local CDP to operate the Flow page in Chrome, Chromium, or Edge with no browser extension. You handle sign-in and verification. Flow charges credits for generation. Your folder preference stays on this machine and leaves browser settings unchanged.")}</p>` : ""}
         <p>${t("\u63D2\u4EF6\u901A\u8FC7 Flow \u7F51\u9875\u6838\u5BF9\u5F53\u524D\u90AE\u7BB1\u548C\u79EF\u5206\uFF0C\u4E0D\u8BFB\u53D6\u5BC6\u7801\u6216 Cookie\u3002\u672C\u673A\u4E3A\u5DF2\u8FDE\u63A5\u7684\u8D26\u53F7\u8BB0\u4F4F\u8131\u654F\u90AE\u7BB1\u3001\u8D26\u53F7\u6BD4\u5BF9\u6458\u8981\u3001\u4E0A\u6B21\u9879\u76EE\u7F16\u53F7\u53CA\u7F51\u5740\u4E2D\u53EF\u9009\u7684\u8D26\u53F7\u6570\u5B57\u8DEF\u5F84\u3002\u63D0\u4EA4\u540E 7 \u5929\u5185\u53EF\u67E5\u627E\u4F5C\u54C1\uFF0C\u524D 30 \u5206\u949F\u53EF\u81EA\u52A8\u68C0\u67E5\u3002\u8FC7\u671F\u8BB0\u5F55\u4F1A\u5728\u540E\u7EED\u68C0\u67E5\u65F6\u5C1D\u8BD5\u6E05\u7406\u3002\u53D6\u56DE\u539F\u4EF6\u65F6\uFF0C\u6700\u591A\u7528 60 \u79D2\u5339\u914D\u4E0B\u8F7D\u76EE\u5F55\u91CC\u7684\u65B0\u6587\u4EF6\u540D\u3002", "Craft Flow checks the email and credits shown in Flow, never passwords or cookies. This device remembers a masked email, account hash, last project ID and optional numeric path per connected account. Look up results for 7 days after submission, with automatic checks for the first 30 minutes. Later checks try to clear expired records. Imports match new filenames in the download folder for up to 60 seconds.")}</p></details>` : ""}
     </div>`;
     }
