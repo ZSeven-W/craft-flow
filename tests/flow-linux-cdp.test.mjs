@@ -8,9 +8,11 @@ import { fileURLToPath } from "node:url";
 import {
   createCdpFlowDriver,
   detectLinuxCdpTargets,
+  isSnapChromium,
   openCdpConnection,
   parseCdpEndpoint,
   readDevToolsActivePort,
+  resolveManagedProfileDir,
 } from "../src/engines/flow-cdp-driver.mjs";
 import { buildMusicAxTree, collectMusicDomMarkers, createMusicCdp } from "../src/engines/flow-music-cdp.mjs";
 
@@ -926,4 +928,159 @@ test("verify-linux.sh rejects invalid CRAFT_FLOW_CHROME_CDP ports cleanly withou
     assert.match(res.stderr, /FAIL: CRAFT_FLOW_CHROME_CDP/);
     assert.doesNotMatch(res.stderr, /TypeError|Invalid URL/);
   }
+});
+
+test("isSnapChromium and resolveManagedProfileDir keep Snap and Flatpak managed profiles in sandbox-writable storage", (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cf-snap-profile-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const fakeHome = path.join(tmp, "home-alice");
+  const dataDir = path.join(fakeHome, ".gemini/antigravity/plugin_data/craft-flow");
+  fs.mkdirSync(fakeHome, { recursive: true });
+
+  // Ubuntu /usr/bin/chromium-browser transitional Snap wrapper
+  const wrapperDir = path.join(tmp, "bin");
+  fs.mkdirSync(wrapperDir, { recursive: true });
+  const snapWrapper = path.join(wrapperDir, "chromium-browser");
+  fs.writeFileSync(snapWrapper, "#!/bin/sh\nexec /snap/bin/chromium \"$@\"\n", { mode: 0o755 });
+  assert.equal(isSnapChromium("/snap/bin/chromium"), true);
+  assert.equal(isSnapChromium(snapWrapper), true);
+  assert.equal(isSnapChromium("/usr/bin/google-chrome-stable", { realpath: () => "/opt/google/chrome/google-chrome" }), false);
+  assert.equal(isSnapChromium("/usr/local/bin/chromium", { realpath: () => "/usr/bin/snap" }), true);
+
+  // Native browser stays in dataDir/cdp-profile; Snap & Flatpak use sandbox-writable dirs
+  assert.equal(
+    resolveManagedProfileDir(dataDir, "/usr/bin/google-chrome-stable", { home: fakeHome, realpath: (p) => p }),
+    path.join(dataDir, "cdp-profile")
+  );
+  assert.equal(
+    resolveManagedProfileDir(dataDir, "/snap/bin/chromium", { home: fakeHome }),
+    path.join(fakeHome, "snap/chromium/common/craft-flow-cdp-profile")
+  );
+  assert.equal(
+    resolveManagedProfileDir(dataDir, snapWrapper, { home: fakeHome }),
+    path.join(fakeHome, "snap/chromium/common/craft-flow-cdp-profile")
+  );
+  assert.equal(
+    resolveManagedProfileDir(dataDir, "/var/lib/flatpak/exports/bin/com.google.Chrome", { home: fakeHome, realpath: (p) => p }),
+    path.join(fakeHome, ".var/app/com.google.Chrome/config/craft-flow-cdp-profile")
+  );
+  assert.equal(resolveManagedProfileDir(null, "/snap/bin/chromium", { home: fakeHome }), null);
+
+  // Hidden Snap folder (~/.snap/data/chromium/common) is used when standard ~/snap/chromium/common is absent
+  const hiddenCommon = path.join(fakeHome, ".snap/data/chromium/common");
+  fs.mkdirSync(hiddenCommon, { recursive: true });
+  assert.equal(
+    resolveManagedProfileDir(dataDir, "/snap/bin/chromium", { home: fakeHome }),
+    path.join(hiddenCommon, "craft-flow-cdp-profile")
+  );
+
+  // Non-Snap chromium-browser wrapper, oversized binary, broken symlink, and relative/null home stay safe
+  const nativeWrapperDir = path.join(tmp, "native-bin");
+  fs.mkdirSync(nativeWrapperDir, { recursive: true });
+  const nonSnapWrapper = path.join(nativeWrapperDir, "chromium-browser");
+  fs.writeFileSync(nonSnapWrapper, "#!/bin/sh\nexec /usr/lib/chromium/chromium \"$@\"\n", { mode: 0o755 });
+  assert.equal(isSnapChromium(nonSnapWrapper), false);
+  const largeBinDir = path.join(tmp, "large-bin");
+  fs.mkdirSync(largeBinDir, { recursive: true });
+  const largeBin = path.join(largeBinDir, "chromium-browser");
+  fs.writeFileSync(largeBin, Buffer.alloc(9000, 0x20));
+  assert.equal(isSnapChromium(largeBin), false);
+  const brokenLink = path.join(tmp, "broken-chromium");
+  fs.symlinkSync(path.join(tmp, "nonexistent-target"), brokenLink);
+  assert.equal(isSnapChromium(brokenLink), false);
+  assert.equal(resolveManagedProfileDir(dataDir, "/snap/bin/chromium", { home: "relative/home" }), path.join(dataDir, "cdp-profile"));
+  assert.equal(resolveManagedProfileDir(dataDir, "/snap/bin/chromium", { home: null }), path.join(dataDir, "cdp-profile"));
+});
+
+test("launchManaged with Snap Chromium writes profile inside ~/snap/chromium/common and detectLinuxCdpTargets discovers Snap/Flatpak targets", async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cf-snap-launch-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const fakeHome = path.join(tmp, "home-alice");
+  const dataDir = path.join(fakeHome, ".gemini/antigravity/plugin_data/craft-flow");
+  fs.mkdirSync(fakeHome, { recursive: true });
+
+  const expectedProfile = path.join(fakeHome, "snap/chromium/common/craft-flow-cdp-profile");
+  const spawnedArgs = [];
+  const fakeConn = {
+    isOpen: () => true,
+    close: () => {},
+    send: async (method) => {
+      if (method === "Target.getTargets") return { targetInfos: [{ targetId: "t1", type: "page", url: "https://flow.google.com/" }] };
+      return {};
+    },
+  };
+
+  const driver = createCdpFlowDriver({
+    dataDir,
+    home: fakeHome,
+    getBrowserBin: () => "/snap/bin/chromium",
+    detectTargets: () => [],
+    connect: async (wsUrl) => {
+      assert.equal(wsUrl, "ws://127.0.0.1:44444/devtools/browser/snap-id");
+      return fakeConn;
+    },
+    startProcess: (bin, args) => {
+      spawnedArgs.push([bin, args]);
+      fs.writeFileSync(path.join(expectedProfile, "DevToolsActivePort"), "44444\n/devtools/browser/snap-id\n");
+      const handlers = new Map();
+      queueMicrotask(() => handlers.get("spawn")?.());
+      return {
+        once: (ev, fn) => handlers.set(ev, fn),
+        unref: () => {},
+      };
+    },
+    sleep: async () => {},
+  });
+
+  await driver.open(false);
+  assert.equal(spawnedArgs.length, 1);
+  assert.equal(spawnedArgs[0][0], "/snap/bin/chromium");
+  assert.ok(spawnedArgs[0][1].includes(`--user-data-dir=${expectedProfile}`));
+
+  // Regular Snap & Flatpak profiles are also discovered by detectLinuxCdpTargets, after managed profiles
+  const prevCdp = process.env.CRAFT_FLOW_CHROME_CDP;
+  const prevXdg = process.env.XDG_CONFIG_HOME;
+  delete process.env.CRAFT_FLOW_CHROME_CDP;
+  process.env.XDG_CONFIG_HOME = path.join(fakeHome, ".config");
+  t.after(() => {
+    if (prevCdp === undefined) delete process.env.CRAFT_FLOW_CHROME_CDP;
+    else process.env.CRAFT_FLOW_CHROME_CDP = prevCdp;
+    if (prevXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = prevXdg;
+  });
+  const snapRegular = path.join(fakeHome, "snap/chromium/common/chromium/DevToolsActivePort");
+  fs.mkdirSync(path.dirname(snapRegular), { recursive: true });
+  fs.writeFileSync(snapRegular, "44445\n/devtools/browser/snap-reg\n");
+  const flatpakRegular = path.join(fakeHome, ".var/app/com.google.Chrome/config/google-chrome/DevToolsActivePort");
+  fs.mkdirSync(path.dirname(flatpakRegular), { recursive: true });
+  fs.writeFileSync(flatpakRegular, "44446\n/devtools/browser/flatpak-reg\n");
+
+  const targets = detectLinuxCdpTargets(dataDir, { home: fakeHome });
+  assert.deepEqual(
+    targets.map((x) => x.port),
+    [44444, 44445, 44446]
+  );
+
+  // Missing, empty, or relative home never throws or probes CWD-relative paths
+  process.env.XDG_CONFIG_HOME = "";
+  assert.deepEqual(detectLinuxCdpTargets(null, { home: "" }), []);
+  assert.deepEqual(detectLinuxCdpTargets(null, { home: "relative/home" }), []);
+  assert.deepEqual(detectLinuxCdpTargets(null, { home: null }), []);
+
+  // attachExisting treats Snap managed DevToolsActivePort as managed (5s timeout, never sets consentTimedOut)
+  let seenTimeout = null;
+  const snapAttachDriver = createCdpFlowDriver({
+    dataDir,
+    home: fakeHome,
+    detectTargets: () => [{ wsUrl: "ws://127.0.0.1:44444/devtools/browser/snap-id", port: 44444, source: path.join(expectedProfile, "DevToolsActivePort") }],
+    connect: async (_wsUrl, opts) => {
+      seenTimeout = opts.connectTimeoutMs;
+      throw new Error("CDP connect timeout");
+    },
+  });
+  assert.equal(await snapAttachDriver.attachExisting(), null);
+  assert.equal(seenTimeout, 5_000);
+  assert.equal(snapAttachDriver.wasConsentTimeout(), false);
+  snapAttachDriver.close();
+  driver.close();
 });

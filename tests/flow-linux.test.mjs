@@ -172,7 +172,7 @@ test("Panel renders Linux Downloads, preview badge, and CDP guidance (not macOS 
   statusReply = {connected: false, mac: "unavailable", desktop: "linux", downloads: {custom: false}};
   await panel.refresh();
   const unavailableHtml = panel.modal("x");
-  assert.match(unavailableHtml, /Node\.js >= 20/);
+  assert.match(unavailableHtml, /Node\.js >= 22/);
   assert.match(unavailableHtml, /WebSocket/);
   assert.match(unavailableHtml, /CDP/);
   assert.doesNotMatch(unavailableHtml, /AT-SPI2|flow-ui\.py|System Settings/);

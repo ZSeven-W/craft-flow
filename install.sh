@@ -41,18 +41,30 @@ resolve_path() {
 }
 
 check_deps() {
+  local min_node=20
+  if [[ "${OSTYPE:-}" == linux* ]]; then
+    min_node=22
+  fi
   if ! command -v node >/dev/null 2>&1; then
-    echo "✗ 源码安装脚本需要 Node.js 20+。普通用户可改用对应平台的预编译 ZIP。"
+    echo "✗ 源码安装脚本需要 Node.js ${min_node}+。普通用户可改用对应平台的预编译 ZIP。"
     exit 1
   fi
   local node_ver node_major
   node_ver="$(node -v)"
   node_major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
-  if [[ "${node_major}" -lt 20 ]]; then
-    echo "✗ 当前 Node.js 版本过低 (${node_ver})，源码安装脚本需要 Node.js >= 20。"
+  if [[ "${node_major}" -lt "${min_node}" ]]; then
+    echo "✗ 当前 Node.js 版本过低 (${node_ver})，源码安装脚本需要 Node.js >= ${min_node}。"
     exit 1
   fi
-  echo "✓ Node.js: ${node_ver} (>= 20)"
+  if [[ "${OSTYPE:-}" == linux* ]]; then
+    if ! NODE_OPTIONS= node -e 'process.exit(typeof globalThis.WebSocket === "function" ? 0 : 1)' >/dev/null 2>&1; then
+      echo "✗ Linux 原生 CDP 需要内置 WebSocket（Node.js >= 22），当前版本为 ${node_ver}。"
+      exit 1
+    fi
+    echo "✓ Node.js: ${node_ver} (>= 22, WebSocket)"
+  else
+    echo "✓ Node.js: ${node_ver} (>= 20)"
+  fi
 
   # Check Homebrew / standard dirs + system Python (essential on Arch/Ubuntu with uv/pyenv in PATH)
   local py_bin=""
@@ -301,7 +313,9 @@ if [[ -n "${NODE_BIN}" && -x "${NODE_BIN}" ]]; then
       fs.writeFileSync(p, JSON.stringify(cfg, null, 2) + "\n", "utf8");
     }
   ' "${STAGING_DIR}/mcp_config.json" "${NODE_BIN}"
-  echo "✓ 已为 Dock 冷启动写入已校验的本机 Node >=20 绝对路径：${NODE_BIN}"
+  MIN_NODE_LABEL=20
+  [[ "${OSTYPE:-}" == linux* ]] && MIN_NODE_LABEL=22
+  echo "✓ 已为 Dock 冷启动写入已校验的本机 Node >=${MIN_NODE_LABEL} 绝对路径：${NODE_BIN}"
 fi
 
 if command -v agy >/dev/null 2>&1; then

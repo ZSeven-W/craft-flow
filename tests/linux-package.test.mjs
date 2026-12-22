@@ -34,7 +34,7 @@ test("Arch Linux PKGBUILD and install script have valid bash syntax and match pa
   const verifyPath = path.join(root, "scripts/verify-linux.sh");
   const pkgbuild = fs.readFileSync(pkgbuildPath, "utf8");
   assert.match(pkgbuild, new RegExp(`^pkgver=${version.replaceAll(".", "\\.")}$`, "m"));
-  assert.match(pkgbuild, /nodejs>=20/);
+  assert.match(pkgbuild, /nodejs>=22/);
   assert.match(pkgbuild, /'zip'/);
   assert.match(pkgbuild, /local-src/);
   assert.match(pkgbuild, /BACKUP=/);

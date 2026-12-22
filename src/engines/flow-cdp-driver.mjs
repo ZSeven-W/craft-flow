@@ -21,6 +21,77 @@ const FLOW_HOME = "https://flow.google.com/";
 const FLOW_MUSIC_STUDIO = "https://www.flowmusic.app/session";
 const LOCAL_WS_RE = /^ws:\/\/(?:127\.0\.0\.1|localhost):([1-9]\d{0,4})(\/devtools\/browser\/[\w-]+)$/i;
 const PORT_RE = /^([1-9]\d{0,4})$/;
+const FLATPAK_BROWSER_IDS = ["com.google.Chrome", "org.chromium.Chromium", "com.microsoft.Edge"];
+const FLATPAK_EXPORT_RE = /(?:^|\/)flatpak\/exports\/bin\/(com\.google\.Chrome|org\.chromium\.Chromium|com\.microsoft\.Edge)$/;
+
+export function isSnapChromium(browserBin, {
+  realpath = fs.realpathSync,
+  stat = fs.statSync,
+  readFile = fs.readFileSync,
+} = {}) {
+  if (!browserBin || typeof browserBin !== "string") return false;
+  if (browserBin.startsWith("/snap/")) return true;
+  try {
+    const real = realpath(browserBin);
+    if (real.startsWith("/snap/") || real === "/usr/bin/snap") return true;
+  } catch {}
+  // Ubuntu's transitional /usr/bin/chromium-browser package is a small shell wrapper invoking Snap Chromium.
+  if (path.basename(browserBin) === "chromium-browser") {
+    try {
+      const st = stat(browserBin);
+      if (st.isFile() && st.size > 0 && st.size <= 8192) {
+        const script = readFile(browserBin, "utf8");
+        if (script.startsWith("#!") && /\/snap\/bin\/chromium|\bsnap\s+run\s+chromium\b/.test(script)) return true;
+      }
+    } catch {}
+  }
+  return false;
+}
+
+function flatpakBrowserId(browserBin) {
+  if (!browserBin || typeof browserBin !== "string") return null;
+  return FLATPAK_EXPORT_RE.exec(browserBin)?.[1] || null;
+}
+
+function snapChromiumCommonDir(home, { exists = fs.existsSync } = {}) {
+  const standard = path.join(home, "snap", "chromium", "common");
+  const hidden = path.join(home, ".snap", "data", "chromium", "common");
+  if (!exists(standard) && exists(hidden)) return hidden;
+  return standard;
+}
+
+export function resolveManagedProfileDir(dataDir, browserBin, {
+  home = os.homedir(),
+  exists = fs.existsSync,
+  realpath = fs.realpathSync,
+  stat = fs.statSync,
+  readFile = fs.readFileSync,
+} = {}) {
+  if (!dataDir) return null;
+  if (home && path.isAbsolute(home)) {
+    if (isSnapChromium(browserBin, { realpath, stat, readFile })) {
+      return path.join(snapChromiumCommonDir(home, { exists }), "craft-flow-cdp-profile");
+    }
+    const appId = flatpakBrowserId(browserBin);
+    if (appId) {
+      return path.join(home, ".var", "app", appId, "config", "craft-flow-cdp-profile");
+    }
+  }
+  return path.join(dataDir, "cdp-profile");
+}
+
+function managedPortFiles(dataDir, home) {
+  if (!dataDir) return [];
+  const list = [path.join(dataDir, "cdp-profile", "DevToolsActivePort")];
+  if (home && path.isAbsolute(home)) {
+    list.push(
+      path.join(home, "snap", "chromium", "common", "craft-flow-cdp-profile", "DevToolsActivePort"),
+      path.join(home, ".snap", "data", "chromium", "common", "craft-flow-cdp-profile", "DevToolsActivePort"),
+      ...FLATPAK_BROWSER_IDS.map((id) => path.join(home, ".var", "app", id, "config", "craft-flow-cdp-profile", "DevToolsActivePort")),
+    );
+  }
+  return list;
+}
 
 function isValidPort(port) {
   return Number.isInteger(port) && port > 0 && port < 65536;
@@ -62,24 +133,34 @@ export function readDevToolsActivePort(file) {
   }
 }
 
-export function detectLinuxCdpTargets(dataDir) {
+export function detectLinuxCdpTargets(dataDir, { home = os.homedir() } = {}) {
   const envRaw = (process.env.CRAFT_FLOW_CHROME_CDP || process.env.CRAFT_FLOW_CDP || "").trim();
   if (envRaw) {
     const parsed = parseCdpEndpoint(envRaw);
     if (!parsed) fail("CONNECT");
     return [{ ...parsed, source: "env" }];
   }
-  const home = os.homedir();
-  const xdgConfig = process.env.XDG_CONFIG_HOME || path.join(home, ".config");
+  const validHome = typeof home === "string" && path.isAbsolute(home) ? home : "";
+  const rawXdg = (process.env.XDG_CONFIG_HOME || "").trim();
+  const xdgConfig = (rawXdg && path.isAbsolute(rawXdg) ? rawXdg : "") || (validHome ? path.join(validHome, ".config") : "");
   const candidates = [
-    dataDir ? path.join(dataDir, "cdp-profile", "DevToolsActivePort") : null,
-    path.join(xdgConfig, "google-chrome", "DevToolsActivePort"),
-    path.join(xdgConfig, "chromium", "DevToolsActivePort"),
-    path.join(xdgConfig, "microsoft-edge", "DevToolsActivePort"),
-    path.join(xdgConfig, "microsoft-edge-beta", "DevToolsActivePort"),
-    path.join(xdgConfig, "microsoft-edge-dev", "DevToolsActivePort"),
-    path.join(xdgConfig, "google-chrome-beta", "DevToolsActivePort"),
-    path.join(xdgConfig, "google-chrome-unstable", "DevToolsActivePort"),
+    ...managedPortFiles(dataDir, validHome),
+    ...(xdgConfig ? [
+      path.join(xdgConfig, "google-chrome", "DevToolsActivePort"),
+      path.join(xdgConfig, "chromium", "DevToolsActivePort"),
+      path.join(xdgConfig, "microsoft-edge", "DevToolsActivePort"),
+      path.join(xdgConfig, "microsoft-edge-beta", "DevToolsActivePort"),
+      path.join(xdgConfig, "microsoft-edge-dev", "DevToolsActivePort"),
+      path.join(xdgConfig, "google-chrome-beta", "DevToolsActivePort"),
+      path.join(xdgConfig, "google-chrome-unstable", "DevToolsActivePort"),
+    ] : []),
+    ...(validHome ? [
+      path.join(validHome, "snap", "chromium", "common", "chromium", "DevToolsActivePort"),
+      path.join(validHome, ".snap", "data", "chromium", "common", "chromium", "DevToolsActivePort"),
+      path.join(validHome, ".var", "app", "com.google.Chrome", "config", "google-chrome", "DevToolsActivePort"),
+      path.join(validHome, ".var", "app", "org.chromium.Chromium", "config", "chromium", "DevToolsActivePort"),
+      path.join(validHome, ".var", "app", "com.microsoft.Edge", "config", "microsoft-edge", "DevToolsActivePort"),
+    ] : []),
   ].filter(Boolean);
   const out = [];
   const seen = new Set();
@@ -276,10 +357,11 @@ function defaultFindBrowser() {
 export function createCdpFlowDriver({
   dataDir,
   folders,
+  home = os.homedir(),
   watchOriginal = watchFlowOriginal,
   defaultDownloads = defaultLinuxDownloads,
   getBrowserBin = defaultFindBrowser,
-  detectTargets = () => detectLinuxCdpTargets(dataDir),
+  detectTargets = () => detectLinuxCdpTargets(dataDir, { home }),
   resolveWs = resolveCdpWsUrl,
   connect = openCdpConnection,
   WebSocketImpl = globalThis.WebSocket,
@@ -287,7 +369,7 @@ export function createCdpFlowDriver({
   sleep = wait,
   now = Date.now,
 } = {}) {
-  const profileDir = dataDir ? path.join(dataDir, "cdp-profile") : null;
+  const managedSources = new Set(managedPortFiles(dataDir, home));
   const canonical = (u) => canonicalProject(u);
   let activeConn = null;
   let exitHooked = false;
@@ -339,7 +421,7 @@ export function createCdpFlowDriver({
     const targets = detectTargets();
     for (const target of targets) {
       signal?.throwIfAborted();
-      const isManaged = Boolean(profileDir && target.source === path.join(profileDir, "DevToolsActivePort"));
+      const isManaged = managedSources.has(target.source);
       let conn = null;
       try {
         const wsUrl = await resolveWs(target, { signal });
@@ -367,16 +449,20 @@ export function createCdpFlowDriver({
 
   async function launchManaged(url, signal) {
     const browserBin = getBrowserBin();
-    if (!browserBin || !profileDir) fail("CONNECT");
-    fs.mkdirSync(profileDir, { recursive: true, mode: 0o700 });
-    const portFile = path.join(profileDir, "DevToolsActivePort");
+    const activeProfileDir = resolveManagedProfileDir(dataDir, browserBin, { home });
+    if (!browserBin || !activeProfileDir) fail("CONNECT");
+    if (activeProfileDir !== path.join(dataDir, "cdp-profile")) {
+      fs.mkdirSync(path.dirname(activeProfileDir), { recursive: true });
+    }
+    fs.mkdirSync(activeProfileDir, { recursive: true, mode: 0o700 });
+    const portFile = path.join(activeProfileDir, "DevToolsActivePort");
     try { fs.rmSync(portFile, { force: true }); } catch {}
 
     await new Promise((resolve, reject) => {
       const child = startProcess(
         browserBin,
         [
-          `--user-data-dir=${profileDir}`,
+          `--user-data-dir=${activeProfileDir}`,
           "--remote-debugging-port=0",
           "--no-first-run",
           "--no-default-browser-check",

@@ -34,12 +34,12 @@ fi
 echo "Linux environment: distro=${DISTRO_ID} session=${XDG_SESSION_TYPE:-unknown} desktop=${XDG_CURRENT_DESKTOP:-unknown}"
 
 if ! command -v node >/dev/null 2>&1; then
-  echo "FAIL: node (>=20 with built-in WebSocket) not found." >&2
+  echo "FAIL: node (>=22 with built-in WebSocket) not found." >&2
   exit 1
 fi
 NODE_VER="$(node -v)"
-if ! node -e 'process.exit(typeof globalThis.WebSocket === "function" ? 0 : 1)' >/dev/null 2>&1; then
-  echo "FAIL: Node.js ${NODE_VER} lacks built-in WebSocket (Node >= 20 required)." >&2
+if ! NODE_OPTIONS= node -e 'process.exit(typeof globalThis.WebSocket === "function" ? 0 : 1)' >/dev/null 2>&1; then
+  echo "FAIL: Node.js ${NODE_VER} lacks built-in WebSocket (Node >= 22 required)." >&2
   exit 1
 fi
 echo "Node.js + WebSocket OK (${NODE_VER})"
@@ -94,13 +94,23 @@ fi
 CDP_PORTS=0
 for cand in \
   "${HOME}/.gemini/antigravity/plugin_data/craft-flow/cdp-profile/DevToolsActivePort" \
+  "${HOME}/snap/chromium/common/craft-flow-cdp-profile/DevToolsActivePort" \
+  "${HOME}/.snap/data/chromium/common/craft-flow-cdp-profile/DevToolsActivePort" \
+  "${HOME}/.var/app/com.google.Chrome/config/craft-flow-cdp-profile/DevToolsActivePort" \
+  "${HOME}/.var/app/org.chromium.Chromium/config/craft-flow-cdp-profile/DevToolsActivePort" \
+  "${HOME}/.var/app/com.microsoft.Edge/config/craft-flow-cdp-profile/DevToolsActivePort" \
   "${XDG_CONFIG_HOME:-${HOME}/.config}/google-chrome/DevToolsActivePort" \
   "${XDG_CONFIG_HOME:-${HOME}/.config}/chromium/DevToolsActivePort" \
   "${XDG_CONFIG_HOME:-${HOME}/.config}/microsoft-edge/DevToolsActivePort" \
   "${XDG_CONFIG_HOME:-${HOME}/.config}/microsoft-edge-beta/DevToolsActivePort" \
   "${XDG_CONFIG_HOME:-${HOME}/.config}/microsoft-edge-dev/DevToolsActivePort" \
   "${XDG_CONFIG_HOME:-${HOME}/.config}/google-chrome-beta/DevToolsActivePort" \
-  "${XDG_CONFIG_HOME:-${HOME}/.config}/google-chrome-unstable/DevToolsActivePort"; do
+  "${XDG_CONFIG_HOME:-${HOME}/.config}/google-chrome-unstable/DevToolsActivePort" \
+  "${HOME}/snap/chromium/common/chromium/DevToolsActivePort" \
+  "${HOME}/.snap/data/chromium/common/chromium/DevToolsActivePort" \
+  "${HOME}/.var/app/com.google.Chrome/config/google-chrome/DevToolsActivePort" \
+  "${HOME}/.var/app/org.chromium.Chromium/config/chromium/DevToolsActivePort" \
+  "${HOME}/.var/app/com.microsoft.Edge/config/microsoft-edge/DevToolsActivePort"; do
   if [[ -f "$cand" && ! -L "$cand" ]]; then
     CDP_PORTS=$((CDP_PORTS + 1))
   fi
@@ -155,6 +165,11 @@ if (envRaw) {
 } else {
   const files = [
     ["craft-flow-cdp-profile", path.join(home, ".gemini/antigravity/plugin_data/craft-flow/cdp-profile/DevToolsActivePort")],
+    ["craft-flow-snap-chromium", path.join(home, "snap/chromium/common/craft-flow-cdp-profile/DevToolsActivePort")],
+    ["craft-flow-snap-chromium-hidden", path.join(home, ".snap/data/chromium/common/craft-flow-cdp-profile/DevToolsActivePort")],
+    ["craft-flow-flatpak-chrome", path.join(home, ".var/app/com.google.Chrome/config/craft-flow-cdp-profile/DevToolsActivePort")],
+    ["craft-flow-flatpak-chromium", path.join(home, ".var/app/org.chromium.Chromium/config/craft-flow-cdp-profile/DevToolsActivePort")],
+    ["craft-flow-flatpak-edge", path.join(home, ".var/app/com.microsoft.Edge/config/craft-flow-cdp-profile/DevToolsActivePort")],
     ["google-chrome", path.join(xdg, "google-chrome/DevToolsActivePort")],
     ["chromium", path.join(xdg, "chromium/DevToolsActivePort")],
     ["microsoft-edge", path.join(xdg, "microsoft-edge/DevToolsActivePort")],
@@ -162,6 +177,11 @@ if (envRaw) {
     ["microsoft-edge-dev", path.join(xdg, "microsoft-edge-dev/DevToolsActivePort")],
     ["google-chrome-beta", path.join(xdg, "google-chrome-beta/DevToolsActivePort")],
     ["google-chrome-unstable", path.join(xdg, "google-chrome-unstable/DevToolsActivePort")],
+    ["snap-chromium", path.join(home, "snap/chromium/common/chromium/DevToolsActivePort")],
+    ["snap-chromium-hidden", path.join(home, ".snap/data/chromium/common/chromium/DevToolsActivePort")],
+    ["flatpak-chrome", path.join(home, ".var/app/com.google.Chrome/config/google-chrome/DevToolsActivePort")],
+    ["flatpak-chromium", path.join(home, ".var/app/org.chromium.Chromium/config/chromium/DevToolsActivePort")],
+    ["flatpak-edge", path.join(home, ".var/app/com.microsoft.Edge/config/microsoft-edge/DevToolsActivePort")],
   ];
   for (const [label, file] of files) {
     try {

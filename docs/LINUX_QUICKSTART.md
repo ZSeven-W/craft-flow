@@ -9,7 +9,7 @@ Use [Antigravity App 2.34.0 or later](https://antigravity.google/docs/mcp-apps/)
 ### Arch Linux (and derivatives: CachyOS, EndeavourOS, Manjaro)
 
 ```bash
-# Required: Node.js >= 20 (built-in WebSocket) + a Chromium-based browser
+# Required: Node.js >= 22 (built-in WebSocket) + a Chromium-based browser
 sudo pacman -S nodejs chromium
 # Or install Google Chrome / Microsoft Edge from AUR (e.g. yay or paru):
 # yay -S google-chrome
@@ -23,7 +23,7 @@ sudo pacman -S kdialog ffmpeg python-pillow xdg-user-dirs   # KDE Plasma
 ### Ubuntu / Debian
 
 ```bash
-# Required: Node.js >= 20 + Google Chrome (.deb), Chromium, or Microsoft Edge
+# Required: Node.js >= 22 (built-in WebSocket) + Google Chrome (.deb), Chromium, or Microsoft Edge
 sudo apt update
 sudo apt install zenity ffmpeg python3-pil xdg-user-dirs
 ```
@@ -35,7 +35,7 @@ sudo apt install zenity ffmpeg python3-pil xdg-user-dirs
 
 Craft Flow uses Node's built-in `WebSocket` to connect over localhost-only Chrome DevTools Protocol (CDP), sharing **one persistent browser WebSocket** across both **Google Flow** and **Flow Music**:
 
-1. **Zero-prompt managed profile (recommended)**: Click **Sign in to Google Flow** or **Open Flow Music** in Craft Flow. This launches Chrome/Chromium/Edge with a dedicated persistent profile (`~/.gemini/antigravity/plugin_data/craft-flow/cdp-profile`) and `--remote-debugging-port=0` — no launch flags, extensions, or consent dialogs.
+1. **Zero-prompt managed profile (recommended)**: Click **Sign in to Google Flow** or **Open Flow Music** in Craft Flow. This launches Chrome/Chromium/Edge with a dedicated persistent profile (`~/.gemini/antigravity/plugin_data/craft-flow/cdp-profile`, or `~/snap/chromium/common/craft-flow-cdp-profile` for Ubuntu Snap Chromium / `~/.var/app/<app-id>/config/craft-flow-cdp-profile` for Flatpak) and `--remote-debugging-port=0` — no launch flags, extensions, or consent dialogs.
 2. **Attach to your regular Chrome / Chromium / Edge**: Enable `chrome://inspect/#remote-debugging` (which writes `~/.config/<browser>/DevToolsActivePort`), then click **Allow** once in Chrome's prompt when Craft Flow connects — or point directly to a localhost port via `CRAFT_FLOW_CHROME_CDP=9222`.
 3. **Flow Music URL hygiene**: Ensure your Flow Music tab URL is clean (`https://www.flowmusic.app/session/<uuid>`, without extra tracking query parameters such as `?gad_source=...&gclid=...`), or open a fresh session via **Open Flow Music**.
 

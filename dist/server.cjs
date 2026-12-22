@@ -35894,6 +35894,73 @@ var FLOW_HOME = "https://flow.google.com/";
 var FLOW_MUSIC_STUDIO = "https://www.flowmusic.app/session";
 var LOCAL_WS_RE = /^ws:\/\/(?:127\.0\.0\.1|localhost):([1-9]\d{0,4})(\/devtools\/browser\/[\w-]+)$/i;
 var PORT_RE = /^([1-9]\d{0,4})$/;
+var FLATPAK_BROWSER_IDS = ["com.google.Chrome", "org.chromium.Chromium", "com.microsoft.Edge"];
+var FLATPAK_EXPORT_RE = /(?:^|\/)flatpak\/exports\/bin\/(com\.google\.Chrome|org\.chromium\.Chromium|com\.microsoft\.Edge)$/;
+function isSnapChromium(browserBin, {
+  realpath = import_node_fs15.default.realpathSync,
+  stat = import_node_fs15.default.statSync,
+  readFile = import_node_fs15.default.readFileSync
+} = {}) {
+  if (!browserBin || typeof browserBin !== "string") return false;
+  if (browserBin.startsWith("/snap/")) return true;
+  try {
+    const real = realpath(browserBin);
+    if (real.startsWith("/snap/") || real === "/usr/bin/snap") return true;
+  } catch {
+  }
+  if (import_node_path15.default.basename(browserBin) === "chromium-browser") {
+    try {
+      const st = stat(browserBin);
+      if (st.isFile() && st.size > 0 && st.size <= 8192) {
+        const script = readFile(browserBin, "utf8");
+        if (script.startsWith("#!") && /\/snap\/bin\/chromium|\bsnap\s+run\s+chromium\b/.test(script)) return true;
+      }
+    } catch {
+    }
+  }
+  return false;
+}
+function flatpakBrowserId(browserBin) {
+  if (!browserBin || typeof browserBin !== "string") return null;
+  return FLATPAK_EXPORT_RE.exec(browserBin)?.[1] || null;
+}
+function snapChromiumCommonDir(home3, { exists = import_node_fs15.default.existsSync } = {}) {
+  const standard = import_node_path15.default.join(home3, "snap", "chromium", "common");
+  const hidden = import_node_path15.default.join(home3, ".snap", "data", "chromium", "common");
+  if (!exists(standard) && exists(hidden)) return hidden;
+  return standard;
+}
+function resolveManagedProfileDir(dataDir, browserBin, {
+  home: home3 = import_node_os9.default.homedir(),
+  exists = import_node_fs15.default.existsSync,
+  realpath = import_node_fs15.default.realpathSync,
+  stat = import_node_fs15.default.statSync,
+  readFile = import_node_fs15.default.readFileSync
+} = {}) {
+  if (!dataDir) return null;
+  if (home3 && import_node_path15.default.isAbsolute(home3)) {
+    if (isSnapChromium(browserBin, { realpath, stat, readFile })) {
+      return import_node_path15.default.join(snapChromiumCommonDir(home3, { exists }), "craft-flow-cdp-profile");
+    }
+    const appId = flatpakBrowserId(browserBin);
+    if (appId) {
+      return import_node_path15.default.join(home3, ".var", "app", appId, "config", "craft-flow-cdp-profile");
+    }
+  }
+  return import_node_path15.default.join(dataDir, "cdp-profile");
+}
+function managedPortFiles(dataDir, home3) {
+  if (!dataDir) return [];
+  const list = [import_node_path15.default.join(dataDir, "cdp-profile", "DevToolsActivePort")];
+  if (home3 && import_node_path15.default.isAbsolute(home3)) {
+    list.push(
+      import_node_path15.default.join(home3, "snap", "chromium", "common", "craft-flow-cdp-profile", "DevToolsActivePort"),
+      import_node_path15.default.join(home3, ".snap", "data", "chromium", "common", "craft-flow-cdp-profile", "DevToolsActivePort"),
+      ...FLATPAK_BROWSER_IDS.map((id) => import_node_path15.default.join(home3, ".var", "app", id, "config", "craft-flow-cdp-profile", "DevToolsActivePort"))
+    );
+  }
+  return list;
+}
 function isValidPort(port) {
   return Number.isInteger(port) && port > 0 && port < 65536;
 }
@@ -35931,24 +35998,34 @@ function readDevToolsActivePort(file) {
     return null;
   }
 }
-function detectLinuxCdpTargets(dataDir) {
+function detectLinuxCdpTargets(dataDir, { home: home3 = import_node_os9.default.homedir() } = {}) {
   const envRaw = (process.env.CRAFT_FLOW_CHROME_CDP || process.env.CRAFT_FLOW_CDP || "").trim();
   if (envRaw) {
     const parsed = parseCdpEndpoint(envRaw);
     if (!parsed) fail("CONNECT");
     return [{ ...parsed, source: "env" }];
   }
-  const home3 = import_node_os9.default.homedir();
-  const xdgConfig = process.env.XDG_CONFIG_HOME || import_node_path15.default.join(home3, ".config");
+  const validHome = typeof home3 === "string" && import_node_path15.default.isAbsolute(home3) ? home3 : "";
+  const rawXdg = (process.env.XDG_CONFIG_HOME || "").trim();
+  const xdgConfig = (rawXdg && import_node_path15.default.isAbsolute(rawXdg) ? rawXdg : "") || (validHome ? import_node_path15.default.join(validHome, ".config") : "");
   const candidates = [
-    dataDir ? import_node_path15.default.join(dataDir, "cdp-profile", "DevToolsActivePort") : null,
-    import_node_path15.default.join(xdgConfig, "google-chrome", "DevToolsActivePort"),
-    import_node_path15.default.join(xdgConfig, "chromium", "DevToolsActivePort"),
-    import_node_path15.default.join(xdgConfig, "microsoft-edge", "DevToolsActivePort"),
-    import_node_path15.default.join(xdgConfig, "microsoft-edge-beta", "DevToolsActivePort"),
-    import_node_path15.default.join(xdgConfig, "microsoft-edge-dev", "DevToolsActivePort"),
-    import_node_path15.default.join(xdgConfig, "google-chrome-beta", "DevToolsActivePort"),
-    import_node_path15.default.join(xdgConfig, "google-chrome-unstable", "DevToolsActivePort")
+    ...managedPortFiles(dataDir, validHome),
+    ...xdgConfig ? [
+      import_node_path15.default.join(xdgConfig, "google-chrome", "DevToolsActivePort"),
+      import_node_path15.default.join(xdgConfig, "chromium", "DevToolsActivePort"),
+      import_node_path15.default.join(xdgConfig, "microsoft-edge", "DevToolsActivePort"),
+      import_node_path15.default.join(xdgConfig, "microsoft-edge-beta", "DevToolsActivePort"),
+      import_node_path15.default.join(xdgConfig, "microsoft-edge-dev", "DevToolsActivePort"),
+      import_node_path15.default.join(xdgConfig, "google-chrome-beta", "DevToolsActivePort"),
+      import_node_path15.default.join(xdgConfig, "google-chrome-unstable", "DevToolsActivePort")
+    ] : [],
+    ...validHome ? [
+      import_node_path15.default.join(validHome, "snap", "chromium", "common", "chromium", "DevToolsActivePort"),
+      import_node_path15.default.join(validHome, ".snap", "data", "chromium", "common", "chromium", "DevToolsActivePort"),
+      import_node_path15.default.join(validHome, ".var", "app", "com.google.Chrome", "config", "google-chrome", "DevToolsActivePort"),
+      import_node_path15.default.join(validHome, ".var", "app", "org.chromium.Chromium", "config", "chromium", "DevToolsActivePort"),
+      import_node_path15.default.join(validHome, ".var", "app", "com.microsoft.Edge", "config", "microsoft-edge", "DevToolsActivePort")
+    ] : []
   ].filter(Boolean);
   const out = [];
   const seen = /* @__PURE__ */ new Set();
@@ -36154,10 +36231,11 @@ function defaultFindBrowser() {
 function createCdpFlowDriver({
   dataDir,
   folders,
+  home: home3 = import_node_os9.default.homedir(),
   watchOriginal: watchOriginal2 = watchFlowOriginal,
   defaultDownloads = defaultLinuxDownloads,
   getBrowserBin = defaultFindBrowser,
-  detectTargets = () => detectLinuxCdpTargets(dataDir),
+  detectTargets = () => detectLinuxCdpTargets(dataDir, { home: home3 }),
   resolveWs = resolveCdpWsUrl,
   connect = openCdpConnection,
   WebSocketImpl = globalThis.WebSocket,
@@ -36165,7 +36243,7 @@ function createCdpFlowDriver({
   sleep: sleep2 = import_promises2.setTimeout,
   now = Date.now
 } = {}) {
-  const profileDir = dataDir ? import_node_path15.default.join(dataDir, "cdp-profile") : null;
+  const managedSources = new Set(managedPortFiles(dataDir, home3));
   const canonical = (u) => canonicalProject(u);
   let activeConn = null;
   let exitHooked = false;
@@ -36217,7 +36295,7 @@ function createCdpFlowDriver({
     const targets = detectTargets();
     for (const target of targets) {
       signal?.throwIfAborted();
-      const isManaged = Boolean(profileDir && target.source === import_node_path15.default.join(profileDir, "DevToolsActivePort"));
+      const isManaged = managedSources.has(target.source);
       let conn = null;
       try {
         const wsUrl = await resolveWs(target, { signal });
@@ -36245,9 +36323,13 @@ function createCdpFlowDriver({
   }
   async function launchManaged(url, signal) {
     const browserBin = getBrowserBin();
-    if (!browserBin || !profileDir) fail("CONNECT");
-    import_node_fs15.default.mkdirSync(profileDir, { recursive: true, mode: 448 });
-    const portFile = import_node_path15.default.join(profileDir, "DevToolsActivePort");
+    const activeProfileDir = resolveManagedProfileDir(dataDir, browserBin, { home: home3 });
+    if (!browserBin || !activeProfileDir) fail("CONNECT");
+    if (activeProfileDir !== import_node_path15.default.join(dataDir, "cdp-profile")) {
+      import_node_fs15.default.mkdirSync(import_node_path15.default.dirname(activeProfileDir), { recursive: true });
+    }
+    import_node_fs15.default.mkdirSync(activeProfileDir, { recursive: true, mode: 448 });
+    const portFile = import_node_path15.default.join(activeProfileDir, "DevToolsActivePort");
     try {
       import_node_fs15.default.rmSync(portFile, { force: true });
     } catch {
@@ -36256,7 +36338,7 @@ function createCdpFlowDriver({
       const child = startProcess(
         browserBin,
         [
-          `--user-data-dir=${profileDir}`,
+          `--user-data-dir=${activeProfileDir}`,
           "--remote-debugging-port=0",
           "--no-first-run",
           "--no-default-browser-check",

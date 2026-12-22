@@ -312,8 +312,8 @@ export function flowStudioPanel(host: FlowHost) {
   }
   function linuxPermissionHelp() {
     return t(
-      "请确认已安装 Node.js >= 20 与 Chrome、Chromium 或 Edge，点「登录 Google Flow」启动专用浏览器配置，或在 Chrome 中启用 chrome://inspect/#remote-debugging 并点击「允许」。",
-      "Ensure Node.js >= 20 and Chrome, Chromium, or Edge are installed. Click Sign in to Google Flow for Craft Flow's managed profile, or enable chrome://inspect/#remote-debugging and click Allow once in Chrome."
+      "请确认已安装 Node.js >= 22 与 Chrome、Chromium 或 Edge，点「登录 Google Flow」启动专用浏览器配置，或在 Chrome 中启用 chrome://inspect/#remote-debugging 并点击「允许」。",
+      "Ensure Node.js >= 22 and Chrome, Chromium, or Edge are installed. Click Sign in to Google Flow for Craft Flow's managed profile, or enable chrome://inspect/#remote-debugging and click Allow once in Chrome."
     );
   }
   function projectButton(disabled: string) {
@@ -384,7 +384,7 @@ export function flowStudioPanel(host: FlowHost) {
         : !windows && !linux ? t("请确认 Antigravity 可以使用系统设置中的「辅助功能」，然后重新检查。","Check Accessibility access for Antigravity in System Settings, then try again.")
         : permission && linux ? linuxPermissionHelp()
         : permission ? windowsPermissionHelp()
-        : linux ? browserHint("请确认已使用 Node.js >= 20（内置 WebSocket）并已安装 Chrome，以通过原生本地 CDP 连接，再点「重新检查」。","Make sure Node.js >= 20 (with built-in WebSocket) and Chrome are available for native local CDP, then choose Check again.")
+        : linux ? browserHint("请确认已使用 Node.js >= 22（内置 WebSocket）并已安装 Chrome，以通过原生本地 CDP 连接，再点「重新检查」。","Make sure Node.js >= 22 (with built-in WebSocket) and Chrome are available for native local CDP, then choose Check again.")
         : browserHint("请打开普通 Chrome 窗口，再点「重新检查」。如果仍然无法连接，请检查是否已完整解压并安装 Craft Flow 的 Windows 版。","Open a regular Chrome window and choose Check again. If the problem persists, make sure you extracted and installed the complete Windows version of Craft Flow.");
       return `<strong class="cf-flow-membership">${googleIcon}${title}</strong>
         <p role="status">${help}</p>

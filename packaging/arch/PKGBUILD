@@ -7,7 +7,7 @@ arch=('any')
 url="https://github.com/ZSeven-W/craft-flow"
 license=('MIT')
 depends=(
-  'nodejs>=20'
+  'nodejs>=22'
 )
 makedepends=(
   'npm'
