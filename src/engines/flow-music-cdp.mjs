@@ -14,7 +14,15 @@ const MUSIC_SESSION_RE = /^https:\/\/www\.flowmusic\.app\/session\/[a-f0-9]{8}(?
 const MUSIC_DIRTY_QUERY_RE = /^https:\/\/www\.flowmusic\.app\/session\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/?\?.+$/i;
 const MUSIC_HOST = "https://www.flowmusic.app/";
 const PROFILE_LABEL_RE = /^(?:Profile|个人资料|個人資料)$/i;
+const CHAT_LABEL_RE = /^(?:Chat message|聊天消息|聊天訊息)$/i;
 const SEND_LABEL_RE = /^(?:Send message|发送消息|傳送訊息)$/i;
+const REPEAT_LABEL_RE = /^Make another with your last prompt$/i;
+const ADD_LABEL_RE = /^(?:Add audio or image|添加音频或图片|新增音訊或圖片)$/i;
+const VOICE_LABEL_RE = /^(?:Voice mode|语音模式|語音模式)$/i;
+const REMOVE_ATTACH_RE = /^(?:Remove (?:attachment|audio|image|file)|移除(?:附件|音频|图片|文件))/i;
+const GRANT_LABEL_RE = /^(?:Grant access|授予访问权限|授予存取權)$/i;
+const PENDING_BTN_RE = /^(?:Stop (?:generating|generation|response|streaming)|Cancel (?:generation|upload)|Generating[.…]*|Sending[.…]*|停止生成|取消生成|生成中[.…]*|发送中[.…]*)$/i;
+const PROFILE_HREF_RE = /^https:\/\/www\.flowmusic\.app\/([a-z0-9_][a-z0-9_.-]{0,63})\/?$/i;
 
 function isValidMusicUrl(url) {
   return typeof url === "string" && MUSIC_SESSION_RE.test(url) && (!url.includes("?") || url.endsWith("?t=true"));
@@ -22,6 +30,10 @@ function isValidMusicUrl(url) {
 
 function reject(code) {
   throw Object.assign(new Error(code), { code });
+}
+
+function rejectBeforeSend(code) {
+  throw Object.assign(new Error(code), { code, preflight: true, beforeSendPreflight: true });
 }
 
 function rejectDetailed(code, message) {
@@ -227,50 +239,114 @@ export function buildMusicAxTree(axNodes, {
   return { doc, index };
 }
 
-export async function collectMusicDomMarkers(conn, sessionId, signal) {
+export async function collectMusicDomMarkers(
+  conn,
+  sessionId,
+  signal,
+  { timeoutMs = 5_000, includeSongs = true, remainingMs = null } = {}
+) {
   const songDomIds = new Map();
   const announcerDomIds = new Set();
+  const budget = (cap = timeoutMs) => {
+    if (typeof remainingMs === "function") return Math.min(cap, remainingMs());
+    return cap;
+  };
   try {
-    const docRes = await conn.send("DOM.getDocument", { depth: 0 }, { sessionId, timeoutMs: 5_000, signal });
+    const docRes = await conn.send("DOM.getDocument", { depth: 0 }, { sessionId, timeoutMs: budget(), signal });
     const rootId = docRes?.root?.nodeId;
     if (!rootId) return { songDomIds, announcerDomIds };
     const [songRes, announcerRes] = await Promise.all([
-      conn.send(
-        "DOM.querySelectorAll",
-        { nodeId: rootId, selector: '[id^="song-"]' },
-        { sessionId, timeoutMs: 5_000, signal }
-      ),
+      includeSongs
+        ? conn.send(
+            "DOM.querySelectorAll",
+            { nodeId: rootId, selector: '[id^="song-"]' },
+            { sessionId, timeoutMs: budget(), signal }
+          )
+        : Promise.resolve({ nodeIds: [] }),
       conn.send(
         "DOM.querySelectorAll",
         { nodeId: rootId, selector: "#__next-route-announcer__" },
-        { sessionId, timeoutMs: 5_000, signal }
+        { sessionId, timeoutMs: budget(), signal }
       ),
     ]);
-    const songNodeIds = Array.isArray(songRes?.nodeIds) ? songRes.nodeIds.slice(-200) : [];
+    const songNodeIds = includeSongs && Array.isArray(songRes?.nodeIds) ? songRes.nodeIds.slice(-200) : [];
     const announcerNodeIds = Array.isArray(announcerRes?.nodeIds) ? announcerRes.nodeIds.slice(0, 10) : [];
     for (const nodeId of new Set([...announcerNodeIds, ...songNodeIds])) {
-      const desc = await conn.send("DOM.describeNode", { nodeId, depth: 0 }, { sessionId, timeoutMs: 3_000, signal }).catch(() => null);
+      const desc = await conn.send(
+        "DOM.describeNode",
+        { nodeId, depth: 0 },
+        { sessionId, timeoutMs: budget(Math.min(3_000, timeoutMs)), signal }
+      ).catch(() => null);
       const node = desc?.node;
       const backendId = node?.backendNodeId;
       if (!Number.isInteger(backendId) || backendId <= 0 || !Array.isArray(node?.attributes)) continue;
       for (let i = 0; i + 1 < node.attributes.length; i += 2) {
         if (node.attributes[i] !== "id") continue;
         const val = String(node.attributes[i + 1] || "");
-        if (val.startsWith("song-")) songDomIds.set(backendId, val);
+        if (includeSongs && val.startsWith("song-")) songDomIds.set(backendId, val);
         else if (val === "__next-route-announcer__") announcerDomIds.add(backendId);
         break;
       }
     }
-  } catch {
+  } catch (err) {
     signal?.throwIfAborted();
+    if (err?.beforeSendPreflight) throw err;
   }
   return { songDomIds, announcerDomIds };
 }
 
-async function resolveClickPoint(conn, sessionId, backendNodeId, signal) {
-  const resolved = await conn.send("DOM.resolveNode", { backendNodeId }, { sessionId, timeoutMs: 5_000, signal });
+async function resolveClickPoint(conn, sessionId, backendNodeId, signal, { timeoutMs = 5_000, sendGuard = null } = {}) {
+  const stepTimeout = () => {
+    if (typeof sendGuard?.remainingMs === "function") {
+      return Math.min(timeoutMs, sendGuard.remainingMs());
+    }
+    return timeoutMs;
+  };
+  const resolved = await conn.send("DOM.resolveNode", { backendNodeId }, { sessionId, timeoutMs: stepTimeout(), signal });
   const objectId = resolved?.object?.objectId;
   if (!objectId) return null;
+  const guardCheck = sendGuard
+    ? `
+      if (typeof location === "object" && location && location.href !== ${JSON.stringify(sendGuard.url)}) {
+        return { mismatch: "CHANGED" };
+      }
+      if (typeof document === "object" && document && typeof document.querySelectorAll === "function") {
+        const expectedPrompt = ${JSON.stringify(sendGuard.prompt)};
+        const chatLabelRe = /^(?:Chat message|聊天消息|聊天訊息)$/i;
+        const allAreas = Array.from(document.querySelectorAll("textarea")).filter(
+          (el) => el && el.isConnected && el.getAttribute?.("aria-hidden") !== "true"
+        );
+        const editableAreas = allAreas.filter((el) => !el.disabled && !el.readOnly);
+        const areas = editableAreas.length ? editableAreas : allAreas;
+        let field = null;
+        if (areas.length === 1) {
+          field = areas[0];
+        } else if (areas.length > 1) {
+          const labeled = areas.filter((el) => chatLabelRe.test(String(el.getAttribute?.("aria-label") || el.getAttribute?.("placeholder") || "")));
+          if (labeled.length === 1) field = labeled[0];
+          else {
+            const form = this.closest?.("form");
+            const inForm = form ? areas.filter((el) => form.contains(el)) : [];
+            if (inForm.length === 1) field = inForm[0];
+          }
+        }
+        if (field) {
+          if (field.disabled || field.readOnly || String(field.value || "") !== expectedPrompt) {
+            return { mismatch: "INPUT" };
+          }
+        } else if (areas.length > 1) {
+          return { mismatch: "INPUT" };
+        } else {
+          const editables = Array.from(document.querySelectorAll('[contenteditable="true"]')).filter(
+            (el) => el && el.isConnected && el.getAttribute?.("aria-hidden") !== "true"
+          );
+          if (editables.length === 1 && String(editables[0].textContent || "") !== expectedPrompt) {
+            return { mismatch: "INPUT" };
+          }
+        }
+      }
+    `
+    : "";
   try {
     const reply = await conn.send(
       "Runtime.callFunctionOn",
@@ -278,6 +354,7 @@ async function resolveClickPoint(conn, sessionId, backendNodeId, signal) {
         objectId,
         functionDeclaration: `function() {
           if (!this || !this.isConnected || this.disabled || this.getAttribute?.("aria-disabled") === "true") return null;
+          ${guardCheck}
           this.scrollIntoView?.({ block: "center", inline: "center" });
           const r = this.getBoundingClientRect?.();
           if (!r || r.width <= 0 || r.height <= 0) return null;
@@ -285,11 +362,12 @@ async function resolveClickPoint(conn, sessionId, backendNodeId, signal) {
         }`,
         returnByValue: true,
       },
-      { sessionId, timeoutMs: 5_000, signal }
+      { sessionId, timeoutMs: stepTimeout(), signal }
     );
-    const pt = reply?.result?.value;
-    if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) return null;
-    return pt;
+    const val = reply?.result?.value;
+    if (val && typeof val === "object" && typeof val.mismatch === "string") return val;
+    if (!val || !Number.isFinite(val.x) || !Number.isFinite(val.y)) return null;
+    return val;
   } finally {
     await conn.send("Runtime.releaseObject", { objectId }, { sessionId, timeoutMs: 2_000 }).catch(() => {});
   }
@@ -390,17 +468,43 @@ export function createMusicCdp({
         let doc = null;
         let index = new Map();
 
-        async function refresh() {
+        async function refresh({ timeoutMs = 12_000, includeSongs = true, remainingMs = null } = {}) {
           signal?.throwIfAborted();
-          const liveTabs = await cdp.listTabs(conn, signal);
-          const current = liveTabs.find((t) => t.id === tab.id);
-          const currentUrl = current?.url || "";
-          if (!current || currentUrl !== ref.url) reject("CHANGED");
-
-          const [axRes, markers] = await Promise.all([
-            conn.send("Accessibility.getFullAXTree", {}, { sessionId, timeoutMs: 12_000, signal }),
-            collectMusicDomMarkers(conn, sessionId, signal),
-          ]);
+          const budget = (cap = timeoutMs) => {
+            if (typeof remainingMs === "function") return Math.min(cap, remainingMs());
+            return cap;
+          };
+          // When confirming a send, resolve lightweight announcer markers BEFORE
+          // reading live targets + AX tree so the AX snapshot is the freshest read.
+          let markers;
+          let axRes;
+          let liveTabs;
+          if (!includeSongs) {
+            markers = await collectMusicDomMarkers(conn, sessionId, signal, {
+              timeoutMs: Math.min(3_000, timeoutMs),
+              includeSongs: false,
+              remainingMs,
+            });
+            liveTabs = await cdp.listTabs(conn, signal, budget(Math.min(5_000, timeoutMs)));
+            const current = liveTabs.find((t) => t.id === tab.id);
+            const currentUrl = current?.url || "";
+            if (!current || currentUrl !== ref.url) reject("CHANGED");
+            axRes = await conn.send("Accessibility.getFullAXTree", {}, { sessionId, timeoutMs: budget(), signal });
+          } else {
+            liveTabs = await cdp.listTabs(conn, signal, budget(Math.min(8_000, timeoutMs)));
+            const current = liveTabs.find((t) => t.id === tab.id);
+            const currentUrl = current?.url || "";
+            if (!current || currentUrl !== ref.url) reject("CHANGED");
+            [axRes, markers] = await Promise.all([
+              conn.send("Accessibility.getFullAXTree", {}, { sessionId, timeoutMs: budget(), signal }),
+              collectMusicDomMarkers(conn, sessionId, signal, {
+                timeoutMs: Math.min(5_000, timeoutMs),
+                includeSongs: true,
+                remainingMs,
+              }),
+            ]);
+          }
+          const currentUrl = liveTabs.find((t) => t.id === tab.id)?.url || "";
           const built = buildMusicAxTree(axRes?.nodes, {
             docId: ref.doc,
             docUrl: currentUrl,
@@ -435,8 +539,135 @@ export function createMusicCdp({
           return fresh;
         }
 
+        function remainingSendMs() {
+          if (!Number.isSafeInteger(q.expiresAt)) rejectBeforeSend("EXPIRED");
+          const remaining = q.expiresAt - now();
+          if (remaining <= 0) rejectBeforeSend("EXPIRED");
+          return remaining;
+        }
+
+        // Re-verify the approved draft, composer layout (text-only, no attachments),
+        // live target node, profile, and clean UI right before dispatching the click.
+        function verifyLiveSendState(expectedNode) {
+          remainingSendMs();
+          const fresh = live(expectedNode);
+          if (
+            !fresh ||
+            fresh.AXEnabled !== true ||
+            fresh.name !== expectedNode.name ||
+            fresh.AXRole !== "AXButton" ||
+            !SEND_LABEL_RE.test(fresh.name) ||
+            fresh.backendDOMNodeId !== expectedNode.backendDOMNodeId
+          ) {
+            rejectBeforeSend("CHANGED");
+          }
+          if (doc?.url !== ref.url) rejectBeforeSend("CHANGED");
+          if (doc?.AXBusy === true || doc?.AXElementBusy === true) rejectBeforeSend("PENDING");
+
+          const rows = [];
+          let count = 0;
+          function walk(e, depth, parent, outer, trail) {
+            if (++count > 2400 || depth > 54) rejectBeforeSend("PAGE");
+            const role = e.AXRole;
+            if (!role || role === "AXProgressIndicator" || role === "AXBusyIndicator") {
+              rejectBeforeSend("PENDING");
+            }
+            if (["AXWebArea", "AXStaticText", "AXImage", "AXTextField", "AXToolbar"].includes(role)) return;
+            if (e.AXElementBusy === true || e.AXBusy === true) rejectBeforeSend("PENDING");
+            const panel =
+              ["AXDialog", "AXSheet", "AXMenu", "AXPopover", "AXAlert"].includes(role) ||
+              (role === "AXGroup" && (["AXApplicationDialog", "AXApplicationAlertDialog"].includes(e.AXSubrole) || e.AXModal === true));
+            if (panel) rejectBeforeSend("MENU");
+            if (["AXLink", "AXButton", "AXPopUpButton", "AXComboBox", "AXTextArea", "AXMenuItem"].includes(role)) {
+              rows.push({ e, role, label: e.name || "", parent, outer, path: trail });
+              if (role !== "AXMenuItem") return;
+            }
+            const next = trail.concat([e]);
+            for (const c of e.children || []) walk(c, depth + 1, e, parent, next);
+          }
+          for (const c of doc.children || []) walk(c, 0, doc, null, [doc]);
+
+          const findRows = (roles, re) => rows.filter((r) => roles.includes(r.role) && re.test(r.label));
+          const buttons = (re) => findRows(["AXButton", "AXPopUpButton"], re);
+
+          if (buttons(PENDING_BTN_RE).length) rejectBeforeSend("PENDING");
+          const profiles = findRows(["AXLink"], PROFILE_LABEL_RE);
+          if (profiles.length !== 1) rejectBeforeSend("CHANGED");
+          const profileMatch = PROFILE_HREF_RE.exec(profiles[0].e.url || "");
+          if (!profileMatch || profileMatch[1] !== q.profile) rejectBeforeSend("CHANGED");
+          if (buttons(GRANT_LABEL_RE).length !== Number(q.grantPending)) rejectBeforeSend("CHANGED");
+          if (buttons(REPEAT_LABEL_RE).length) rejectBeforeSend("INPUT");
+
+          const chats = findRows(["AXTextArea"], CHAT_LABEL_RE);
+          if (chats.length !== 1) rejectBeforeSend("INPUT");
+          const field = chats[0];
+          const input = field.e;
+          if (input.AXEnabled !== true || input.AXValue !== q.prompt) rejectBeforeSend("INPUT");
+
+          const sends = buttons(SEND_LABEL_RE);
+          if (sends.length !== 1 || sends[0].e.id !== fresh.id || sends[0].e.backendDOMNodeId !== fresh.backendDOMNodeId) {
+            rejectBeforeSend("CHANGED");
+          }
+
+          // Mirror musicSession.editor() text-only composer & attachment invariants.
+          const wrapped =
+            field.parent?.AXRole === "AXGroup" &&
+            (field.parent.children || []).length === 1 &&
+            field.parent.children[0].id === input.id &&
+            field.outer?.AXRole === "AXGroup" &&
+            (field.outer.children || []).some((e) => e.id === fresh.id);
+          const box = wrapped ? field.outer : field.parent;
+          const outer = wrapped ? field.path[field.path.length - 3] : field.outer;
+          if (box?.AXRole !== "AXGroup") rejectBeforeSend("ATTACHMENT");
+          if (outer && outer.AXRole === "AXGroup") {
+            const other = (outer.children || []).filter((e) => e.id !== box.id);
+            if (other.length > 1 || other.some((e) => e.AXRole !== "AXButton" || (e.name || ""))) {
+              rejectBeforeSend("ATTACHMENT");
+            }
+          }
+          const audios = findRows(["AXPopUpButton"], ADD_LABEL_RE);
+          if (audios.length !== 1) rejectBeforeSend("ATTACHMENT");
+          const audio = audios[0].e;
+          const speech = findRows(["AXButton"], VOICE_LABEL_RE);
+          if (speech.length > 1 || audio.AXExpanded !== false || buttons(REMOVE_ATTACH_RE).length) {
+            rejectBeforeSend("ATTACHMENT");
+          }
+          const known = [wrapped ? field.parent : input, audio, fresh].concat(speech.map((r) => r.e)).map((e) => e.id);
+          const actual = (box.children || []).map((e) => e.id);
+          if (
+            known.length !== actual.length ||
+            known.some((k) => actual.filter((n) => n === k).length !== 1) ||
+            (input.children || []).some((e) => e.AXRole !== "AXStaticText")
+          ) {
+            rejectBeforeSend("ATTACHMENT");
+          }
+          return fresh;
+        }
+
         async function dispatchClick(pt, isSend) {
           try {
+            if (isSend) {
+              // Mouse move has no submit effect; bound it by remaining approval time
+              // and check the deadline one final time right before mousePressed.
+              await conn.send(
+                "Input.dispatchMouseEvent",
+                { type: "mouseMoved", x: pt.x, y: pt.y },
+                { sessionId, timeoutMs: Math.min(5_000, remainingSendMs()), signal }
+              );
+              remainingSendMs();
+              attempted = true;
+              await conn.send(
+                "Input.dispatchMouseEvent",
+                { type: "mousePressed", x: pt.x, y: pt.y, button: "left", buttons: 1, clickCount: 1 },
+                { sessionId, timeoutMs: 5_000, signal }
+              );
+              await conn.send(
+                "Input.dispatchMouseEvent",
+                { type: "mouseReleased", x: pt.x, y: pt.y, button: "left", buttons: 0, clickCount: 1 },
+                { sessionId, timeoutMs: 5_000, signal }
+              );
+              return;
+            }
             if (typeof cdp.dispatchTrustedClick === "function") {
               await cdp.dispatchTrustedClick(conn, sessionId, pt, signal);
             } else {
@@ -444,7 +675,8 @@ export function createMusicCdp({
               await conn.send("Input.dispatchMouseEvent", { type: "mousePressed", x: pt.x, y: pt.y, button: "left", buttons: 1, clickCount: 1 }, { sessionId, timeoutMs: 5_000, signal });
               await conn.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: pt.x, y: pt.y, button: "left", buttons: 0, clickCount: 1 }, { sessionId, timeoutMs: 5_000, signal });
             }
-          } catch {
+          } catch (err) {
+            if (isSend && !attempted) throw err;
             reject(isSend ? "UNCERTAIN" : "CONTROL");
           }
         }
@@ -464,15 +696,48 @@ export function createMusicCdp({
           const fresh = assertLiveTarget(node);
           const isSend = SEND_LABEL_RE.test(fresh.name);
           if (isSend) {
-            if (attempted || q.op !== "confirmSend" || q.approvedOnce !== true || !(q.expiresAt > now())) {
-              reject("APPROVAL");
+            if (attempted || q.op !== "confirmSend" || q.approvedOnce !== true) {
+              rejectBeforeSend("APPROVAL");
+            }
+            verifyLiveSendState(fresh);
+            try {
+              const pt = await resolveClickPoint(conn, sessionId, fresh.backendDOMNodeId, signal, {
+                timeoutMs: Math.min(5_000, remainingSendMs()),
+                sendGuard: { url: ref.url, prompt: q.prompt, remainingMs: remainingSendMs },
+              });
+              remainingSendMs();
+              if (pt?.mismatch) rejectBeforeSend(pt.mismatch);
+              if (!pt) rejectBeforeSend("INPUT");
+              await refresh({
+                timeoutMs: Math.min(5_000, remainingSendMs()),
+                includeSongs: false,
+                remainingMs: remainingSendMs,
+              });
+              verifyLiveSendState(fresh);
+              remainingSendMs();
+              await dispatchClick(pt, true);
+              return true;
+            } catch (err) {
+              if (attempted) throw err;
+              if (signal?.aborted) throw err;
+              if (err?.beforeSendPreflight) throw err;
+              const msg = String(err?.message || "");
+              if (/no node with given id/i.test(msg)) rejectBeforeSend("CHANGED");
+              if (
+                !Number.isSafeInteger(q.expiresAt) ||
+                now() >= q.expiresAt ||
+                (/CDP timeout/i.test(msg) && q.expiresAt - now() <= 50)
+              ) {
+                rejectBeforeSend("EXPIRED");
+              }
+              if (err?.code) rejectBeforeSend(err.code);
+              rejectBeforeSend("PAGE");
             }
           }
           if (isMp3MenuTarget(fresh) && !armed) reject("DOWNLOAD");
           const pt = await resolveClickPoint(conn, sessionId, fresh.backendDOMNodeId, signal);
-          if (!pt) reject(isSend ? "INPUT" : "CONTROL");
-          if (isSend) attempted = true;
-          await dispatchClick(pt, isSend);
+          if (!pt) reject("CONTROL");
+          await dispatchClick(pt, false);
           return true;
         }
 
@@ -514,6 +779,7 @@ export function createMusicCdp({
               try {
                 value = await step.value;
               } catch (error) {
+                if (error?.beforeSendPreflight === true && !attempted) throw error;
                 step = steps.throw(error);
                 continue;
               }

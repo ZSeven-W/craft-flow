@@ -25,52 +25,57 @@ optdepends=(
   'xdg-user-dirs: Automatic localized XDG Downloads directory detection'
 )
 install=craft-flow.install
-source=("craft-flow-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
-sha256sums=('SKIP')
+# Explicit local-checkout recipe (no remote release tarball download).
+# Build directly from a Craft Flow checkout containing scripts/package-linux.mjs
+# and scripts/verify-linux.sh:
+#   cd packaging/arch && makepkg -si
+# Or from another build directory:
+#   CRAFT_FLOW_LOCAL_SRC=/path/to/craft-flow makepkg -si
+source=()
+sha256sums=()
 
-# To build from a local git checkout without mutating it (and without fetching
-# the release tarball), run: CRAFT_FLOW_LOCAL_SRC="$PWD/../.." makepkg -e -i
-_stage_local_src() {
-  local staged="${srcdir}/local-src"
+_resolve_local_src() {
+  local candidate="${CRAFT_FLOW_LOCAL_SRC:-${startdir}/../..}"
+  if [[ ! -d "$candidate" || ! -f "${candidate}/package.json" || ! -f "${candidate}/scripts/package-linux.mjs" || ! -f "${candidate}/scripts/verify-linux.sh" ]]; then
+    echo "ERROR: Local Craft Flow checkout not found at '${candidate}' (requires package.json, scripts/package-linux.mjs, and scripts/verify-linux.sh)." >&2
+    echo "Run 'makepkg -si' from packaging/arch inside a checkout, or set CRAFT_FLOW_LOCAL_SRC=/path/to/craft-flow." >&2
+    return 1
+  fi
+  (cd "$candidate" && pwd -P)
+}
+
+prepare() {
+  local local_src staged
+  local_src="$(_resolve_local_src)"
+  staged="${srcdir}/local-src"
   rm -rf "$staged"
   mkdir -p "$staged"
-  tar -C "${CRAFT_FLOW_LOCAL_SRC}" \
+  tar -C "$local_src" \
     --exclude='./.git' \
+    --exclude='./.agents' \
     --exclude='./node_modules' \
     --exclude='./packaging/arch/src' \
     --exclude='./packaging/arch/pkg' \
     --exclude='./packaging/arch/*.pkg.tar.*' \
     --exclude='./packaging/arch/*.tar.gz' \
     -cf - . | tar -C "$staged" -xf -
-  printf '%s\n' "$staged"
-}
-
-_srcdir() {
-  if [[ -n "${CRAFT_FLOW_LOCAL_SRC:-}" && -d "${CRAFT_FLOW_LOCAL_SRC}" ]]; then
-    printf '%s\n' "${srcdir}/local-src"
-  else
-    printf '%s\n' "${srcdir}/craft-flow-${pkgver}"
-  fi
 }
 
 build() {
-  local src
-  if [[ -n "${CRAFT_FLOW_LOCAL_SRC:-}" && -d "${CRAFT_FLOW_LOCAL_SRC}" ]]; then
-    src="$(_stage_local_src)"
-  else
-    src="$(_srcdir)"
+  local staged="${srcdir}/local-src"
+  if [[ ! -f "${staged}/package.json" ]]; then
+    prepare
   fi
-  cd "$src"
+  cd "$staged"
   npm ci --no-audit --no-fund
   npm run build
   node scripts/package-linux.mjs "${srcdir}/out"
 }
 
 check() {
-  local src
-  src="$(_srcdir)"
-  bash -n "${src}/scripts/verify-linux.sh"
-  node -e 'if (typeof globalThis.WebSocket !== "function") process.exit(1);'
+  local staged="${srcdir}/local-src"
+  bash -n "${staged}/scripts/verify-linux.sh"
+  NODE_OPTIONS= node -e 'if (typeof globalThis.WebSocket !== "function") process.exit(1);'
 }
 
 package() {

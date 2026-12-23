@@ -14,6 +14,9 @@ import {
   readDevToolsActivePort,
   resolveManagedProfileDir,
 } from "../src/engines/flow-cdp-driver.mjs";
+import { createMacFlow } from "../src/engines/flow-mac.mjs";
+import { macProjectBookmark } from "../src/engines/flow-mac-start.mjs";
+import { macReceipt } from "../src/engines/flow-receipt.mjs";
 import { buildMusicAxTree, collectMusicDomMarkers, createMusicCdp } from "../src/engines/flow-music-cdp.mjs";
 
 const REPO_ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -124,14 +127,20 @@ function createFakeWsClass(handler) {
     }
     send(raw) {
       const req = JSON.parse(raw);
-      queueMicrotask(() => {
-        try {
-          const result = handler(req);
-          this._emit("message", { data: JSON.stringify({ id: req.id, result }) });
-        } catch (err) {
-          this._emit("message", { data: JSON.stringify({ id: req.id, error: { message: err.message } }) });
-        }
-      });
+      Promise.resolve()
+        .then(() => handler(req))
+        .then(
+          (result) => {
+            if (this.readyState === 1) {
+              this._emit("message", { data: JSON.stringify({ id: req.id, result }) });
+            }
+          },
+          (err) => {
+            if (this.readyState === 1) {
+              this._emit("message", { data: JSON.stringify({ id: req.id, error: { message: err?.message || String(err) } }) });
+            }
+          }
+        );
     }
     close() {
       this.readyState = 3;
@@ -1083,4 +1092,460 @@ test("launchManaged with Snap Chromium writes profile inside ~/snap/chromium/com
   assert.equal(snapAttachDriver.wasConsentTimeout(), false);
   snapAttachDriver.close();
   driver.close();
+});
+
+test("createMusicCdp blocks confirmSend when approval expires or draft/target changes during CDP wait", async () => {
+  const promptText = "quiet acoustic guitar under rain";
+
+  async function runScenario(mode) {
+    const state = {
+      url: MUSIC_URL,
+      draft: promptText,
+      panel: null,
+      attachment: false,
+      sent: false,
+      sendClicks: 0,
+      resolveHookCalls: 0,
+    };
+    const prop = (name, value) => ({ name, value: { value } });
+    const ax = (nodeId, role, { name, value, backendDOMNodeId, childIds = [], properties = [] } = {}) => ({
+      nodeId,
+      role: { value: role },
+      ...(name !== undefined ? { name: { value: name } } : {}),
+      ...(value !== undefined ? { value: { value } } : {}),
+      ...(backendDOMNodeId !== undefined ? { backendDOMNodeId } : {}),
+      childIds,
+      properties,
+    });
+    function buildAx() {
+      const rootKids = ["link-profile", "btn-producer", "btn-settings", "composer"];
+      const composerKids = ["ta", "btn-add", "btn-send"];
+      if (state.attachment) composerKids.push("btn-rm-att");
+      const list = [
+        ax("root", "RootWebArea", { childIds: rootKids }),
+        ax("link-profile", "link", { name: "Profile", backendDOMNodeId: 10, properties: [prop("url", "https://www.flowmusic.app/alice")] }),
+        ax("btn-producer", "button", { name: "Producer settings", backendDOMNodeId: 11 }),
+        ax("btn-settings", "button", { name: "Settings menu", backendDOMNodeId: 12, properties: [prop("expanded", state.panel === "settings")] }),
+        ax("composer", "generic", { childIds: composerKids }),
+        ax("ta", "textarea", { name: "Chat message", value: state.draft, backendDOMNodeId: 15 }),
+        ax("btn-add", "button", { name: "Add audio or image", backendDOMNodeId: 16, properties: [prop("expanded", false)] }),
+        ax("btn-send", "button", { name: "Send message", backendDOMNodeId: 17 }),
+      ];
+      if (state.attachment) {
+        list.push(ax("btn-rm-att", "button", { name: "Remove attachment", backendDOMNodeId: 19 }));
+      }
+      if (state.panel === "settings") {
+        rootKids.push("menu-settings");
+        list.push(
+          ax("menu-settings", "menu", { name: "Settings menu", backendDOMNodeId: 60, childIds: ["m-cred", "m-plan"] }),
+          ax("m-cred", "menuitem", { name: "120 credits", backendDOMNodeId: 61 }),
+          ax("m-plan", "menuitem", { name: "alice PLUS", backendDOMNodeId: 62 })
+        );
+      } else if (state.panel === "producer") {
+        rootKids.push("dlg-prod");
+        list.push(
+          ax("dlg-prod", "dialog", { name: "Producer settings", backendDOMNodeId: 70, childIds: ["m-model", "m-close"] }),
+          ax("m-model", "combobox", { name: "Music model, Lyria 4", backendDOMNodeId: 71 }),
+          ax("m-close", "button", { name: "Close", backendDOMNodeId: 72 })
+        );
+      }
+      return list;
+    }
+
+    const coords = new Map([
+      [11, { x: 110, y: 110 }],
+      [12, { x: 120, y: 120 }],
+      [17, { x: 170, y: 170 }],
+      [72, { x: 720, y: 720 }],
+    ]);
+
+    const { FakeWebSocket } = createFakeWsClass(async (req) => {
+      const m = req.method;
+      const p = req.params || {};
+      if (m === "Target.getTargets") {
+        return { targetInfos: [{ targetId: "mtab1", type: "page", url: state.url, title: "Google Flow Music", attached: false }] };
+      }
+      if (m === "Target.attachToTarget") return { sessionId: "msess-1" };
+      if (m === "Target.detachFromTarget") return {};
+      if (m === "Accessibility.getFullAXTree") return { nodes: buildAx() };
+      if (m === "DOM.getDocument") return { root: { nodeId: 1 } };
+      if (m === "DOM.querySelectorAll") return { nodeIds: [] };
+      if (m === "DOM.resolveNode") {
+        if (p.backendNodeId === 17) {
+          state.resolveHookCalls++;
+          if (mode === "expire") {
+            await new Promise((r) => setTimeout(r, 260));
+          } else if (mode === "editDraft") {
+            await new Promise((r) => setTimeout(r, 30));
+            state.draft = "edited draft while waiting for CDP";
+          } else if (mode === "changeUrl") {
+            await new Promise((r) => setTimeout(r, 30));
+            state.url = "https://www.flowmusic.app/session/99999999-2222-3333-4444-555555555555";
+          } else if (mode === "addAttachment") {
+            await new Promise((r) => setTimeout(r, 30));
+            state.attachment = true;
+          }
+        }
+        return { object: { objectId: `obj-${p.backendNodeId}` } };
+      }
+      if (m === "Runtime.releaseObject") return {};
+      if (m === "Runtime.callFunctionOn") {
+        const bid = Number(String(p.objectId || "").replace("obj-", ""));
+        return { result: { value: coords.get(bid) || { x: 50, y: 50 } } };
+      }
+      if (m === "Input.dispatchMouseEvent") {
+        if (mode === "expireOnMove" && p.type === "mouseMoved" && p.x === 170) {
+          await new Promise((r) => setTimeout(r, 260));
+        }
+        if (p.type === "mouseReleased") {
+          if (p.x === 120) state.panel = "settings";
+          else if (p.x === 110) state.panel = "producer";
+          else if (p.x === 720) state.panel = null;
+          else if (p.x === 170) {
+            state.sendClicks++;
+            state.sent = true;
+            state.draft = "";
+          }
+        }
+        return {};
+      }
+      if (m === "Input.dispatchKeyEvent") {
+        if (p.key === "Escape" && p.type === "keyUp") state.panel = null;
+        return {};
+      }
+      throw new Error("unexpected CDP music method: " + m);
+    });
+
+    const cdp = createCdpFlowDriver({
+      dataDir: os.tmpdir(),
+      getBrowserBin: () => "/usr/bin/google-chrome-stable",
+      detectTargets: () => [{ wsUrl: "ws://127.0.0.1:9222/devtools/browser/music-guard", port: 9222 }],
+      WebSocketImpl: FakeWebSocket,
+    });
+    const music = createMusicCdp({ cdp, sleep: async () => {} });
+    try {
+      const ref = { pid: 1, window: "linux-cdp", doc: "mtab1", url: MUSIC_URL };
+      let err = null;
+      let res = null;
+      try {
+        res = await music({
+          op: "confirmSend",
+          ref,
+          profile: "alice",
+          model: "Lyria 4",
+          credits: 120,
+          plan: "PLUS",
+          grantPending: false,
+          prompt: promptText,
+          approvedOnce: true,
+          expiresAt: Date.now() + (mode === "expire" || mode === "expireOnMove" ? 120 : 60_000),
+        });
+      } catch (e) {
+        err = e;
+      }
+      return { err, res, state };
+    } finally {
+      cdp.close();
+    }
+  }
+
+  // Case 1: Approval expires while resolveClickPoint() is delayed in CDP
+  const expired = await runScenario("expire");
+  assert.equal(expired.res, null);
+  assert.equal(expired.err?.macCode, "EXPIRED");
+  assert.equal(expired.err?.beforeSend, true);
+  assert.equal(expired.state.resolveHookCalls, 1);
+  assert.equal(expired.state.sendClicks, 0);
+  assert.equal(expired.state.sent, false);
+
+  // Case 2: Draft is edited during the resolveClickPoint() wait
+  const edited = await runScenario("editDraft");
+  assert.equal(edited.res, null);
+  assert.equal(edited.err?.macCode, "INPUT");
+  assert.equal(edited.err?.beforeSend, true);
+  assert.equal(edited.state.resolveHookCalls, 1);
+  assert.equal(edited.state.sendClicks, 0);
+  assert.equal(edited.state.sent, false);
+
+  // Case 3: Target tab navigates away during the resolveClickPoint() wait
+  const navigated = await runScenario("changeUrl");
+  assert.equal(navigated.res, null);
+  assert.equal(navigated.err?.macCode, "CHANGED");
+  assert.equal(navigated.err?.beforeSend, true);
+  assert.equal(navigated.state.resolveHookCalls, 1);
+  assert.equal(navigated.state.sendClicks, 0);
+  assert.equal(navigated.state.sent, false);
+
+  // Case 4: Attachment added during resolveClickPoint() wait blocks send
+  const attached = await runScenario("addAttachment");
+  assert.equal(attached.res, null);
+  assert.equal(attached.err?.macCode, "ATTACHMENT");
+  assert.equal(attached.err?.beforeSend, true);
+  assert.equal(attached.state.sendClicks, 0);
+  assert.equal(attached.state.sent, false);
+
+  // Case 5: Approval expires while mouseMoved stalls before mousePressed
+  const expiredMove = await runScenario("expireOnMove");
+  assert.equal(expiredMove.res, null);
+  assert.equal(expiredMove.err?.macCode, "EXPIRED");
+  assert.equal(expiredMove.err?.beforeSend, true);
+  assert.equal(expiredMove.state.sendClicks, 0);
+  assert.equal(expiredMove.state.sent, false);
+});
+
+test("closing the sign-in tab pauses onboarding, explicit Continue binds a fresh tab, and never replays New Project", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cf-cdp-onboard-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const bookmark = macProjectBookmark(dir, (file, data, mode) => fs.writeFileSync(file, JSON.stringify(data), { mode }));
+
+  let nextTabNum = 1;
+  let tabs = [{ targetId: "tab-bg", type: "page", url: "about:blank", title: "New Tab", attached: false }];
+  const attachedTabs = [];
+  let newProjectClicks = 0;
+  let phase = "signin"; // "signin" | "home" | "project"
+
+  const { FakeWebSocket } = createFakeWsClass((req) => {
+    const m = req.method;
+    const p = req.params || {};
+    if (m === "Target.getTargets") return { targetInfos: tabs.map((x) => ({ ...x })) };
+    if (m === "Target.createTarget") {
+      const id = `tab-${nextTabNum++}`;
+      const tab = { targetId: id, type: "page", url: p.url, title: "Google Flow", attached: false };
+      tabs.push(tab);
+      return { targetId: id };
+    }
+    if (m === "Target.activateTarget") return {};
+    if (m === "Target.attachToTarget") {
+      attachedTabs.push(p.targetId);
+      if (!tabs.some((x) => x.targetId === p.targetId)) throw new Error("No target with given id");
+      return { sessionId: `sess-${p.targetId}` };
+    }
+    if (m === "Target.detachFromTarget") return {};
+    if (m === "Runtime.evaluate") {
+      const expr = p.expression || "";
+      if (expr.includes('"op":"new"')) {
+        newProjectClicks++;
+        return { result: { value: { created: true } } };
+      }
+      if (expr.includes('"op":"follow"')) {
+        if (phase === "signin") return { result: { value: { waiting: true } } };
+        if (phase === "home") return { result: { value: { homeDoc: "home-doc-1" } } };
+        if (phase === "project") {
+          return { result: { value: { title: "Paper Boat", layout: "workspace", items: [], pending: 0 } } };
+        }
+      }
+      return { result: { value: {} } };
+    }
+    throw new Error("unexpected CDP onboarding method: " + m);
+  });
+
+  const cdp = createCdpFlowDriver({
+    dataDir: dir,
+    getBrowserBin: () => "/usr/bin/google-chrome-stable",
+    detectTargets: () => [{ wsUrl: "ws://127.0.0.1:9222/devtools/browser/onboard-1", port: 9222 }],
+    WebSocketImpl: FakeWebSocket,
+    sleep: async () => {},
+  });
+  const service = createMacFlow({
+    bookmark,
+    run: (q, signal) => cdp.run(q, signal),
+    open: (settings, url) => cdp.open(settings, url),
+    sleep: async () => {},
+  });
+
+  try {
+    // Scenario A: Close sign-in tab before New Project -> pauses with missing:true -> Continue binds fresh tab
+    const startA = await service.request({ action: "macStart" });
+    assert.equal(startA.stage, "opening");
+    assert.ok(tabs.some((x) => x.targetId === "tab-1"));
+
+    // Close tab-1 while Chrome stays open with tab-bg
+    tabs = tabs.filter((x) => x.targetId !== "tab-1");
+    const pausedA = await service.request({ action: "macPoll", taskId: startA.taskId });
+    assert.equal(pausedA.paused?.missing, true);
+    assert.equal(pausedA.paused?.created, false);
+
+    // Explicit Continue creates and binds fresh tab-2 (never re-polls dead tab-1)
+    const resumedA = await service.request({ action: "macContinue", taskId: pausedA.paused.taskId });
+    assert.equal(resumedA.stage, "waiting");
+    const tab2 = tabs.find((x) => x.targetId === "tab-2");
+    assert.ok(tab2, "expected Continue to create fresh tab-2");
+
+    // Navigate tab-2 to project and poll -> binds tab-2 cleanly with zero New Project clicks
+    tab2.url = PROJECT_URL;
+    phase = "project";
+    attachedTabs.length = 0;
+    const connectedA = await service.request({ action: "macPoll", taskId: resumedA.taskId });
+    assert.equal(connectedA.connected, true);
+    assert.equal(connectedA.title, "Paper Boat");
+    assert.deepEqual(attachedTabs, ["tab-2"]);
+    assert.equal(newProjectClicks, 0);
+
+    await service.request({ action: "disconnect", linkId: connectedA.linkId });
+
+    // Scenario B: Close tab AFTER New Project click -> pauses with created:true, missing:true -> Continue never replays New Project
+    phase = "home";
+    const startB = await service.request({ action: "macStart" });
+    const readyB = await service.request({ action: "macPoll", taskId: startB.taskId });
+    assert.equal(readyB.stage, "ready");
+    const creatingB = await service.request({ action: "macCreate", taskId: readyB.taskId });
+    assert.equal(creatingB.stage, "creating");
+    assert.equal(newProjectClicks, 1);
+
+    // Close tab-3 while Chrome stays open
+    tabs = tabs.filter((x) => x.targetId !== "tab-3");
+    const pausedB = await service.request({ action: "macPoll", taskId: creatingB.taskId });
+    assert.equal(pausedB.paused?.missing, true);
+    assert.equal(pausedB.paused?.created, true);
+
+    attachedTabs.length = 0;
+    const afterContinueB = await service.request({ action: "macContinue", taskId: pausedB.paused.taskId });
+    assert.equal(afterContinueB.paused?.missing, true);
+    assert.equal(afterContinueB.paused?.created, true);
+    assert.equal(newProjectClicks, 1, "Continue must never replay New Project");
+    assert.ok(!attachedTabs.includes("tab-3"), "Continue must never poll dead tab-3");
+
+    // Scenario C: Closing the sole sign-in tab exits managed Chrome (attachExisting -> null) -> still pauses with missing:true
+    await service.request({ action: "macStop", taskId: afterContinueB.paused.taskId });
+    let browserAlive = true;
+    const soloCdp = createCdpFlowDriver({
+      dataDir: dir,
+      getBrowserBin: () => "/usr/bin/google-chrome-stable",
+      detectTargets: () => (browserAlive ? [{ wsUrl: "ws://127.0.0.1:9222/devtools/browser/onboard-solo", port: 9222 }] : []),
+      WebSocketImpl: FakeWebSocket,
+      sleep: async () => {},
+    });
+    const soloService = createMacFlow({
+      bookmark,
+      run: (q, signal) => soloCdp.run(q, signal),
+      open: (settings, url) => soloCdp.open(settings, url),
+      sleep: async () => {},
+    });
+    try {
+      phase = "signin";
+      const startC = await soloService.request({ action: "macStart" });
+      // Managed Chrome exits completely when its sole tab closes
+      soloCdp.close();
+      browserAlive = false;
+      const pausedC = await soloService.request({ action: "macPoll", taskId: startC.taskId });
+      assert.equal(pausedC.paused?.missing, true);
+      assert.equal(pausedC.paused?.created, false);
+    } finally {
+      soloCdp.close();
+    }
+  } finally {
+    cdp.close();
+  }
+});
+
+test("macOpenOriginal preserves Linux CDP tabId and activates the exact existing project tab once without duplicates", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cf-cdp-open-orig-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const receipt = macReceipt(dir, (target, data, mode) => fs.writeFileSync(target, JSON.stringify(data), { mode }));
+
+  const beforeItems = [{ mode: "image", title: "Blue boat" }];
+  const afterItems = [{ mode: "image", title: "Green boat" }, ...beforeItems];
+  let currentItems = beforeItems;
+  let pendingClickId = null;
+  let clock = 1_700_000_000_000;
+  const activatedTargets = [];
+  const createdTargets = [];
+  let processStarts = 0;
+
+  const tabs = [
+    { targetId: "tab-other", type: "page", url: "https://example.com/", title: "Other", attached: false },
+    { targetId: "tab-orig", type: "page", url: PROJECT_URL, title: "Google Flow – Paper Boat", attached: false },
+  ];
+
+  const { FakeWebSocket } = createFakeWsClass((req) => {
+    const m = req.method;
+    const p = req.params || {};
+    if (m === "Target.getTargets") return { targetInfos: tabs.map((x) => ({ ...x })) };
+    if (m === "Target.createTarget") {
+      createdTargets.push(p.url);
+      return { targetId: "tab-dup" };
+    }
+    if (m === "Target.activateTarget") {
+      activatedTargets.push(p.targetId);
+      return {};
+    }
+    if (m === "Target.attachToTarget") return { sessionId: `sess-${p.targetId}` };
+    if (m === "Target.detachFromTarget") return {};
+    if (m === "Input.dispatchMouseEvent") return {};
+    if (m === "Runtime.evaluate") {
+      const expr = p.expression || "";
+      if (expr.includes("data-craft-flow-confirm=")) return { result: { value: { x: 400, y: 500 } } };
+      if (expr.includes('"op":"submit"')) {
+        const match = expr.match(/"clickId":"([^"]+)"/);
+        pendingClickId = match?.[1] || null;
+        return { result: { value: { needsTrustedClick: true, clickId: pendingClickId, items: beforeItems } } };
+      }
+      if (expr.includes('"op":"quote"')) {
+        return { result: { value: { credits: 0, details: "one", settings: ["16:9"] } } };
+      }
+      return { result: { value: { title: "Paper Boat", layout: "workspace", items: currentItems, pending: 0 } } };
+    }
+    throw new Error("unexpected CDP recovery method: " + m);
+  });
+
+  const cdp = createCdpFlowDriver({
+    dataDir: dir,
+    getBrowserBin: () => "/usr/bin/google-chrome-stable",
+    detectTargets: () => [{ wsUrl: "ws://127.0.0.1:9222/devtools/browser/open-orig", port: 9222 }],
+    WebSocketImpl: FakeWebSocket,
+    startProcess: () => {
+      processStarts++;
+      throw new Error("must not spawn duplicate browser");
+    },
+    now: () => clock,
+    sleep: async () => {},
+  });
+
+  const service = createMacFlow({
+    receipt,
+    run: (q, signal) => cdp.run(q, signal),
+    open: (settings, url) => cdp.open(settings, url),
+    now: () => clock,
+    sleep: async () => {},
+  });
+
+  try {
+    const projectId = "proj-recovery-1";
+    const connected = await service.request({ action: "macConnect" });
+    const quoted = await service.request({
+      action: "quote",
+      linkId: connected.linkId,
+      projectId,
+      mode: "image",
+      prompt: "green boat at sunrise",
+    });
+    const started = await service.request({
+      action: "generate",
+      linkId: connected.linkId,
+      quoteId: quoted.quoteId,
+      projectId,
+      mode: "image",
+      prompt: "green boat at sunrise",
+      credits: quoted.credits,
+      trackInPanel: true,
+    });
+    // Advance past tracking expiry into the 7-day manual review window
+    clock = started.expires + 1_000;
+    currentItems = afterItems;
+    activatedTargets.length = 0;
+    createdTargets.length = 0;
+
+    const opened = await service.request({
+      action: "macOpenOriginal",
+      linkId: started.linkId,
+      projectId,
+      mode: "image",
+    });
+    assert.deepEqual(opened, { opened: true });
+    assert.deepEqual(activatedTargets, ["tab-orig"]);
+    assert.deepEqual(createdTargets, []);
+    assert.equal(processStarts, 0);
+  } finally {
+    cdp.close();
+  }
 });

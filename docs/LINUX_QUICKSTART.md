@@ -57,15 +57,17 @@ npm run build
 bash ./install.sh
 ```
 
-### Option 3 · Arch Linux `PKGBUILD`
+### Option 3 · Arch Linux `PKGBUILD` (local checkout)
 
-A local `makepkg` recipe is provided under `packaging/arch/PKGBUILD`. To build directly from your local checkout:
+A local-only `makepkg` recipe is provided under `packaging/arch/PKGBUILD` (builds directly from this repository checkout with no remote release download):
 
 ```bash
 cd packaging/arch
-CRAFT_FLOW_LOCAL_SRC="$PWD/../.." makepkg -si
+makepkg -si
 craft-flow-install
 ```
+
+To build from a separate staging directory, pass `CRAFT_FLOW_LOCAL_SRC=/path/to/craft-flow makepkg -si`.
 
 ## Empirical Platform Notes
 

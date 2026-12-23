@@ -507,8 +507,8 @@ export function createCdpFlowDriver({
     fail("WINDOW");
   }
 
-  async function listTabs(conn, signal) {
-    const res = await conn.send("Target.getTargets", {}, { timeoutMs: 8_000, signal });
+  async function listTabs(conn, signal, timeoutMs = 8_000) {
+    const res = await conn.send("Target.getTargets", {}, { timeoutMs, signal });
     const infos = Array.isArray(res?.targetInfos) ? res.targetInfos : [];
     return infos
       .filter((t) => t && t.type === "page" && typeof t.targetId === "string" && t.targetId)
@@ -519,13 +519,21 @@ export function createCdpFlowDriver({
       }));
   }
 
-  async function withPageSession(conn, targetId, fn, signal) {
-    const { sessionId } = await conn.send(
-      "Target.attachToTarget",
-      { targetId, flatten: true },
-      { timeoutMs: 8_000, signal }
-    );
-    if (!sessionId) fail("CLOSED");
+  async function withPageSession(conn, targetId, fn, signal, missingCode = "CLOSED") {
+    let attached;
+    try {
+      attached = await conn.send(
+        "Target.attachToTarget",
+        { targetId, flatten: true },
+        { timeoutMs: 8_000, signal }
+      );
+    } catch (err) {
+      signal?.throwIfAborted();
+      if (/no target with given id/i.test(String(err?.message || ""))) fail(missingCode);
+      throw err;
+    }
+    const { sessionId } = attached || {};
+    if (!sessionId) fail(missingCode);
     try {
       return await fn(sessionId);
     } finally {
@@ -533,7 +541,7 @@ export function createCdpFlowDriver({
     }
   }
 
-  async function evalScript(conn, targetId, script, signal, timeoutMs = 35_000) {
+  async function evalScript(conn, targetId, script, signal, timeoutMs = 35_000, missingCode = "CLOSED") {
     return await withPageSession(conn, targetId, async (sessionId) => {
       const reply = await conn.send(
         "Runtime.evaluate",
@@ -546,7 +554,7 @@ export function createCdpFlowDriver({
       );
       if (reply?.exceptionDetails) fail("PAGE");
       return reply?.result?.value;
-    }, signal);
+    }, signal, missingCode);
   }
 
   async function dispatchTrustedClick(conn, sessionId, pos, signal) {
@@ -677,6 +685,7 @@ export function createCdpFlowDriver({
           "Chrome 正在等待「允许远程调试」确认。请在 Chrome 弹窗点击「允许」，或直接点「登录 Google Flow」启动无需确认的专用配置。"
         );
       }
+      if (payload.target && !payload.ref) fail("WINDOW");
       fail("CONNECT");
     }
 
@@ -740,15 +749,22 @@ export function createCdpFlowDriver({
       };
     }
 
-    const tabId = payload.target?.tabId ?? payload.ref?.tabId ?? payload.ref?.doc;
+    const isOnboardingTarget = Boolean(payload.target && !payload.ref);
+    const missingCode = isOnboardingTarget ? "WINDOW" : "CLOSED";
+    const tabId = payload.target?.tabId ?? payload.target?.doc ?? payload.ref?.tabId ?? payload.ref?.doc;
     if (!tabId) fail(payload.ref ? "CHANGED" : "WINDOW");
     const tabs = await listTabs(conn, signal);
     const tab = tabs.find((t) => t.id === tabId);
-    if (!tab) fail("CLOSED");
+    if (!tab) fail(missingCode);
 
     if (op === "show") {
-      await conn.send("Target.activateTarget", { targetId: tab.id }, { timeoutMs: 5_000, signal }).catch(() => {});
-      return { shown: true };
+      try {
+        await conn.send("Target.activateTarget", { targetId: tab.id }, { timeoutMs: 5_000, signal });
+        return { shown: true };
+      } catch {
+        signal?.throwIfAborted();
+        return { shown: false };
+      }
     }
 
     if (op === "follow" && !tab.url.startsWith(FLOW_HOME)) return { waiting: true };
@@ -763,7 +779,8 @@ export function createCdpFlowDriver({
       tab.id,
       buildFlowPageScript(op === "submit" ? { ...payload, clickId } : payload),
       signal,
-      timeoutMs
+      timeoutMs,
+      missingCode
     );
     if (result?.error) fail(result.error);
 
