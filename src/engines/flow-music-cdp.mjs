@@ -647,13 +647,6 @@ export function createMusicCdp({
         async function dispatchClick(pt, isSend) {
           try {
             if (isSend) {
-              // Mouse move has no submit effect; bound it by remaining approval time
-              // and check the deadline one final time right before mousePressed.
-              await conn.send(
-                "Input.dispatchMouseEvent",
-                { type: "mouseMoved", x: pt.x, y: pt.y },
-                { sessionId, timeoutMs: Math.min(5_000, remainingSendMs()), signal }
-              );
               remainingSendMs();
               attempted = true;
               await conn.send(
@@ -708,6 +701,13 @@ export function createMusicCdp({
               remainingSendMs();
               if (pt?.mismatch) rejectBeforeSend(pt.mismatch);
               if (!pt) rejectBeforeSend("INPUT");
+              // Hover may change the composer. Read and validate the live state after moving.
+              await conn.send(
+                "Input.dispatchMouseEvent",
+                { type: "mouseMoved", x: pt.x, y: pt.y },
+                { sessionId, timeoutMs: Math.min(5_000, remainingSendMs()), signal }
+              );
+              remainingSendMs();
               await refresh({
                 timeoutMs: Math.min(5_000, remainingSendMs()),
                 includeSongs: false,

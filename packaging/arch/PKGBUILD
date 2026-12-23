@@ -79,14 +79,15 @@ check() {
 }
 
 package() {
-  install -dm755 "${pkgdir}/usr/share"
+  install -d -m755 "${pkgdir}/usr/share"
   unzip -oq "${srcdir}/out/Craft-Flow-${pkgver}-Linux.zip" -d "${pkgdir}/usr/share"
   chmod 755 "${pkgdir}/usr/share/craft-flow/verify-linux.sh"
 
-  install -Dm644 "${pkgdir}/usr/share/craft-flow/LICENSE" \
+  install -d -m755 "${pkgdir}/usr/share/licenses/${pkgname}"
+  install -m644 "${pkgdir}/usr/share/craft-flow/LICENSE" \
     "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
 
-  install -dm755 "${pkgdir}/usr/bin"
+  install -d -m755 "${pkgdir}/usr/bin"
   cat > "${pkgdir}/usr/bin/craft-flow-install" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail

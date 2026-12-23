@@ -994,9 +994,11 @@ test("isSnapChromium and resolveManagedProfileDir keep Snap and Flatpak managed 
   const largeBin = path.join(largeBinDir, "chromium-browser");
   fs.writeFileSync(largeBin, Buffer.alloc(9000, 0x20));
   assert.equal(isSnapChromium(largeBin), false);
-  const brokenLink = path.join(tmp, "broken-chromium");
-  fs.symlinkSync(path.join(tmp, "nonexistent-target"), brokenLink);
-  assert.equal(isSnapChromium(brokenLink), false);
+  if (process.platform !== "win32") {
+    const brokenLink = path.join(tmp, "broken-chromium");
+    fs.symlinkSync(path.join(tmp, "nonexistent-target"), brokenLink);
+    assert.equal(isSnapChromium(brokenLink), false);
+  }
   assert.equal(resolveManagedProfileDir(dataDir, "/snap/bin/chromium", { home: "relative/home" }), path.join(dataDir, "cdp-profile"));
   assert.equal(resolveManagedProfileDir(dataDir, "/snap/bin/chromium", { home: null }), path.join(dataDir, "cdp-profile"));
 });
@@ -1194,6 +1196,12 @@ test("createMusicCdp blocks confirmSend when approval expires or draft/target ch
         return { result: { value: coords.get(bid) || { x: 50, y: 50 } } };
       }
       if (m === "Input.dispatchMouseEvent") {
+        if (p.type === "mouseMoved" && p.x === 170 && mode.endsWith("OnHover")) {
+          await new Promise((r) => setTimeout(r, 30));
+          if (mode === "editOnHover") state.draft = "new text edited during mouseMoved";
+          if (mode === "attachmentOnHover") state.attachment = true;
+          if (mode === "navigateOnHover") state.url = "https://www.flowmusic.app/session/99999999-2222-3333-4444-555555555555";
+        }
         if (mode === "expireOnMove" && p.type === "mouseMoved" && p.x === 170) {
           await new Promise((r) => setTimeout(r, 260));
         }
@@ -1291,6 +1299,20 @@ test("createMusicCdp blocks confirmSend when approval expires or draft/target ch
   assert.equal(expiredMove.err?.beforeSend, true);
   assert.equal(expiredMove.state.sendClicks, 0);
   assert.equal(expiredMove.state.sent, false);
+
+  // Cases 6-8: Draft edit, attachment added, or URL navigation during mouseMoved blocks send
+  for (const [mode, expectedCode] of [
+    ["editOnHover", "INPUT"],
+    ["attachmentOnHover", "ATTACHMENT"],
+    ["navigateOnHover", "CHANGED"],
+  ]) {
+    const { state, res, err } = await runScenario(mode);
+    assert.equal(res, null, `${mode} must not report success`);
+    assert.equal(err?.macCode, expectedCode, `${mode} expected macCode ${expectedCode}`);
+    assert.equal(err?.beforeSend, true, `${mode} expected beforeSend: true`);
+    assert.equal(state.sendClicks, 0, `${mode} must not click send`);
+    assert.equal(state.sent, false, `${mode} must not mark sent`);
+  }
 });
 
 test("closing the sign-in tab pauses onboarding, explicit Continue binds a fresh tab, and never replays New Project", async (t) => {
@@ -1547,5 +1569,95 @@ test("macOpenOriginal preserves Linux CDP tabId and activates the exact existing
     assert.equal(processStarts, 0);
   } finally {
     cdp.close();
+  }
+});
+
+test("createCdpFlowDriver.submit blocks trusted click if quote expires or page/button changes during locate or mouseMoved", async () => {
+  async function runFlowSubmitGuard(mode) {
+    let tabUrl = PROJECT_URL;
+    let locateCalls = 0;
+    let pressCount = 0;
+    let pendingClickId = null;
+
+    const { FakeWebSocket } = createFakeWsClass(async (req) => {
+      const m = req.method;
+      const p = req.params || {};
+      if (m === "Target.getTargets") {
+        return { targetInfos: [{ targetId: "t1", type: "page", url: tabUrl, title: "Google Flow – Paper Boat", attached: false }] };
+      }
+      if (m === "Target.attachToTarget") return { sessionId: "sess-1" };
+      if (m === "Target.detachFromTarget") return {};
+      if (m === "Target.activateTarget") return {};
+      if (m === "Runtime.evaluate") {
+        const expr = p.expression || "";
+        if (expr.includes("data-craft-flow-confirm=")) {
+          locateCalls++;
+          if (mode === "expireOnLocate") {
+            await new Promise((r) => setTimeout(r, 240));
+          }
+          if (mode === "disappearOnHover" && locateCalls >= 2) {
+            return { result: { value: null } };
+          }
+          return { result: { value: { x: 420, y: 610 } } };
+        }
+        if (expr.includes('"op":"submit"')) {
+          const match = expr.match(/"clickId":"([^"]+)"/);
+          pendingClickId = match?.[1] || null;
+          return {
+            result: {
+              value: { needsTrustedClick: true, clickId: pendingClickId, items: [{ title: "Boat", mode: "image" }] },
+            },
+          };
+        }
+        return { result: { value: { url: tabUrl, layout: "classic", title: "Paper Boat", items: [], pending: 0 } } };
+      }
+      if (m === "Input.dispatchMouseEvent") {
+        if (p.type === "mouseMoved") {
+          if (mode === "expireOnHover") {
+            await new Promise((r) => setTimeout(r, 240));
+          } else if (mode === "navigateOnHover") {
+            await new Promise((r) => setTimeout(r, 20));
+            tabUrl = "https://flow.google.com/project/99999999-2222-3333-4444-555555555555";
+          }
+        }
+        if (p.type === "mousePressed") pressCount++;
+        return {};
+      }
+      throw new Error("unexpected method: " + m);
+    });
+
+    const driver = createCdpFlowDriver({
+      dataDir: os.tmpdir(),
+      getBrowserBin: () => "/usr/bin/google-chrome-stable",
+      detectTargets: () => [{ wsUrl: "ws://127.0.0.1:9222/devtools/browser/flow-submit-guard", port: 9222 }],
+      WebSocketImpl: FakeWebSocket,
+    });
+    try {
+      let err = null;
+      let res = null;
+      try {
+        res = await driver.run({
+          op: "submit",
+          ref: { pid: 1, window: "linux-cdp", doc: "t1", tabId: "t1", url: PROJECT_URL },
+          mode: "image",
+          prompt: "paper boat",
+          expected: { credits: 0, details: "one", settings: ["16:9"] },
+          before: [{ title: "Boat", mode: "image" }],
+          expires: Date.now() + (mode.startsWith("expire") ? 120 : 60_000),
+        });
+      } catch (e) {
+        err = e;
+      }
+      return { err, res, pressCount };
+    } finally {
+      driver.close();
+    }
+  }
+
+  for (const mode of ["expireOnLocate", "expireOnHover", "navigateOnHover", "disappearOnHover"]) {
+    const { err, res, pressCount } = await runFlowSubmitGuard(mode);
+    assert.equal(res, null, `${mode} must not report submitted`);
+    assert.equal(err?.macCode, "CHANGED", `${mode} expected CHANGED pre-submit rejection`);
+    assert.equal(pressCount, 0, `${mode} must not dispatch mousePressed`);
   }
 });

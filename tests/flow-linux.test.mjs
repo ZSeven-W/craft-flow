@@ -35,10 +35,12 @@ test("Linux XDG user-dirs fallback and desktop dialog ordering prefer kdialog on
   assert.equal(parseXdgUserDirs(rootCfg, "/home/alice"), "");
 
   // defaultLinuxDownloads must honor caller-supplied { home, configHome } and strip trailing slashes
-  const fakeHome = path.join(tmpCfg, "alice-home");
-  fs.mkdirSync(fakeHome);
-  assert.equal(defaultLinuxDownloads({ home: fakeHome, configHome: tmpCfg }), path.posix.join(fakeHome, "Descargas"));
-  assert.equal(defaultLinuxDownloads({ home: fakeHome, configHome: rootCfg }), path.posix.join(fakeHome, "Downloads"));
+  if (process.platform !== "win32") {
+    const fakeHome = path.join(tmpCfg, "alice-home");
+    fs.mkdirSync(fakeHome);
+    assert.equal(defaultLinuxDownloads({ home: fakeHome, configHome: tmpCfg }), path.posix.join(fakeHome, "Descargas"));
+    assert.equal(defaultLinuxDownloads({ home: fakeHome, configHome: rootCfg }), path.posix.join(fakeHome, "Downloads"));
+  }
 });
 
 test("pickLinuxDownloads invokes kdialog/zenity cleanly and returns null on cancel", async () => {
@@ -93,7 +95,9 @@ test("Linux Flow Music opens only the fixed studio URL via CDP driver", async ()
   driver.close();
 });
 
-test("Linux picks a POSIX download folder, rejects symlinks and unsafe paths, preserves on cancel and resets", async t => {
+test("Linux picks a POSIX download folder, rejects symlinks and unsafe paths, preserves on cancel and resets", {
+  skip: process.platform === "win32",
+}, async t => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "cf-linux-dl-")));
   t.after(() => fs.rmSync(root, {force: true, recursive: true}));
   const validDir = path.join(root, "Descargas");

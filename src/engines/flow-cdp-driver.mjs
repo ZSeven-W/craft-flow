@@ -519,13 +519,13 @@ export function createCdpFlowDriver({
       }));
   }
 
-  async function withPageSession(conn, targetId, fn, signal, missingCode = "CLOSED") {
+  async function withPageSession(conn, targetId, fn, signal, missingCode = "CLOSED", attachTimeoutMs = 8_000) {
     let attached;
     try {
       attached = await conn.send(
         "Target.attachToTarget",
         { targetId, flatten: true },
-        { timeoutMs: 8_000, signal }
+        { timeoutMs: attachTimeoutMs, signal }
       );
     } catch (err) {
       signal?.throwIfAborted();
@@ -571,28 +571,89 @@ export function createCdpFlowDriver({
     );
   }
 
-  async function trustedClick(conn, targetId, clickId, signal) {
-    await conn.send("Target.activateTarget", { targetId }, { timeoutMs: 5_000, signal }).catch(() => {});
-    return await withPageSession(conn, targetId, async (sessionId) => {
-      const locateExpr = `(() => {
-        const btn = document.querySelector('button[data-craft-flow-confirm=${JSON.stringify(clickId)}]');
-        if (!btn) return null;
-        btn.scrollIntoView?.({ block: "center", inline: "center" });
-        const r = btn.getBoundingClientRect();
-        if (!r || r.width <= 0 || r.height <= 0) return null;
-        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
-      })()`;
-      const posReply = await conn.send(
-        "Runtime.evaluate",
-        { expression: locateExpr, returnByValue: true },
-        { sessionId, timeoutMs: 5_000, signal }
-      );
-      const pos = posReply?.result?.value;
-      if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) {
-        throw new Error("Confirm button unavailable");
+  async function trustedClick(conn, targetId, clickId, signal, { expires, expectedUrl } = {}) {
+    const remainingSubmitMs = () => {
+      if (!Number.isSafeInteger(expires)) fail("CHANGED");
+      const rem = expires - now();
+      if (rem <= 0) fail("CHANGED");
+      return rem;
+    };
+    let pressing = false;
+    try {
+      await conn.send(
+        "Target.activateTarget",
+        { targetId },
+        { timeoutMs: Math.min(5_000, remainingSubmitMs()), signal }
+      ).catch(() => {});
+      remainingSubmitMs();
+      return await withPageSession(conn, targetId, async (sessionId) => {
+        const locateExpr = `(() => {
+          if (${expectedUrl ? `typeof location === "object" && location && location.href !== ${JSON.stringify(expectedUrl)}` : "false"}) return null;
+          const btn = document.querySelector('button[data-craft-flow-confirm=${JSON.stringify(clickId)}]');
+          if (!btn || !btn.isConnected || btn.disabled || btn.getAttribute?.("aria-disabled") === "true") return null;
+          btn.scrollIntoView?.({ block: "center", inline: "center" });
+          const r = btn.getBoundingClientRect();
+          if (!r || r.width <= 0 || r.height <= 0) return null;
+          return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+        })()`;
+        const posReply = await conn.send(
+          "Runtime.evaluate",
+          { expression: locateExpr, returnByValue: true },
+          { sessionId, timeoutMs: Math.min(5_000, remainingSubmitMs()), signal }
+        );
+        remainingSubmitMs();
+        const pos = posReply?.result?.value;
+        if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) fail("CHANGED");
+
+        // Hover before the final live check so any hover side effects or delays
+        // are caught before mousePressed is ever dispatched.
+        await conn.send(
+          "Input.dispatchMouseEvent",
+          { type: "mouseMoved", x: pos.x, y: pos.y },
+          { sessionId, timeoutMs: Math.min(5_000, remainingSubmitMs()), signal }
+        );
+        remainingSubmitMs();
+
+        if (expectedUrl) {
+          const liveTabsAfterHover = await listTabs(conn, signal, Math.min(5_000, remainingSubmitMs()));
+          const liveAfterHover = liveTabsAfterHover.find((t) => t.id === targetId);
+          if (!liveAfterHover || liveAfterHover.url !== expectedUrl) fail("CHANGED");
+        }
+        const liveReply = await conn.send(
+          "Runtime.evaluate",
+          { expression: locateExpr, returnByValue: true },
+          { sessionId, timeoutMs: Math.min(5_000, remainingSubmitMs()), signal }
+        );
+        const livePos = liveReply?.result?.value;
+        if (!livePos || !Number.isFinite(livePos.x) || !Number.isFinite(livePos.y)) fail("CHANGED");
+
+        remainingSubmitMs();
+        pressing = true;
+        await conn.send(
+          "Input.dispatchMouseEvent",
+          { type: "mousePressed", x: livePos.x, y: livePos.y, button: "left", buttons: 1, clickCount: 1 },
+          { sessionId, timeoutMs: 5_000, signal }
+        );
+        await conn.send(
+          "Input.dispatchMouseEvent",
+          { type: "mouseReleased", x: livePos.x, y: livePos.y, button: "left", buttons: 0, clickCount: 1 },
+          { sessionId, timeoutMs: 5_000, signal }
+        );
+      }, signal, "CLOSED", Math.min(8_000, remainingSubmitMs()));
+    } catch (err) {
+      if (pressing) fail("UNCERTAIN");
+      signal?.throwIfAborted();
+      const msg = String(err?.message || "");
+      if (
+        err?.macCode === "CHANGED" ||
+        !Number.isSafeInteger(expires) ||
+        now() >= expires ||
+        (/CDP timeout/i.test(msg) && expires - now() <= 50)
+      ) {
+        fail("CHANGED");
       }
-      await dispatchTrustedClick(conn, sessionId, pos, signal);
-    }, signal);
+      fail("UNCERTAIN");
+    }
   }
 
   // A launch never navigates an existing tab. Bind the newly opened tab once.
@@ -789,12 +850,8 @@ export function createCdpFlowDriver({
       const liveTabs = await listTabs(conn, signal);
       const live = liveTabs.find((t) => t.id === tab.id);
       if (!live || live.url !== tab.url || !(now() < payload.expires)) fail("CHANGED");
-      try {
-        await trustedClick(conn, tab.id, clickId, signal);
-        return { submitted: true, items: result.items };
-      } catch {
-        fail("UNCERTAIN");
-      }
+      await trustedClick(conn, tab.id, clickId, signal, { expires: payload.expires, expectedUrl: tab.url });
+      return { submitted: true, items: result.items };
     }
 
     if (op === "follow") {
