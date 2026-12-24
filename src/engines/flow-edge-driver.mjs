@@ -19,7 +19,9 @@ const DEFAULT_SESSION = "craft-flow-edge";
 const EDGE_PATHS = [
   process.env.CRAFT_FLOW_EDGE_PATH,
   "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+  "/usr/bin/microsoft-edge-stable",
   "/usr/bin/microsoft-edge",
+  "/opt/microsoft/msedge/msedge",
 ].filter(Boolean);
 
 export function findEdgeExecutable() {

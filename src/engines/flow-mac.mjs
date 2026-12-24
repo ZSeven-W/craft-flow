@@ -395,8 +395,15 @@ export function createMacFlow({run=runMac,open=openMac,watch=watchFlowOriginal,f
     if(action==="macOpenOriginal"){
       if(!result)await open(false,job.url,false);
       else {
-        const {pid,window}=result.ref;
-        if(!pid || !window || !(await run({op:"show",target:{pid,window}},signal)).shown)fail("WINDOW");
+        const {pid,window,tabId,doc,label}=result.ref;
+        const target={
+          pid,
+          window,
+          ...(tabId!==undefined?{tabId}:{}),
+          ...(doc!==undefined?{doc}:{}),
+          ...(label!==undefined?{label}:{}),
+        };
+        if(!pid || !window || !(await run({op:"show",target},signal)).shown)fail("WINDOW");
       }
       return {opened:true};
     }

@@ -41,22 +41,34 @@ resolve_path() {
 }
 
 check_deps() {
+  local min_node=20
+  if [[ "${OSTYPE:-}" == linux* ]]; then
+    min_node=22
+  fi
   if ! command -v node >/dev/null 2>&1; then
-    echo "✗ 源码安装脚本需要 Node.js 20+。普通用户可改用对应平台的预编译 ZIP。"
+    echo "✗ 源码安装脚本需要 Node.js ${min_node}+。普通用户可改用对应平台的预编译 ZIP。"
     exit 1
   fi
   local node_ver node_major
   node_ver="$(node -v)"
   node_major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
-  if [[ "${node_major}" -lt 20 ]]; then
-    echo "✗ 当前 Node.js 版本过低 (${node_ver})，源码安装脚本需要 Node.js >= 20。"
+  if [[ "${node_major}" -lt "${min_node}" ]]; then
+    echo "✗ 当前 Node.js 版本过低 (${node_ver})，源码安装脚本需要 Node.js >= ${min_node}。"
     exit 1
   fi
-  echo "✓ Node.js: ${node_ver} (>= 20)"
+  if [[ "${OSTYPE:-}" == linux* ]]; then
+    if ! NODE_OPTIONS= node -e 'process.exit(typeof globalThis.WebSocket === "function" ? 0 : 1)' >/dev/null 2>&1; then
+      echo "✗ Linux 原生 CDP 需要内置 WebSocket（Node.js >= 22），当前版本为 ${node_ver}。"
+      exit 1
+    fi
+    echo "✓ Node.js: ${node_ver} (>= 22, WebSocket)"
+  else
+    echo "✓ Node.js: ${node_ver} (>= 20)"
+  fi
 
-  # Check Homebrew / standard dirs too (matches runtime GUI discovery)
+  # Check Homebrew / standard dirs + system Python (essential on Arch/Ubuntu with uv/pyenv in PATH)
   local py_bin=""
-  for cand in "${CRAFT_FLOW_PYTHON:-}" "/opt/homebrew/bin/python3" "/usr/local/bin/python3" "/opt/local/bin/python3" "$HOME/.local/bin/python3" "$(command -v python3 2>/dev/null || true)"; do
+  for cand in "${CRAFT_FLOW_PYTHON:-}" "/opt/homebrew/bin/python3" "/usr/local/bin/python3" "/opt/local/bin/python3" "$HOME/.local/bin/python3" "$(command -v python3 2>/dev/null || true)" "/usr/bin/python3"; do
     if [[ -n "$cand" && -f "$cand" && -x "$cand" ]]; then
       if "$cand" -c "import PIL; v=tuple(int(x) for x in PIL.__version__.split('.')[:2]); exit(0 if v >= (9,1) else 1)" >/dev/null 2>&1; then
         py_bin="$cand"
@@ -70,11 +82,15 @@ check_deps() {
     pil_ver="$("$py_bin" -c 'import PIL; print(PIL.__version__)' 2>/dev/null || echo '?')"
     echo "✓ Python3 + Pillow ${pil_ver} 已就绪 (${py_bin})"
   else
-    echo "! 提示：未检测到支持 Pillow >= 9.1 的 python3（Extract 预览/导出/Polish、2.5D 视差、破框裸眼 3D、贴纸切图、Blueprint 平面图均需要），请执行：pip3 install -U pillow"
+    if [[ "${OSTYPE:-}" == linux* ]]; then
+      echo "! 提示：未检测到支持 Pillow >= 9.1 的 python3（Extract 预览/导出/Polish、2.5D 视差、破框裸眼 3D、贴纸切图、Blueprint 平面图均需要），Arch 可执行 pacman -S python-pillow，Ubuntu 可执行 apt install python3-pil"
+    else
+      echo "! 提示：未检测到支持 Pillow >= 9.1 的 python3（Extract 预览/导出/Polish、2.5D 视差、破框裸眼 3D、贴纸切图、Blueprint 平面图均需要），请执行：pip3 install -U pillow"
+    fi
   fi
 
   local ff_bin=""
-  for cand in "${CRAFT_FLOW_FFMPEG:-}" "/opt/homebrew/bin/ffmpeg" "/usr/local/bin/ffmpeg" "/opt/local/bin/ffmpeg" "$HOME/.local/bin/ffmpeg" "$(command -v ffmpeg 2>/dev/null || true)"; do
+  for cand in "${CRAFT_FLOW_FFMPEG:-}" "/opt/homebrew/bin/ffmpeg" "/usr/local/bin/ffmpeg" "/opt/local/bin/ffmpeg" "$HOME/.local/bin/ffmpeg" "$(command -v ffmpeg 2>/dev/null || true)" "/usr/bin/ffmpeg"; do
     if [[ -n "$cand" && -f "$cand" && -x "$cand" ]]; then
       ff_bin="$cand"
       break
@@ -83,20 +99,24 @@ check_deps() {
   if [[ -n "$ff_bin" ]]; then
     echo "✓ FFmpeg 已就绪 (${ff_bin})"
   else
-    echo "! 提示：未检测到 ffmpeg（MP4 渲染、2.5D 视差、时间线合片、L2 脚本视频实帧验收及 WebM/MOV 转码 MP4 需要），可执行：brew install ffmpeg"
+    if [[ "${OSTYPE:-}" == linux* ]]; then
+      echo "! 提示：未检测到 ffmpeg（MP4 渲染、2.5D 视差、时间线合片、L2 脚本视频实帧验收及 WebM/MOV 转码 MP4 需要），Arch 可执行 pacman -S ffmpeg，Ubuntu 可执行 apt install ffmpeg"
+    else
+      echo "! 提示：未检测到 ffmpeg（MP4 渲染、2.5D 视差、时间线合片、L2 脚本视频实帧验收及 WebM/MOV 转码 MP4 需要），可执行：brew install ffmpeg"
+    fi
   fi
 
   local chrome_bin=""
-  for cand in "${CRAFT_FLOW_CHROME_PATH:-}" "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" "/Applications/Chromium.app/Contents/MacOS/Chromium" "/usr/bin/google-chrome" "/usr/bin/chromium"; do
+  for cand in "${CRAFT_FLOW_CHROME_PATH:-}" "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" "/Applications/Chromium.app/Contents/MacOS/Chromium" "/usr/bin/google-chrome-stable" "/usr/bin/google-chrome" "/usr/bin/chromium" "/usr/bin/chromium-browser" "/snap/bin/chromium" "/usr/bin/microsoft-edge-stable" "/usr/bin/microsoft-edge"; do
     if [[ -n "$cand" && -f "$cand" && -x "$cand" ]]; then
       chrome_bin="$cand"
       break
     fi
   done
   if [[ -n "$chrome_bin" ]]; then
-    echo "✓ Chrome/Chromium 已就绪（服务端无头 SVG 栅格预览/导出可用）"
+    echo "✓ Chrome/Chromium 已就绪（${chrome_bin}）"
   else
-    echo "! 提示：未检测到本机 Chrome/Chromium（无头 SVG 栅格预览与导出 PNG 需要；交互式 SVG 编辑不受影响）"
+    echo "! 提示：未检测到本机 Chrome/Chromium（Google Flow 连接与服务端无头 SVG 栅格预览/导出需要；交互式 SVG 编辑不受影响）"
   fi
 }
 
@@ -152,8 +172,12 @@ show_next_steps() {
     echo "  2. 使用普通版 Google Chrome。连接前请了解 macOS 辅助功能权限，并在 Chrome 中亲自登录 Google。"
     echo "  3. 在面板核对账号和项目，点「查看所需积分」即可检查连接，无需确认生成或安装扩展。"
     echo "  Mac guide · ${TARGET_DIR}/docs/FLOW_QUICKSTART.md"
+  elif [[ "${OSTYPE:-}" == linux* ]]; then
+    echo "  2. Linux 免扩展模式通过原生本机 CDP 连接普通 Chrome、Chromium 或 Edge（无需额外系统无障碍依赖，支持 Wayland 与 X11）。"
+    echo "  3. 在面板核对账号、下载目录与项目，点「查看所需积分」即可检查连接，无需确认生成或安装扩展。"
+    echo "  Linux guide · ${TARGET_DIR}/docs/LINUX_QUICKSTART.md"
   else
-    echo "  2. 可在官网生成后拖入原件。免扩展连接普通 Chrome 请使用 Mac 版或独立的 Windows x64 预览版 ZIP。"
+    echo "  2. 可在官网生成后拖入原件。免扩展连接普通 Chrome 请使用 Mac 版、Linux 预览版或独立的 Windows x64 预览版 ZIP。"
   fi
   echo "  Google Flow 积分模式无需 API Key。可选 API 服务单独计费。"
 }
@@ -247,6 +271,10 @@ fi
 mkdir -p "${STAGING_DIR}/dist" "${STAGING_DIR}/docs"
 cp "${ROOT_DIR}/dist/server.cjs" "${ROOT_DIR}/dist/app.html" "${STAGING_DIR}/dist/"
 cp -R "${ROOT_DIR}/dist/workflows" "${ROOT_DIR}/dist/plaza" "${STAGING_DIR}/dist/"
+if [[ "${OSTYPE:-}" == linux* && -f "${ROOT_DIR}/scripts/verify-linux.sh" ]]; then
+  cp "${ROOT_DIR}/scripts/verify-linux.sh" "${STAGING_DIR}/verify-linux.sh"
+  chmod 755 "${STAGING_DIR}/verify-linux.sh"
+fi
 cp -R "${ROOT_DIR}/assets" "${ROOT_DIR}/skills" "${STAGING_DIR}/"
 
 # Retain the guides and cover images locally. The secondary gallery remains
@@ -285,7 +313,9 @@ if [[ -n "${NODE_BIN}" && -x "${NODE_BIN}" ]]; then
       fs.writeFileSync(p, JSON.stringify(cfg, null, 2) + "\n", "utf8");
     }
   ' "${STAGING_DIR}/mcp_config.json" "${NODE_BIN}"
-  echo "✓ 已为 Dock 冷启动写入已校验的本机 Node >=20 绝对路径：${NODE_BIN}"
+  MIN_NODE_LABEL=20
+  [[ "${OSTYPE:-}" == linux* ]] && MIN_NODE_LABEL=22
+  echo "✓ 已为 Dock 冷启动写入已校验的本机 Node >=${MIN_NODE_LABEL} 绝对路径：${NODE_BIN}"
 fi
 
 if command -v agy >/dev/null 2>&1; then

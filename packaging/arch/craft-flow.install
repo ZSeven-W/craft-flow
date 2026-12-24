@@ -1,0 +1,17 @@
+post_install() {
+  cat <<'MSG'
+==> Craft Flow plugin files were installed to /usr/share/craft-flow
+==> To enable Craft Flow for your user in Antigravity App:
+    craft-flow-install
+    (or: cp -R /usr/share/craft-flow ~/.gemini/config/plugins/craft-flow)
+==> Optional environment check:
+    /usr/share/craft-flow/verify-linux.sh
+MSG
+}
+
+post_upgrade() {
+  cat <<'MSG'
+==> Craft Flow was updated in /usr/share/craft-flow
+==> Re-run 'craft-flow-install' for your user and restart the Craft Flow MCP service in Antigravity App.
+MSG
+}

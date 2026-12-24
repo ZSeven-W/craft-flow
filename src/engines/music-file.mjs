@@ -1,21 +1,41 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { openBrowser } from "./system-browser.mjs";
 import { openWindowsMusic } from "./flow-windows-client.mjs";
+import { createCdpFlowDriver } from "./flow-cdp-driver.mjs";
 import { MAX_AUDIO_PREVIEW_BYTES as MAX_MUSIC_BYTES } from "../audio-preview.mjs";
 
 // Let the site restore the selected account's conversation. Never persist a
 // private chat URL or treat opening the studio as proof of a connection.
 const FLOW_MUSIC_URL = "https://www.flowmusic.app/session";
 
+function defaultLinuxDataDir() {
+  const envDir = (process.env.CRAFT_FLOW_DATA_DIR || "").trim();
+  if (!envDir) return path.join(os.homedir(), ".gemini", "antigravity", "plugin_data", "craft-flow");
+  if (envDir === "~") return os.homedir();
+  if (envDir.startsWith("~/")) return path.join(os.homedir(), envDir.slice(2));
+  return path.resolve(envDir);
+}
+
+async function openLinuxMusic(url) {
+  const driver = createCdpFlowDriver({ dataDir: defaultLinuxDataDir() });
+  try {
+    await driver.openMusic(url);
+  } finally {
+    driver.close();
+  }
+}
+
 export async function openFlowMusic(open = process.platform === "win32" ? openWindowsMusic
+  : process.platform === "linux" ? openLinuxMusic
   : url => openBrowser(url, {macChrome:true})) {
   try {
     await open(FLOW_MUSIC_URL);
     return { opened: true };
   } catch {
-    throw new Error((process.platform === "win32" ? "请在 Chrome 或 Edge 打开 " : process.platform === "darwin" ? "请在常用 Chrome 打开 " : "请在浏览器打开 ") + FLOW_MUSIC_URL);
+    throw new Error((process.platform === "win32" ? "请在 Chrome 或 Edge 打开 " : process.platform === "linux" ? "请在 Chrome、Chromium 或 Edge 打开 " : process.platform === "darwin" ? "请在常用 Chrome 打开 " : "请在浏览器打开 ") + FLOW_MUSIC_URL);
   }
 }
 
