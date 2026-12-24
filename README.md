@@ -165,6 +165,14 @@ See [12 creative modules, 8 workflows and examples](docs/CREATIVE_TOOLS.md) and 
 - Complete sign-in and verification on Google’s page. Craft Flow checks the displayed email and balance without reading passwords or cookies. Submission sends your prompt to Flow. Imports match new filenames in the selected download folder for up to 60 seconds.
 - The local list keeps a masked address, email hash and last project path for up to 10 recent accounts. Forget saved projects from the panel. Optional API keys saved in Settings go into a local configuration file. Keep it private and run only external scripts you trust.
 
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+- **Signed binaries:** Only `flow-ui.exe` and `flow-media.exe`, built from source in this repository via GitHub Actions (`.github/workflows/windows-helpers.yml`). Third-party binaries and upstream runtimes are not signed.
+- **Team roles:** Committers, reviewers, and SignPath signing approvers are the repository maintainer (`@finiking`).
+- **Privacy:** See [Permissions and privacy](#permissions-and-privacy) above.
+
 ## Ecosystem
 
 Craft Flow is part of the **[ZSeven-W](https://github.com/ZSeven-W)** open-source AI-native design, creative studio and agent infrastructure ecosystem:
