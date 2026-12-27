@@ -12,12 +12,16 @@ import {createUpdater,unpackUpdate,releaseBytes,selectRelease,verifiedDownload} 
 const sha=data=>createHash("sha256").update(data).digest("hex");
 const platform=process.platform;
 const win=platform==="win32";
+const linux=platform==="linux";
 function load(file) {
   const name=path.basename(file);
-  const asset=/^Craft-Flow-(\d+\.\d+\.\d+)-(Mac|Windows-x64)-preview\.zip$/.exec(name);
-  assert.equal(asset?.[2],win?"Windows-x64":"Mac","Use same-platform preview ZIPs");
+  const asset=/^Craft-Flow-(\d+\.\d+\.\d+)-(Mac|Windows-x64|Linux)(?:-preview)?\.zip$/.exec(name);
+  const expected=win?"Windows-x64":linux?"Linux":"Mac";
+  assert.equal(asset?.[2],expected,"Use same-platform preview ZIPs");
+  assert.ok(linux||name.endsWith("-preview.zip"),"Use preview ZIPs");
   const version=asset[1],zip=fs.readFileSync(file);
-  return {version,name,zip,tag:"v"+version+(win?"-windows-preview":"-preview")};
+  const tagSuffix=win?"-windows-preview":linux?"-linux-preview":"-preview";
+  return {version,name,zip,tag:"v"+version+tagSuffix};
 }
 
 function verifyService(root,dataDir,home,version) {

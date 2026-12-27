@@ -63,7 +63,53 @@ export function parseXdgUserDirs(configHome, home) {
   return "";
 }
 
-export function defaultLinuxDownloads({ home = os.homedir(), configHome = process.env.XDG_CONFIG_HOME || path.join(home, ".config") } = {}) {
+const FLATPAK_EXPORT_RE = /(?:^|\/)flatpak\/exports\/bin\/(com\.google\.Chrome|org\.chromium\.Chromium|com\.microsoft\.Edge)$/;
+
+export function detectLinuxBrowserSandbox(browserBin, {
+  realpath = fs.realpathSync,
+  stat = fs.statSync,
+  readFile = fs.readFileSync,
+} = {}) {
+  if (!browserBin || typeof browserBin !== "string") {
+    return { sandbox: "none", browserId: null };
+  }
+  if (browserBin.startsWith("/snap/")) {
+    return { sandbox: "snap", browserId: "chromium" };
+  }
+  try {
+    const real = realpath(browserBin);
+    if (real.startsWith("/snap/") || real === "/usr/bin/snap") {
+      return { sandbox: "snap", browserId: "chromium" };
+    }
+  } catch {}
+  if (path.basename(browserBin) === "chromium-browser") {
+    try {
+      const st = stat(browserBin);
+      if (st.isFile() && st.size > 0 && st.size <= 8192) {
+        const script = readFile(browserBin, "utf8");
+        if (script.startsWith("#!") && /\/snap\/bin\/chromium|\bsnap\s+run\s+chromium\b/.test(script)) {
+          return { sandbox: "snap", browserId: "chromium" };
+        }
+      }
+    } catch {}
+  }
+  const flatpakId = FLATPAK_EXPORT_RE.exec(browserBin)?.[1] || null;
+  if (flatpakId) {
+    return { sandbox: "flatpak", browserId: flatpakId };
+  }
+  return { sandbox: "none", browserId: null };
+}
+
+export function inspectLinuxDownloads({
+  home = os.homedir(),
+  configHome = process.env.XDG_CONFIG_HOME || path.join(home, ".config"),
+  browserBin = null,
+  exists = fs.existsSync,
+  realpath = fs.realpathSync,
+  stat = fs.statSync,
+  readFile = fs.readFileSync,
+} = {}) {
+  let baseDirectory = "";
   const xdgBin = findExecutable("xdg-user-dir");
   if (xdgBin) {
     try {
@@ -73,11 +119,40 @@ export function defaultLinuxDownloads({ home = os.homedir(), configHome = proces
         stdio: ["ignore", "pipe", "ignore"],
         env: { ...dialogEnv(), HOME: home, XDG_CONFIG_HOME: configHome },
       }).trim();
-      const cleaned = normalizeLinuxDir(out);
-      if (cleaned) return cleaned;
+      baseDirectory = normalizeLinuxDir(out);
     } catch {}
   }
-  return parseXdgUserDirs(configHome, home) || normalizeLinuxDir(path.posix.join(home, "Downloads"));
+  if (!baseDirectory) {
+    baseDirectory = parseXdgUserDirs(configHome, home) || normalizeLinuxDir(path.posix.join(home, "Downloads"));
+  }
+
+  const { sandbox, browserId } = detectLinuxBrowserSandbox(browserBin, { realpath, stat, readFile });
+  const candidates = [];
+  if (sandbox === "snap" && home && path.isAbsolute(home)) {
+    candidates.push(
+      path.posix.join(home, "snap", "chromium", "common", "Downloads"),
+      path.posix.join(home, ".snap", "data", "chromium", "common", "Downloads")
+    );
+  } else if (sandbox === "flatpak" && browserId && home && path.isAbsolute(home)) {
+    candidates.push(path.posix.join(home, ".var", "app", browserId, "Downloads"));
+  }
+  if (baseDirectory) candidates.push(baseDirectory);
+
+  const existingSandboxDir = sandbox !== "none"
+    ? candidates.find((dir) => dir !== baseDirectory && exists(dir))
+    : null;
+  const directory = existingSandboxDir || baseDirectory;
+  const note = sandbox === "snap"
+    ? `Snap Chromium is sandboxed. If downloads are not detected in ${directory}, check ${path.posix.join(home, "snap", "chromium", "common", "Downloads")} or choose your browser download folder manually.`
+    : sandbox === "flatpak"
+      ? `Flatpak browser (${browserId}) is sandboxed. If downloads are not detected in ${directory}, check ${path.posix.join(home, ".var", "app", browserId, "Downloads")} or choose your browser download folder manually.`
+      : "";
+
+  return { directory, baseDirectory, sandbox, browserId, candidates, note };
+}
+
+export function defaultLinuxDownloads(options = {}) {
+  return inspectLinuxDownloads(options).directory;
 }
 
 export function preferredLinuxDialogOrder(

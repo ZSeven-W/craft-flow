@@ -7,6 +7,8 @@ import vm from "node:vm";
 import { buildSync } from "esbuild";
 import {
   defaultLinuxDownloads,
+  detectLinuxBrowserSandbox,
+  inspectLinuxDownloads,
   parseXdgUserDirs,
   pickLinuxDownloads,
   preferredLinuxDialogOrder,
@@ -198,4 +200,60 @@ test("First-run setupStatus renders Linux CDP and browser hints cleanly", async 
   const html = sandbox.module.exports.setupStatus(info);
   assert.match(html, /remote debugging|允许远程调试/);
   assert.doesNotMatch(html, /System Settings|AT-SPI2/);
+});
+
+test("inspectLinuxDownloads and defaultLinuxDownloads reconcile Snap and Flatpak sandbox download dirs", (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cf-sandbox-dl-"));
+  t.after(() => fs.rmSync(tmp, { force: true, recursive: true }));
+  const fakeHome = path.join(tmp, "home");
+  const fakeCfg = path.join(fakeHome, ".config");
+  const snapDl = path.join(fakeHome, "snap", "chromium", "common", "Downloads");
+  const flatpakDl = path.join(fakeHome, ".var", "app", "org.chromium.Chromium", "Downloads");
+  fs.mkdirSync(fakeCfg, { recursive: true });
+  fs.writeFileSync(path.join(fakeCfg, "user-dirs.dirs"), 'XDG_DOWNLOAD_DIR="$HOME/Downloads"\n');
+
+  assert.deepEqual(detectLinuxBrowserSandbox("/usr/bin/google-chrome-stable"), { sandbox: "none", browserId: null });
+  assert.deepEqual(detectLinuxBrowserSandbox("/snap/bin/chromium"), { sandbox: "snap", browserId: "chromium" });
+  assert.deepEqual(
+    detectLinuxBrowserSandbox("/var/lib/flatpak/exports/bin/org.chromium.Chromium"),
+    { sandbox: "flatpak", browserId: "org.chromium.Chromium" }
+  );
+
+  // Snap dir exists -> reconciled cleanly with diagnostic note
+  const snapInfo = inspectLinuxDownloads({
+    home: fakeHome,
+    configHome: fakeCfg,
+    browserBin: "/snap/bin/chromium",
+    exists: (p) => p === snapDl,
+  });
+  assert.equal(snapInfo.sandbox, "snap");
+  assert.equal(snapInfo.browserId, "chromium");
+  assert.equal(snapInfo.directory, snapDl);
+  assert.match(snapInfo.note, /Snap Chromium is sandboxed/);
+  assert.equal(
+    defaultLinuxDownloads({ home: fakeHome, configHome: fakeCfg, browserBin: "/snap/bin/chromium", exists: (p) => p === snapDl }),
+    snapDl
+  );
+
+  // Flatpak dir exists -> reconciled cleanly with diagnostic note
+  const fpInfo = inspectLinuxDownloads({
+    home: fakeHome,
+    configHome: fakeCfg,
+    browserBin: "/var/lib/flatpak/exports/bin/org.chromium.Chromium",
+    exists: (p) => p === flatpakDl,
+  });
+  assert.equal(fpInfo.sandbox, "flatpak");
+  assert.equal(fpInfo.browserId, "org.chromium.Chromium");
+  assert.equal(fpInfo.directory, flatpakDl);
+  assert.match(fpInfo.note, /Flatpak browser \(org\.chromium\.Chromium\) is sandboxed/);
+
+  // Non-sandboxed browser -> plain XDG dir, empty note
+  const hostInfo = inspectLinuxDownloads({
+    home: fakeHome,
+    configHome: fakeCfg,
+    browserBin: "/usr/bin/google-chrome-stable",
+  });
+  assert.equal(hostInfo.sandbox, "none");
+  assert.equal(hostInfo.note, "");
+  assert.equal(hostInfo.directory, path.posix.join(fakeHome, "Downloads"));
 });

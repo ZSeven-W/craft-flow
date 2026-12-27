@@ -702,7 +702,11 @@ export function createCdpFlowDriver({
   }
 
   async function downloadsDirectory() {
-    const raw = folders?.resolve() ?? defaultDownloads();
+    const raw = folders?.resolve() ?? (
+      defaultDownloads === defaultLinuxDownloads
+        ? defaultDownloads({ home, browserBin: getBrowserBin() })
+        : defaultDownloads()
+    );
     if (typeof raw !== "string" || /[\x00-\x1f\x7f]/.test(raw)) fail("ORIGINAL");
     const cleaned = raw.replace(/\/+$/, "");
     if (
@@ -734,11 +738,57 @@ export function createCdpFlowDriver({
     };
   }
 
+  async function probeTabActivity(conn, tab, signal) {
+    try {
+      const state = await evalScript(
+        conn,
+        tab.id,
+        `(() => ({
+          visibilityState: typeof document === "object" && document ? document.visibilityState : "unknown",
+          hasFocus: typeof document === "object" && document && typeof document.hasFocus === "function"
+            ? Boolean(document.hasFocus())
+            : false,
+        }))()`,
+        signal,
+        2_500
+      );
+      return {
+        focused: Boolean(state?.hasFocus),
+        visible: state?.visibilityState === "visible",
+        visibilityState: state?.visibilityState || "unknown",
+      };
+    } catch {
+      signal?.throwIfAborted();
+      return { focused: false, visible: false, visibilityState: "unknown" };
+    }
+  }
+
   async function run(payload, signal) {
     const op = payload?.op;
     if (op === "support") return { mac: await support(signal) };
     if (op === "background") return { done: true };
-    if (op === "wakeQueue") return { raised: false, deferred: false };
+    if (op === "wakeQueue") {
+      const conn = await attachExisting(signal);
+      if (!conn) return { raised: false, deferred: false };
+      const tabs = await listTabs(conn, signal).catch(() => []);
+      const requestedId = payload.target?.tabId ?? payload.target?.doc ?? payload.ref?.tabId ?? payload.ref?.doc;
+      let tab = requestedId ? tabs.find((t) => t.id === requestedId) : null;
+      if (!tab && payload.ref?.url) {
+        const wanted = canonical(payload.ref.url);
+        const urlMatches = wanted ? tabs.filter((t) => canonical(t.url) === wanted) : [];
+        if (urlMatches.length === 1) tab = urlMatches[0];
+      }
+      if (!tab && !requestedId) {
+        const projectTabs = tabs.filter((t) => PROJECT_URL_RE.test(t.url));
+        if (projectTabs.length === 1) tab = projectTabs[0];
+      }
+      if (!tab || !tab.url.startsWith(FLOW_HOME)) return { raised: false, deferred: false };
+      const state = await probeTabActivity(conn, tab, signal);
+      const hidden = state.visibilityState === "hidden";
+      const raised = state.focused && !hidden;
+      // Non-disruptive visibility probe: never steal focus or replay clicks/submits.
+      return { raised, deferred: hidden };
+    }
 
     if (op === "window") {
       const tab = await launch(!payload.url || payload.url === FLOW_HOME ? FLOW_HOME : canonical(payload.url), signal);
@@ -801,7 +851,30 @@ export function createCdpFlowDriver({
       const tabs = await listTabs(conn, signal);
       const candidates = tabs.filter((t) => PROJECT_URL_RE.test(t.url) || (includeHome && HOME_URL_RE.test(t.url)));
       if (!candidates.length) fail(includeHome ? "HOME" : "CONNECT");
-      if (candidates.length > 1) {
+      let tab = candidates.length === 1 ? candidates[0] : null;
+      if (!tab && candidates.length > 1) {
+        const explicitId = payload.target?.tabId ?? payload.target?.doc ?? payload.ref?.tabId ?? payload.ref?.doc;
+        const explicitUrl = canonical(payload.url || payload.ref?.url);
+        if (explicitId) {
+          const idMatches = candidates.filter((t) => t.id === explicitId);
+          if (idMatches.length === 1) tab = idMatches[0];
+        } else if (explicitUrl) {
+          const urlMatches = candidates.filter((t) => canonical(t.url) === explicitUrl);
+          if (urlMatches.length === 1) tab = urlMatches[0];
+        } else {
+          const states = await Promise.all(
+            candidates.map(async (c) => ({ tab: c, ...(await probeTabActivity(conn, c, signal)) }))
+          );
+          const focused = states.filter((s) => s.focused);
+          if (focused.length === 1) {
+            tab = focused[0].tab;
+          } else if (focused.length === 0) {
+            const visible = states.filter((s) => s.visible);
+            if (visible.length === 1) tab = visible[0].tab;
+          }
+        }
+      }
+      if (!tab) {
         failDetailed(
           includeHome ? "HOME" : "CONNECT",
           includeHome
@@ -809,7 +882,6 @@ export function createCdpFlowDriver({
             : "检测到多个 Google Flow 项目标签页。请只保留一个 Flow 项目标签页，再点「连接当前项目」。"
         );
       }
-      const tab = candidates[0];
       if (includeHome) {
         return { target: { pid: 1, window: "linux-cdp", tabId: tab.id, browser: "chrome-cdp", transport: "cdp" } };
       }
