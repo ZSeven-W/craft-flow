@@ -193,6 +193,10 @@ function musicProject(projectId) {
 }
 const mediaMonitor=resultMonitor();
 const musicMonitor=resultMonitor();
+let activeMediaTarget = null;
+let activeMusicTarget = null;
+const shutdownAbortController = new AbortController();
+let shuttingDown = false;
 const pluginInfo = { name: "craft-flow", version: "0.5.9" };
 let activeCalls = 0;
 const updatePlugin = createUpdater({
@@ -417,6 +421,28 @@ function saveIngredients(list) {
   assertStudioStorageReady();
   atomicWriteJson(INGREDIENTS_FILE, list);
   return list;
+}
+
+function mutateIngredients(mutatorFn) {
+  assertStudioStorageReady();
+  const releaseIngLock = acquirePackLock(DATA_DIR, "ingredients");
+  const assertOwned = () => {
+    if (!releaseIngLock.isStillHeld()) {
+      const err = new Error("参考素材库锁已失效，已中止写入以防并发覆盖。");
+      err.code = "PACK_LOCKED";
+      throw err;
+    }
+  };
+  try {
+    const list = loadIngredients();
+    const result = mutatorFn(list);
+    const next = Array.isArray(result) ? result : list;
+    assertOwned();
+    saveIngredients(next);
+    return next;
+  } finally {
+    releaseIngLock();
+  }
 }
 
 function getActiveIngredients(useIngredients = true) {
@@ -2812,12 +2838,34 @@ function buildWorkflowPrimitives() {
       ensureDir(pDir);
       const stamp = Date.now().toString(36);
       const outPath = path.join(pDir, `wf_vid_${stamp}.mp4`);
+      const reqProvider = args.provider || "kinetic";
+      const reqOp = args.operation === "extend" || args.operation === "edit" ? args.operation : "generate";
+      const prevInteractionId =
+        typeof args.previousInteractionId === "string" && args.previousInteractionId.trim()
+          ? args.previousInteractionId.trim()
+          : null;
+      const resolvedSourceVideo =
+        typeof args.sourceVideoPath === "string" && args.sourceVideoPath.trim()
+          ? path.resolve(expandHome(args.sourceVideoPath))
+          : null;
+      const resolvedIngredients = Array.isArray(args.ingredients)
+        ? args.ingredients
+        : args.useIngredients === true
+          ? getActiveIngredients(true)
+          : undefined;
+      const resolvedResolution =
+        typeof args.resolution === "string" && args.resolution.trim() ? args.resolution.trim() : undefined;
       const res = await generateStudioVideo(CONFIG_FILE, {
         project,
-        provider: args.provider || "kinetic",
+        provider: reqProvider,
+        operation: reqOp,
         prompt: args.prompt || "",
         startImagePath: args.startImagePath ? path.resolve(expandHome(args.startImagePath)) : null,
         endImagePath: args.endImagePath ? path.resolve(expandHome(args.endImagePath)) : null,
+        ...(resolvedIngredients !== undefined ? { ingredients: resolvedIngredients } : {}),
+        previousInteractionId: prevInteractionId,
+        sourceVideoPath: resolvedSourceVideo,
+        ...(resolvedResolution !== undefined ? { resolution: resolvedResolution } : {}),
         aspectRatio: args.aspectRatio || "16:9",
         durationSeconds: Number(args.durationSeconds) || 4,
         motion: args.motion || "orbit",
@@ -2825,7 +2873,21 @@ function buildWorkflowPrimitives() {
         workDir: pDir,
         signal,
       });
-      const clip = { id: `vid_${stamp}`, title: `Flow · ${(args.prompt || project.title).slice(0, 20)}`, provider: res.provider, model: res.model, path: res.outPath, durationSec: res.durationSec || 4, createdAt: new Date().toISOString() };
+      const clip = {
+        id: `vid_${stamp}`,
+        title: `Flow · ${(args.prompt || project.title).slice(0, 20)}`,
+        provider: res.provider,
+        operation: res.operation || reqOp,
+        model: res.model,
+        ...(res.interactionId ? { interactionId: res.interactionId } : {}),
+        ...(res.previousInteractionId || prevInteractionId
+          ? { previousInteractionId: res.previousInteractionId || prevInteractionId }
+          : {}),
+        ...(res.resolution || resolvedResolution ? { resolution: res.resolution || resolvedResolution } : {}),
+        path: res.outPath,
+        durationSec: res.durationSec || 4,
+        createdAt: new Date().toISOString(),
+      };
       const committed = commitProject(
         project.id,
         (latest) => {
@@ -3958,7 +4020,11 @@ function requiresWritableHardlinkStorage(name, args) {
 
 server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
   const { name, arguments: args = {} } = request.params;
-  const signal = extra?.signal || null;
+  const signal = extra?.signal
+    ? (typeof AbortSignal.any === "function"
+        ? AbortSignal.any([extra.signal, shutdownAbortController.signal])
+        : extra.signal)
+    : shutdownAbortController.signal;
   const onProgress = makeProgressNotifier(request, extra);
 
   if (name === "studio_flow_tasks") {
@@ -4716,7 +4782,6 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
 
     // 10. manage_ingredients
     if (name === "manage_ingredients") {
-      let list = loadIngredients();
       const action = args.action || "list";
       const validActions = new Set(["list", "add", "toggle", "update", "remove", "clear_active"]);
       if (!validActions.has(action)) {
@@ -4726,7 +4791,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
         };
       }
 
-      if (action === "add") {
+      let list;
+      if (action === "list") {
+        list = loadIngredients();
+      } else if (action === "add") {
         let absPath = "";
         if (args.imagePath) {
           absPath = path.resolve(expandHome(args.imagePath));
@@ -4754,28 +4822,30 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
           active: args.active !== false,
           createdAt: new Date().toISOString(),
         };
-        list = [item, ...list].slice(0, 60);
-        saveIngredients(list);
+        list = mutateIngredients((current) => [item, ...current].slice(0, 60));
       } else if (action === "toggle" || action === "update") {
-        const target = list.find((i) => (args.id && i.id === args.id) || (args.name && i.name === args.name));
-        if (!target) throw new Error("找不到指定参考素材。");
-        if (action === "toggle") {
-          target.active = typeof args.active === "boolean" ? args.active : !target.active;
-        } else if (typeof args.active === "boolean") {
-          target.active = args.active;
-        }
-        if (args.role) target.role = args.role;
-        if (typeof args.notes === "string") target.notes = args.notes;
-        if (action === "update" && typeof args.name === "string" && args.name.trim()) target.name = args.name.trim();
-        saveIngredients(list);
-      } else if (action === "remove") {
-        list = list.filter((i) => i.id !== args.id);
-        saveIngredients(list);
-      } else if (action === "clear_active") {
-        list.forEach((i) => {
-          i.active = false;
+        list = mutateIngredients((current) => {
+          const target = current.find((i) => (args.id && i.id === args.id) || (args.name && i.name === args.name));
+          if (!target) throw new Error("找不到指定参考素材。");
+          if (action === "toggle") {
+            target.active = typeof args.active === "boolean" ? args.active : !target.active;
+          } else if (typeof args.active === "boolean") {
+            target.active = args.active;
+          }
+          if (args.role) target.role = args.role;
+          if (typeof args.notes === "string") target.notes = args.notes;
+          if (action === "update" && typeof args.name === "string" && args.name.trim()) target.name = args.name.trim();
+          return current;
         });
-        saveIngredients(list);
+      } else if (action === "remove") {
+        list = mutateIngredients((current) => current.filter((i) => i.id !== args.id));
+      } else if (action === "clear_active") {
+        list = mutateIngredients((current) => {
+          current.forEach((i) => {
+            i.active = false;
+          });
+          return current;
+        });
       }
 
       const activeCount = list.filter((i) => i.active).length;
@@ -5240,10 +5310,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
         const state = await studioMusic(args, signal);
         if (args.action==="confirmSend" && args.background===true && state.pendingId) {
           const expires=Date.now()+30*60_000;
-          trackMusic(musicMonitor,async target=>{
+          const started = trackMusic(musicMonitor,async target=>{
             assertStudioStorageReady(target.projectId);
             return studioMusic(target);
           },{projectId:args.projectId,pendingId:state.pendingId},expires);
+          if (started) activeMusicTarget = { projectId: args.projectId, id: state.pendingId };
         }
         if (state.pendingId)state.backgroundUntil=musicMonitor.until(args.projectId,state.pendingId);
         return { content: [{ type: "text", text: state.audio ? "已收取配乐。" : "OK" }], structuredContent: state };
@@ -6893,11 +6964,13 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
           if(!page.canTrack || page.recovery?.otherProject!==false || page.recovery.uncertain ||
              page.linkId!==linkId || page.expires!==expires || page.recovery.mode!==mode)
             throw new Error("无法将这次检查转到后台，请在原工程核对。");
-          result={running:trackOriginal(mediaMonitor,desktopFlow,{projectId,linkId,mode,expires},async(file,kind)=>{
+          const startedMedia = trackOriginal(mediaMonitor,desktopFlow,{projectId,linkId,mode,expires},async(file,kind)=>{
             assertStudioStorageReady(projectId);
             if(!loadProject(projectId))throw new Error("原工程不存在。");
             return save(file,kind);
-          })};
+          });
+          if (startedMedia) activeMediaTarget = { projectId, id: linkId };
+          result={running:startedMedia};
         }
         else if (String(args.action).startsWith("browser")) result = await flowBrowser.app(args, save);
         else if (desktopFolders && folderActions.includes(args.action))
@@ -6969,6 +7042,29 @@ async function main() {
   ensureDir(DATA_DIR);
   const transport = new StdioServerTransport();
   await server.connect(transport);
+
+  const gracefulShutdown = async (sig) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    shutdownAbortController.abort(new Error(`Server shutting down (${sig})`));
+    const forceTimer = setTimeout(() => process.exit(0), 2000);
+    forceTimer.unref?.();
+    const tasksToDrain = [];
+    if (activeMediaTarget) {
+      tasksToDrain.push(mediaMonitor.take(activeMediaTarget.projectId, activeMediaTarget.id).catch(() => {}));
+      activeMediaTarget = null;
+    }
+    if (activeMusicTarget) {
+      tasksToDrain.push(musicMonitor.take(activeMusicTarget.projectId, activeMusicTarget.id).catch(() => {}));
+      activeMusicTarget = null;
+    }
+    tasksToDrain.push(server.close().catch(() => {}));
+    await Promise.allSettled(tasksToDrain);
+    clearTimeout(forceTimer);
+    process.exit(0);
+  };
+  process.once("SIGINT", () => { void gracefulShutdown("SIGINT"); });
+  process.once("SIGTERM", () => { void gracefulShutdown("SIGTERM"); });
 }
 
 main().catch((err) => {
