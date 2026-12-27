@@ -9,6 +9,7 @@
     "build:windows": "npm run build && node scripts/build-windows.mjs",
     "package:windows": "node scripts/package-windows.mjs",
     "test": "node --test tests/*.test.mjs",
+    "test:ui": "python3 scripts/verify-flow-accounts.py && python3 scripts/verify-flow-first-run.py && python3 scripts/verify-flow-queue.py",
     "package:mac": "bash scripts/package-membership.sh",
     "package:linux": "node scripts/package-linux.mjs",
     "package:release": "node scripts/package-release.mjs"
