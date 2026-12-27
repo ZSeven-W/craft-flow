@@ -110,7 +110,7 @@ export function flowTasks({directory,write,receipt,mediaMonitor,musicMonitor,pro
 
 // Local environment probes do not inspect a browser tab or read Downloads.
 export async function flowSetup({platform,support,downloads,health,video},signal){
-  if(!["darwin","win32"].includes(platform))return;
+  if(!["darwin","win32","linux"].includes(platform))return;
   let access="unavailable",folder=false;
   try{access=await support(signal);}catch{}
   signal?.throwIfAborted();

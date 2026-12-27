@@ -341,7 +341,7 @@ export function buildFlowPageScript(payload) {
         return { welcome: true, title: "", kind: "classic", layout: "classic", items, pending, text, radio, panels, menus, find, get, buttons, hasAgentSettings: false, siteNotice: false };
       }
       if (modern) {
-        const caption = /^Google Flow(?: - |： *)(.{1,160})$/.exec(document.title || "");
+        const caption = /^Google Flow(?: [-–] |： *)(.{1,160})$/.exec(document.title || "");
         const matched = caption?.[1]?.trim() || "";
         const primaryOk = !primary.length || (primary.length === 1 && primary[0].name === matched);
         if (!matched || !primaryOk || chatsLinks.length !== 1 || mediaLinks.length !== 1 ||

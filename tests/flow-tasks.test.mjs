@@ -76,7 +76,7 @@ test("History is bounded, ignores deleted projects and keeps paths, prompts, ide
 });
 
 test("First-run checks distinguish Chrome permissions, downloads, FFmpeg and native video without reading browser data",async()=>{
-  for(const platform of ["darwin","win32"]){
+  for(const platform of ["darwin","win32","linux"]){
     const args={platform,support:async()=>"permission",downloads:async()=>{throw new Error("private folder");},
       health:()=>({ffmpegPath:"ffmpeg"}),video:()=>true};
     assert.deepEqual(await flowSetup(args),{platform,access:"permission",folder:false,ffmpeg:false,video:true});
