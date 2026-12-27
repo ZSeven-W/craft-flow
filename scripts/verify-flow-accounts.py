@@ -530,8 +530,11 @@ if __name__ == "__main__":
             cwd=ROOT, text=True, env={"PATH": os.environ["PATH"], "HOME": temp},
         )
         try:
-            browser = pw.chromium.launch(channel="chrome", headless=True,
-                args=["--disable-background-networking", "--disable-sync", "--no-first-run"])
+            args = ["--disable-background-networking", "--disable-sync", "--no-first-run"]
+            # A headless Mac may lack a display link. Keep offline UI checks independent of vsync.
+            if sys.platform == "darwin":
+                args.extend(["--disable-gpu-vsync", "--disable-frame-rate-limit", "--disable-gpu"])
+            browser = pw.chromium.launch(channel="chrome", headless=True, args=args)
         except Exception as error:
             if not options.if_available or "not found" not in str(error).lower():
                 raise

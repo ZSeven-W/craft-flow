@@ -31202,7 +31202,13 @@ container holding the app. Specify either width or maxWidth, and either height o
           actions = button("check", r.switching ? t("\u8FD4\u56DE\u9884\u89C8\u7248", "Back to preview") : t("\u91CD\u65B0\u68C0\u67E5", "Recheck")) + ((r.size || 0) <= 4194304 ? '<input type="file" accept=".zip" hidden data-update-file>' + button("file", t("\u9009\u62E9 ZIP", "Choose ZIP")) : "") + button("review", r.switching ? t("\u5207\u6362\u7248\u672C", "Switch channel") : t("\u66F4\u65B0", "Update"), true);
         }
       } else if (r?.state === "current") details = r.switching ? t("\u6B63\u5F0F\u7248\u6BD4\u5F53\u524D\u9884\u89C8\u7248\u65E7\uFF0C\u5DF2\u4FDD\u7559\u9884\u89C8\u7248\u3002", "Stable is older. Keeping the current preview.") : t("\u5F53\u524D\u5DF2\u662F\u6B64\u6E20\u9053\u7684\u6700\u65B0\u7248\u672C\u3002", "Up to date on this channel.");
-      else if (r?.state === "error") details = explanation(r.reason);
+      else if (r?.platform === "Linux" && r.reason === "unsupported") {
+        details = t(
+          "Linux \u9884\u89C8\u7248\u9700\u624B\u52A8\u66F4\u65B0\u3002\u8BF7\u4ECE GitHub Releases \u4E0B\u8F7D Linux ZIP\uFF0C\u5907\u4EFD\u65E7\u7248\u540E\u66FF\u6362\u63D2\u4EF6\u76EE\u5F55\u3002",
+          "Download the Linux preview ZIP from GitHub Releases. Back up the old plugin folder before replacing it."
+        );
+        actions = "";
+      } else if (r?.state === "error") details = explanation(r.reason);
       if (r?.web) details += t("\uFF08\u7248\u672C\u4FE1\u606F\u6765\u81EA GitHub \u53D1\u5E03\u9875\uFF09", " (via GitHub Releases)");
       if (phase === "idle" && r?.canSwitch && !r.switching && r.state !== "installed")
         actions += button("stable", t("\u5207\u6362\u5230\u6B63\u5F0F\u7248", "Switch to stable"));
@@ -34330,7 +34336,7 @@ Overwriting will replace the matching folder in ~/.craft-flow/workflows/.`
 
   // src/ui/app.ts
   var mockBridge = window.__CRAFT_FLOW_MOCK__ || null;
-  var appInfo = { name: "Craft Flow", version: "0.5.8" };
+  var appInfo = { name: "Craft Flow", version: "0.5.9" };
   var mcpApp = mockBridge ? null : new l(appInfo, {});
   var updates = updatePanel(
     appInfo.version,

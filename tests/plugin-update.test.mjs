@@ -54,6 +54,17 @@ function setup(t,{win=false,stable=false,zip,override={}}={}) {
   return {home,root,dataDir,manifest,original,update,install,calls,row,data,options};
 }
 
+test("Linux identifies its manual update path without querying Mac or Windows releases",async t=>{
+  const f=setup(t,{override:{platform:"linux"}});
+  for (const action of ["auto","check","stable"]) {
+    const result=await f.update({action});
+    assert.equal(result.platform,"Linux");
+    assert.equal(result.reason,"unsupported");
+    assert.equal(result.id,undefined);
+  }
+  assert.equal(f.calls.length,0);
+});
+
 test("releases sort numerically and never cross channels, platforms, drafts or origins",()=>{
   const rows=[release("stable","1.0.0").row,release("preview","0.9.9").row,release().row,
     {...release("preview","2.0.0").row,draft:true},release("win","0.12.1").row];

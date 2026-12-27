@@ -193,7 +193,7 @@ function musicProject(projectId) {
 }
 const mediaMonitor=resultMonitor();
 const musicMonitor=resultMonitor();
-const pluginInfo = { name: "craft-flow", version: "0.5.8" };
+const pluginInfo = { name: "craft-flow", version: "0.5.9" };
 let activeCalls = 0;
 const updatePlugin = createUpdater({
   root: path.resolve(typeof __dirname === "string" ? __dirname : path.dirname(process.argv[1]), ".."),

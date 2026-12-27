@@ -290,7 +290,7 @@ function replacePlugin({root,home,dataDir,files,current,now,inUse,rename,signal,
 
 export function createUpdater({root,dataDir,current,platform=process.platform,arch=process.arch,
   home=os.homedir(),get=releaseBytes,now=Date.now,inUse=()=>false,rename=fs.renameSync}){
-  const base={current,platform:platform==="win32"?"Windows x64":"Mac"};
+  const base={current,platform:platform==="win32"?"Windows x64":platform==="linux"?"Linux":"Mac"};
   let cached,checking,checkingStable,installing=false,installed,limitedUntil=0;
   const success=result=>({...base,...result});
   const fail=reason=>success({state:"error",reason});

@@ -9,7 +9,7 @@ const read=file=>readFileSync(resolve(root,file),"utf8");
 const {version, displayName}=JSON.parse(read("plugin.json"));
 // Windows remains an independent preview until its own release checks pass.
 const stable=version;
-const publishedPreview="0.5.8";
+const publishedPreview="0.5.9";
 
 test("Mac stable and Windows preview have separate download and update paths",()=>{
   for (const file of ["package.json","package-lock.json"]) assert.equal(JSON.parse(read(file)).version,version);
@@ -51,6 +51,19 @@ test("Mac stable and Windows preview have separate download and update paths",()
   }
 });
 
+
+test("Linux preview uses a dedicated download and manual update guide",()=>{
+  const tag="v"+version+"-linux-preview";
+  const base="https://github.com/ZSeven-W/craft-flow/releases/";
+  const zip=base+"download/"+tag+"/Craft-Flow-"+version+"-Linux.zip";
+  for (const file of ["README.md","docs/README.zh-CN.md","docs/LINUX_QUICKSTART.md"]) {
+    assert.ok(read(file).includes("]("+zip+")"),file);
+  }
+  for (const file of ["docs/INSTALL_AGENT.md","docs/LINUX_QUICKSTART.md"]) {
+    assert.ok(read(file).includes(base+"tag/"+tag+")"),file);
+    assert.match(read(file),/updates are manual/i);
+  }
+});
 
 test("Mac release labels and declared versions agree in the panel, server, installer and demo",()=>{
   for (const file of ["plugin.json","docs/FLOW_QUICKSTART.md","docs/flow-demo.html.in","README.md","docs/README.zh-CN.md"]) {

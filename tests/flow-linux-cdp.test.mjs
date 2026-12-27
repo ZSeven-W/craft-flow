@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
 import {
   createCdpFlowDriver,
   detectLinuxCdpTargets,
@@ -239,6 +240,7 @@ test("createCdpFlowDriver reuses one WebSocket, handles accounts/connect/submit 
       if (expr.includes("data-craft-flow-confirm=")) {
         return { result: { value: { x: 420, y: 610 } } };
       }
+      if (pendingClickId && expr.includes("__craftFlowClickAck_" + pendingClickId)) return { result: { value: "allowed" } };
       if (expr.includes('"op":"submit"')) {
         const m = expr.match(/"clickId":"([^"]+)"/);
         pendingClickId = m?.[1] || null;
@@ -1497,6 +1499,7 @@ test("macOpenOriginal preserves Linux CDP tabId and activates the exact existing
     if (m === "Runtime.evaluate") {
       const expr = p.expression || "";
       if (expr.includes("data-craft-flow-confirm=")) return { result: { value: { x: 400, y: 500 } } };
+      if (pendingClickId && expr.includes("__craftFlowClickAck_" + pendingClickId)) return { result: { value: "allowed" } };
       if (expr.includes('"op":"submit"')) {
         const match = expr.match(/"clickId":"([^"]+)"/);
         pendingClickId = match?.[1] || null;
@@ -1572,12 +1575,15 @@ test("macOpenOriginal preserves Linux CDP tabId and activates the exact existing
   }
 });
 
-test("createCdpFlowDriver.submit blocks trusted click if quote expires or page/button changes during locate or mouseMoved", async () => {
+test("createCdpFlowDriver.submit rechecks hover and requires a matching page guard decision after release", async () => {
   async function runFlowSubmitGuard(mode) {
     let tabUrl = PROJECT_URL;
     let locateCalls = 0;
     let pressCount = 0;
-    let pendingClickId = null;
+    let guard, blocked = false;
+    const document = {};
+    const button = { dataset: {}, matches: () => true, contains: (target) => target === button };
+    const input = { value: "paper boat" };
 
     const { FakeWebSocket } = createFakeWsClass(async (req) => {
       const m = req.method;
@@ -1601,13 +1607,23 @@ test("createCdpFlowDriver.submit blocks trusted click if quote expires or page/b
           return { result: { value: { x: 420, y: 610 } } };
         }
         if (expr.includes('"op":"submit"')) {
-          const match = expr.match(/"clickId":"([^"]+)"/);
-          pendingClickId = match?.[1] || null;
-          return {
-            result: {
-              value: { needsTrustedClick: true, clickId: pendingClickId, items: [{ title: "Boat", mode: "image" }] },
-            },
+          // Exercise the actual page guard in isolation, after the mocked quote/editor checks.
+          const Q = JSON.parse(expr.match(/const Q = (.*);/)[1]);
+          const arm = expr.slice(expr.indexOf("if (Q.clickId) {"), expr.lastIndexOf('stop("CHANGED");'));
+          const ready = { submit: button, input };
+          const page = {
+            Q, document, ready, input, url: tabUrl, location: { href: tabUrl }, after: {},
+            window: { addEventListener: (_, fn) => { guard = fn; }, removeEventListener: () => { guard = null; } },
+            setTimeout: () => {}, snapshot: () => ({ pending: [], menus: [] }), editor: () => ready,
+            clean: (s) => s, inputValueOf: (el) => el.value, safeMode: () => true, media: () => Q.before,
           };
+          return { result: { value: runInNewContext(`(() => { ${arm} })()`, page) } };
+        }
+        if (expr.includes("__craftFlowClickAck_")) {
+          if (mode === "readError") throw new Error("document closed");
+          const value = runInNewContext(expr, { document });
+          assert.equal(runInNewContext(expr, { document }), undefined, "receipt must be consumed once");
+          return { result: { value } };
         }
         return { result: { value: { url: tabUrl, layout: "classic", title: "Paper Boat", items: [], pending: 0 } } };
       }
@@ -1618,9 +1634,20 @@ test("createCdpFlowDriver.submit blocks trusted click if quote expires or page/b
           } else if (mode === "navigateOnHover") {
             await new Promise((r) => setTimeout(r, 20));
             tabUrl = "https://flow.google.com/project/99999999-2222-3333-4444-555555555555";
+          } else if (mode === "editOnHover") {
+            input.value = "another draft";
           }
         }
         if (p.type === "mousePressed") pressCount++;
+        if (p.type === "mouseReleased" && mode === "noClick") {
+          document.__craftFlowClickAck_previous = "allowed";
+        } else if (p.type === "mouseReleased") {
+          guard({
+            target: button, isTrusted: mode !== "untrusted",
+            preventDefault() { this.defaultPrevented = true; },
+            stopImmediatePropagation() { blocked = true; },
+          });
+        }
         return {};
       }
       throw new Error("unexpected method: " + m);
@@ -1648,7 +1675,7 @@ test("createCdpFlowDriver.submit blocks trusted click if quote expires or page/b
       } catch (e) {
         err = e;
       }
-      return { err, res, pressCount };
+      return { err, res, pressCount, blocked };
     } finally {
       driver.close();
     }
@@ -1659,5 +1686,16 @@ test("createCdpFlowDriver.submit blocks trusted click if quote expires or page/b
     assert.equal(res, null, `${mode} must not report submitted`);
     assert.equal(err?.macCode, "CHANGED", `${mode} expected CHANGED pre-submit rejection`);
     assert.equal(pressCount, 0, `${mode} must not dispatch mousePressed`);
+  }
+  for (const mode of ["allowed", "editOnHover", "noClick", "untrusted", "readError"]) {
+    const { err, res, pressCount, blocked } = await runFlowSubmitGuard(mode);
+    assert.equal(pressCount, 1, `${mode} must never retry`);
+    assert.equal(blocked, mode === "editOnHover" || mode === "untrusted", mode);
+    if (mode === "allowed") {
+      assert.equal(res?.submitted, true);
+    } else {
+      assert.equal(res, null, mode);
+      assert.equal(err?.macCode, mode === "editOnHover" ? "CHANGED" : "UNCERTAIN", mode);
+    }
   }
 });

@@ -1,6 +1,6 @@
 {
   "name": "craft-flow",
-  "version": "0.5.8",
+  "version": "0.5.9",
   "description": "Craft Flow for Antigravity. Check Google Flow credits, generate images and video, and bring originals into layers and a timeline. Includes local editing, optional API tools and workflow packs.",
   "private": true,
   "type": "module",

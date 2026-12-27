@@ -639,6 +639,18 @@ export function createCdpFlowDriver({
           { type: "mouseReleased", x: livePos.x, y: livePos.y, button: "left", buttons: 0, clickCount: 1 },
           { sessionId, timeoutMs: 5_000, signal }
         );
+        const ack = await conn.send(
+          "Runtime.evaluate",
+          { expression: `(() => {
+            const key = ${JSON.stringify("__craftFlowClickAck_" + clickId)};
+            const decision = document[key];
+            delete document[key];
+            return decision;
+          })()`, returnByValue: true },
+          { sessionId, timeoutMs: 5_000, signal }
+        );
+        if (ack?.exceptionDetails) fail("UNCERTAIN");
+        return ack?.result?.value;
       }, signal, "CLOSED", Math.min(8_000, remainingSubmitMs()));
     } catch (err) {
       if (pressing) fail("UNCERTAIN");
@@ -838,19 +850,22 @@ export function createCdpFlowDriver({
     const result = await evalScript(
       conn,
       tab.id,
-      buildFlowPageScript(op === "submit" ? { ...payload, clickId } : payload),
+      buildFlowPageScript(op === "submit" ? { ...payload, clickId, clickAck: true } : payload),
       signal,
       timeoutMs,
       missingCode
     );
     if (result?.error) fail(result.error);
 
+    if (op === "submit" && !result?.needsTrustedClick) fail("UNCERTAIN");
     if (result?.needsTrustedClick) {
       if (!clickId || result.clickId !== clickId || !Array.isArray(result.items)) fail("CHANGED");
       const liveTabs = await listTabs(conn, signal);
       const live = liveTabs.find((t) => t.id === tab.id);
       if (!live || live.url !== tab.url || !(now() < payload.expires)) fail("CHANGED");
-      await trustedClick(conn, tab.id, clickId, signal, { expires: payload.expires, expectedUrl: tab.url });
+      const decision = await trustedClick(conn, tab.id, clickId, signal, { expires: payload.expires, expectedUrl: tab.url });
+      if (decision === "blocked") fail("CHANGED");
+      if (decision !== "allowed") fail("UNCERTAIN");
       return { submitted: true, items: result.items };
     }
 

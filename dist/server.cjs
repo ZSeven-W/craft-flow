@@ -31207,6 +31207,7 @@ function buildFlowPageScript(payload) {
             // Scope the native click to this exact element, page and quote.
             if (!ready.submit.matches("button") || location.href !== url) stop("CHANGED");
             const button = ready.submit;
+            const ackKey = Q.clickAck ? "__craftFlowClickAck_" + Q.clickId : null;
             const clear = () => {
               if (button.dataset.craftFlowConfirm === Q.clickId) delete button.dataset.craftFlowConfirm;
             };
@@ -31224,9 +31225,19 @@ function buildFlowPageScript(payload) {
               clear();
               window.removeEventListener("click", guard, true);
               if (!valid) { event.preventDefault(); event.stopImmediatePropagation(); }
+              // CDP acknowledges dispatch even when this guard cancels the click.
+              // Keep only the decision, scoped to this document and one trusted click.
+              if (ackKey && event.isTrusted) {
+                if (!valid && event.defaultPrevented) document[ackKey] = "blocked";
+                if (valid && !event.defaultPrevented) document[ackKey] = "allowed";
+              }
             };
             window.addEventListener("click", guard, true);
-            setTimeout(() => { clear(); window.removeEventListener("click", guard, true); }, 10000);
+            setTimeout(() => {
+              clear();
+              window.removeEventListener("click", guard, true);
+              if (ackKey) delete document[ackKey];
+            }, 10000);
             return {
               needsTrustedClick: true,
               clickId: Q.clickId,
@@ -36514,6 +36525,18 @@ function createCdpFlowDriver({
           { type: "mouseReleased", x: livePos.x, y: livePos.y, button: "left", buttons: 0, clickCount: 1 },
           { sessionId, timeoutMs: 5e3, signal }
         );
+        const ack = await conn.send(
+          "Runtime.evaluate",
+          { expression: `(() => {
+            const key = ${JSON.stringify("__craftFlowClickAck_" + clickId)};
+            const decision = document[key];
+            delete document[key];
+            return decision;
+          })()`, returnByValue: true },
+          { sessionId, timeoutMs: 5e3, signal }
+        );
+        if (ack?.exceptionDetails) fail("UNCERTAIN");
+        return ack?.result?.value;
       }, signal, "CLOSED", Math.min(8e3, remainingSubmitMs()));
     } catch (err) {
       if (pressing) fail("UNCERTAIN");
@@ -36679,18 +36702,21 @@ function createCdpFlowDriver({
     const result = await evalScript(
       conn,
       tab.id,
-      buildFlowPageScript(op === "submit" ? { ...payload, clickId } : payload),
+      buildFlowPageScript(op === "submit" ? { ...payload, clickId, clickAck: true } : payload),
       signal,
       timeoutMs,
       missingCode
     );
     if (result?.error) fail(result.error);
+    if (op === "submit" && !result?.needsTrustedClick) fail("UNCERTAIN");
     if (result?.needsTrustedClick) {
       if (!clickId || result.clickId !== clickId || !Array.isArray(result.items)) fail("CHANGED");
       const liveTabs = await listTabs(conn, signal);
       const live = liveTabs.find((t) => t.id === tab.id);
       if (!live || live.url !== tab.url || !(now() < payload.expires)) fail("CHANGED");
-      await trustedClick(conn, tab.id, clickId, signal, { expires: payload.expires, expectedUrl: tab.url });
+      const decision = await trustedClick(conn, tab.id, clickId, signal, { expires: payload.expires, expectedUrl: tab.url });
+      if (decision === "blocked") fail("CHANGED");
+      if (decision !== "allowed") fail("UNCERTAIN");
       return { submitted: true, items: result.items };
     }
     if (op === "follow") {
@@ -39309,7 +39335,7 @@ function createUpdater({
   inUse = () => false,
   rename = import_node_fs21.default.renameSync
 }) {
-  const base = { current, platform: platform === "win32" ? "Windows x64" : "Mac" };
+  const base = { current, platform: platform === "win32" ? "Windows x64" : platform === "linux" ? "Linux" : "Mac" };
   let cached2, checking, checkingStable, installing2 = false, installed, limitedUntil = 0;
   const success = (result) => ({ ...base, ...result });
   const fail4 = (reason) => success({ state: "error", reason });
@@ -44059,7 +44085,7 @@ function musicProject(projectId) {
 }
 var mediaMonitor = resultMonitor();
 var musicMonitor = resultMonitor();
-var pluginInfo = { name: "craft-flow", version: "0.5.8" };
+var pluginInfo = { name: "craft-flow", version: "0.5.9" };
 var activeCalls = 0;
 var updatePlugin = createUpdater({
   root: import_node_path32.default.resolve(typeof __dirname === "string" ? __dirname : import_node_path32.default.dirname(process.argv[1]), ".."),

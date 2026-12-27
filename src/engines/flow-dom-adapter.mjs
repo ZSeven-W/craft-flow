@@ -728,6 +728,7 @@ export function buildFlowPageScript(payload) {
             // Scope the native click to this exact element, page and quote.
             if (!ready.submit.matches("button") || location.href !== url) stop("CHANGED");
             const button = ready.submit;
+            const ackKey = Q.clickAck ? "__craftFlowClickAck_" + Q.clickId : null;
             const clear = () => {
               if (button.dataset.craftFlowConfirm === Q.clickId) delete button.dataset.craftFlowConfirm;
             };
@@ -745,9 +746,19 @@ export function buildFlowPageScript(payload) {
               clear();
               window.removeEventListener("click", guard, true);
               if (!valid) { event.preventDefault(); event.stopImmediatePropagation(); }
+              // CDP acknowledges dispatch even when this guard cancels the click.
+              // Keep only the decision, scoped to this document and one trusted click.
+              if (ackKey && event.isTrusted) {
+                if (!valid && event.defaultPrevented) document[ackKey] = "blocked";
+                if (valid && !event.defaultPrevented) document[ackKey] = "allowed";
+              }
             };
             window.addEventListener("click", guard, true);
-            setTimeout(() => { clear(); window.removeEventListener("click", guard, true); }, 10000);
+            setTimeout(() => {
+              clear();
+              window.removeEventListener("click", guard, true);
+              if (ackKey) delete document[ackKey];
+            }, 10000);
             return {
               needsTrustedClick: true,
               clickId: Q.clickId,

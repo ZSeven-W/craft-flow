@@ -1,65 +1,70 @@
-# Craft Flow · GNU/Linux (Ubuntu & Arch Linux) 0.5.8
+# Craft Flow · GNU/Linux (Ubuntu & Arch Linux) 0.5.9
 
-Use [Antigravity App 2.34.0 or later](https://antigravity.google/docs/mcp-apps/) with Google Chrome, Chromium, or Microsoft Edge on GNU/Linux (Ubuntu / Debian and Arch Linux) via zero-dependency native local CDP — working identically on **Wayland** (KDE Plasma, GNOME, wlroots) and **X11**, with no browser extension, API key, or desktop accessibility setup required.
+**[下载 Linux 预览包 · Download Linux ZIP](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.9-linux-preview/Craft-Flow-0.5.9-Linux.zip)** · [SHA256.txt](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.9-linux-preview/SHA256.txt) · [发布说明 · Release notes](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.5.9-linux-preview)
 
-在 GNU/Linux（Ubuntu / Debian 与 Arch Linux）上使用 [Antigravity App 2.34.0 或更新版本](https://antigravity.google/docs/mcp-apps/) 与普通版 Google Chrome、Chromium 或 Microsoft Edge，通过零依赖原生本机 CDP 连接 Google Flow 与 Flow Music，同时兼容 Wayland 与 X11，无需浏览器扩展、API Key 或额外桌面无障碍配置。
+First Linux preview for Ubuntu and Arch Linux on Wayland or X11. First sign-in, generation and automatic import still need live testing. Updates are manual.
 
-## Prerequisites · 环境依赖
+首个 Linux 预览版，面向 Ubuntu 和 Arch Linux 的 Wayland 或 X11 桌面。首次登录、生成及自动回传仍待真机验收。后续需手动更新。
 
-### Arch Linux (and derivatives: CachyOS, EndeavourOS, Manjaro)
+## Requirements · 环境
+
+- [Antigravity App 2.34.0 or later](https://antigravity.google/docs/mcp-apps/), Node.js 22+ with built-in WebSocket, and Google Chrome, Chromium or Microsoft Edge. Firefox is unsupported. The Flow credits workflow needs no browser extension or API key.
+- 使用 Antigravity App 2.34.0 或更新版本、内置 WebSocket 的 Node.js 22 或更新版本，以及 Chrome、Chromium 或 Edge。暂不支持 Firefox。使用 Flow 积分无需浏览器扩展或 API Key。
+
+**Arch Linux** · Install Node.js and Chromium. Optional packages add a folder picker, local media tools and download folder detection.
+
+安装 Node.js 和 Chromium。可选工具用于选择文件夹、本地处理素材和识别下载目录。
 
 ```bash
-# Required: Node.js >= 22 (built-in WebSocket) + a Chromium-based browser
 sudo pacman -S nodejs chromium
-# Or install Google Chrome / Microsoft Edge from AUR (e.g. yay or paru):
-# yay -S google-chrome
-# yay -S microsoft-edge-stable-bin
-
-# Recommended: native folder picker (KDE or GNOME), localized Downloads, video & image tools
-sudo pacman -S kdialog ffmpeg python-pillow xdg-user-dirs   # KDE Plasma
-# sudo pacman -S zenity ffmpeg python-pillow xdg-user-dirs  # GNOME / wlroots / XFCE
+# Optional · 可选 (KDE: kdialog, GNOME: zenity)
+sudo pacman -S kdialog ffmpeg python-pillow xdg-user-dirs
 ```
 
-### Ubuntu / Debian
+**Ubuntu** · Install Node.js 22+ and a supported browser separately. Optional tools are listed below.
+
+请先单独安装 Node.js 22 或更新版本和支持的浏览器。以下是可选工具。
 
 ```bash
-# Required: Node.js >= 22 (built-in WebSocket) + Google Chrome (.deb), Chromium, or Microsoft Edge
-sudo apt update
 sudo apt install zenity ffmpeg python3-pil xdg-user-dirs
 ```
 
-- Supported browser paths: `/usr/bin/google-chrome-stable`, `/usr/bin/google-chrome`, `/opt/google/chrome/google-chrome`, `/usr/bin/chromium`, `/usr/bin/chromium-browser`, `/snap/bin/chromium`, `/usr/bin/microsoft-edge-stable`, `/usr/bin/microsoft-edge`, `/opt/microsoft/msedge/msedge`, and Flatpak exports. Override with `CRAFT_FLOW_CHROME_PATH` or `CRAFT_FLOW_EDGE_PATH`.
-- **Desktop folder picker**: Craft Flow prefers `kdialog` on KDE Plasma (`XDG_CURRENT_DESKTOP`) and `zenity` on GNOME / wlroots / XFCE, and resolves your default Downloads directory via `xdg-user-dir DOWNLOAD` (`~/.config/user-dirs.dirs` fallback, then `~/Downloads`).
+## Install · 安装
 
-## Connecting Google Flow & Flow Music (Native Local CDP)
+1. Save the ZIP and `SHA256.txt` in the same folder. Run `sha256sum --ignore-missing -c SHA256.txt` there. Continue only if `Craft-Flow-0.5.9-Linux.zip` passes.
 
-Craft Flow uses Node's built-in `WebSocket` to connect over localhost-only Chrome DevTools Protocol (CDP), sharing **one persistent browser WebSocket** across both **Google Flow** and **Flow Music**:
+   将 ZIP 和校验文件保存在同一目录，在该目录运行 `sha256sum --ignore-missing -c SHA256.txt`。确认 Linux 安装包校验通过再继续。
+2. Extract the ZIP. Copy the entire `craft-flow` folder to `~/.gemini/config/plugins/`. Check that `~/.gemini/config/plugins/craft-flow/plugin.json` exists.
 
-1. **Zero-prompt managed profile (recommended)**: Click **Sign in to Google Flow** or **Open Flow Music** in Craft Flow. This launches Chrome/Chromium/Edge with a dedicated persistent profile (`~/.gemini/antigravity/plugin_data/craft-flow/cdp-profile`, or `~/snap/chromium/common/craft-flow-cdp-profile` for Ubuntu Snap Chromium / `~/.var/app/<app-id>/config/craft-flow-cdp-profile` for Flatpak) and `--remote-debugging-port=0` — no launch flags, extensions, or consent dialogs.
-2. **Attach to your regular Chrome / Chromium / Edge**: Enable `chrome://inspect/#remote-debugging` (which writes `~/.config/<browser>/DevToolsActivePort`), then click **Allow** once in Chrome's prompt when Craft Flow connects — or point directly to a localhost port via `CRAFT_FLOW_CHROME_CDP=9222`.
-3. **Flow Music URL hygiene**: Ensure your Flow Music tab URL is clean (`https://www.flowmusic.app/session/<uuid>`, without extra tracking query parameters such as `?gad_source=...&gclid=...`), or open a fresh session via **Open Flow Music**.
+   解压后把整个 `craft-flow` 文件夹放入 `~/.gemini/config/plugins/`。确认 `plugin.json` 在 `craft-flow` 下，避免多套一层同名目录。
+3. Open **Antigravity App → Plugins → Craft Flow (Linux Preview)**. For future updates, save your project and finish active jobs. Move the old plugin folder outside the plugins directory as a backup, copy in the new one and restart only Craft Flow’s **studio** service. Keep the plugin data directory.
 
-## Install · 安装方式
+   打开 **Antigravity App → Plugins → Craft Flow (Linux Preview)**。以后升级请保存工程，等待任务完成，把旧插件文件夹移到插件目录外备份，放入新版并只重启 Craft Flow 的 **studio** 服务。保留插件数据目录。
 
-### Option 1 · Linux ZIP (Ubuntu & Arch Linux)
+## First connection · 首次连接
 
-1. Verify `SHA256.txt` against `Craft-Flow-<version>-Linux.zip`.
-2. Extract the ZIP so the `craft-flow` folder contains `plugin.json` directly inside.
-3. Copy `craft-flow` to `~/.gemini/config/plugins/craft-flow` (or run `agy plugin install ./craft-flow`).
-4. Optional diagnostics: `bash ~/.gemini/config/plugins/craft-flow/verify-linux.sh` (or `--cdp`).
-5. Open **Antigravity App → Plugins → Craft Flow** and choose **Sign in to Google Flow** (or **Open Flow Music** in Audio Studio).
+1. Choose **Sign in to Google Flow**. Craft Flow looks for a browser with local debugging enabled. If none is available, it opens a dedicated browser profile. Sign in yourself, handle any welcome or verification prompts and check the account.
 
-### Option 2 · From source checkout (`install.sh`)
+   点「登录 Google Flow」。插件会先查找已开启本机调试的浏览器，找不到时会打开独立的浏览器个人资料。请亲自登录、完成欢迎或验证提示并核对账号。
+2. Open one Flow project, select **All media** in Chats and connect it in Craft Flow. Check the image or video quote. Stop before confirming to avoid spending credits.
 
-```bash
-npm ci
-npm run build
-bash ./install.sh
-```
+   打开一个 Flow 项目，在 Chats 中选择「所有媒体」，回到插件连接项目并查看图片或视频报价。只查价时请停在确认前，不消耗积分。
+3. For experimental music, use **Audio → Audio Studio → Flow Music** and open a [Flow Music session](https://www.flowmusic.app/session). Music uses separate credits and the cost per request may be unknown.
 
-### Option 3 · Arch Linux `PKGBUILD` (local checkout)
+   试用配乐请在「配音乐 → 音轨工坊 → Flow Music」打开音乐对话。音乐积分单独结算，发送前可能看不到单次费用。
 
-A local-only `makepkg` recipe is provided under `packaging/arch/PKGBUILD` (builds directly from this repository checkout with no remote release download):
+## Troubleshooting · 排查
+
+- **Browser · 浏览器** — If detection fails, set `CRAFT_FLOW_CHROME_PATH` (e.g. `/usr/bin/google-chrome-stable`) or `CRAFT_FLOW_EDGE_PATH` in the plugin environment. 若找不到浏览器，可在插件环境中用对应变量指定可执行文件路径。
+- **Privacy · 隐私** — Local Chrome DevTools Protocol (CDP) access allows browser control. Prefer the dedicated profile. To connect your regular Chrome, review `chrome://inspect/#remote-debugging` and approve only expected prompts. Never expose the debugging port to the network. 本机调试允许控制浏览器，建议使用独立个人资料。若连接常用 Chrome，只批准预期的请求，勿对外开放调试端口。
+- **Downloads · 下载** — Match **Choose folder** to the browser’s actual download location. The default is `xdg-user-dir DOWNLOAD` with a fallback to `~/Downloads`. If import stalls, check the project and original file before submitting again. 请用「选择文件夹」对齐实际下载目录。若未取回，先核对原项目和原件，避免重复生成。
+- **Diagnostics · 自检** — Run `bash ~/.gemini/config/plugins/craft-flow/verify-linux.sh`. Add `--cdp` for a read-only tab check. 执行自检脚本可核对环境，加 `--cdp` 可只读检查已连接的浏览器标签页。
+
+## From source · 从源码安装
+
+From a source checkout, run `npm ci`, `npm run build` and `bash ./install.sh`. Arch users can instead build `packaging/arch/PKGBUILD` locally.
+
+在源码目录依次运行以上三条命令。Arch 用户也可使用仓库内的打包脚本。
 
 ```bash
 cd packaging/arch
@@ -67,16 +72,6 @@ makepkg -si
 craft-flow-install
 ```
 
-To build from a separate staging directory, pass `CRAFT_FLOW_LOCAL_SRC=/path/to/craft-flow makepkg -si`.
+After upgrading the Arch package, run `craft-flow-install` again as the desktop user to refresh the plugin in Antigravity.
 
-## Empirical Platform Notes
-
-- **Why native local CDP instead of AT-SPI2**: Live verification on Arch Linux / KDE Plasma 6 Wayland with Chrome 159 showed that Chromium on Linux omits the AT-SPI2 `EditableText` interface on both Google Flow's ProseMirror `<div contenteditable>` and Flow Music's `<textarea>` (`editable_iface=False`), blocking prompt entry over AT-SPI2. In addition, KDE Plasma and wlroots desktops leave `org.a11y.Status.IsEnabled=false` by default. Switching to zero-dependency native local CDP provides 100% feature parity (ProseMirror & `<textarea>` input, trusted clicks, background checks, original-size & MP3 downloads) across Wayland and X11 with zero system Python/GI dependencies.
-- **Why Firefox is not supported**: Verified live on Arch Linux KDE Plasma Wayland with Firefox and Firefox Developer Edition. Although Gecko exposes AT-SPI2 frames and `EditableText` without launch flags, Firefox is intentionally unsupported due to two platform limitations: (1) Gecko's AT-SPI2 bridge does not expose a `showContextMenu` action on Google Flow media tiles, blocking original-size tile downloads; and (2) Gecko's AT-SPI2 `press` action dispatches a DOM `click` without `pointerdown`, so Flow Music's Radix UI `Settings menu` receives focus without opening the dropdown (`MENU` failure on inspect). Firefox also removed CDP in Firefox 141+.
-
-## Downloads, Recovery & Privacy · 下载目录、恢复与隐私
-
-- Craft Flow defaults to your `xdg-user-dir DOWNLOAD` folder (`~/.config/user-dirs.dirs`, fallback `~/Downloads`). If your browser downloads elsewhere, click **Choose folder** inside the Google Flow panel to select that local folder (`kdialog` on KDE, `zenity` on GNOME/others). **Reset to default** clears the preference without modifying browser settings.
-- Sign-in, verification, welcome prompts, and credit spending are always performed by you. Local account history stores only a masked email, digest, and project path for up to 10 recent accounts, and pending recovery records keep no passwords, cookies, prompts, or approvals.
-
-Craft Flow 是独立插件，与 Google 无隶属关系。Craft Flow is an independent plugin unaffiliated with Google.
+Arch 系统包升级后，请用日常运行 Antigravity 的普通用户再次执行 `craft-flow-install`，更新该用户的插件。

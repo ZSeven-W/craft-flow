@@ -2,12 +2,13 @@
 
 **Most users should install the prebuilt ZIP.** The panel needs [Antigravity App 2.34.0 or later](https://antigravity.google/docs/mcp-apps/). The desktop app can use its bundled Node runtime for these packages. The IDE and CLI alone do not display the interactive panel.
 
-**普通用户请优先选择预编译 ZIP。** 使用 Antigravity App 2.34.0 或更新版本，在面板里连接普通版 Chrome。Windows 也可直接使用 Microsoft Edge，Mac 的实验性浏览器选项见下方安装说明。用 Google Flow 积分生图和生视频无需另装 Chrome 扩展、申请 OAuth 客户端或配置 API Key。Windows x64 仍处于真机测试阶段。
+**普通用户请优先选择预编译 ZIP。** 使用 Antigravity App 2.34.0 或更新版本，在面板里连接普通版 Chrome。Windows 也可直接使用 Microsoft Edge。Linux 预览版需要单独启用浏览器本地调试，详见下方指南。Mac 的实验性浏览器选项见下方安装说明。用 Google Flow 积分生图和生视频无需另装 Chrome 扩展、申请 OAuth 客户端或配置 API Key。Windows x64 仍处于真机测试阶段。
 
 | Platform | Setup |
 | --- | --- |
-| [macOS 0.5.8](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.5.8) | [Mac 安装与使用 · Mac quick start](FLOW_QUICKSTART.md). The user must grant Antigravity Accessibility access to control Chrome. Manual import remains available without it. |
-| [Windows x64 preview 0.5.8](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.5.8-windows-preview) | [Windows 安装与使用 · Windows quick start](WINDOWS_QUICKSTART.md) and [device checks](WINDOWS_VERIFY.md). Use the Windows ZIP under a standard user account. Its native helpers are unsigned. On Windows 11, the 0.5.1 plugin service submitted one image quoted at zero credits in a signed-in Chats project. It imported the image as a layer in about 52 seconds and reopened it after a service restart. First sign-in, paid generation and automatic return of newly generated videos and music still need device testing. |
+| [macOS 0.5.9](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.5.9) | [Mac 安装与使用 · Mac quick start](FLOW_QUICKSTART.md). The user must grant Antigravity Accessibility access to control Chrome. Manual import remains available without it. |
+| [Windows x64 preview 0.5.9](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.5.9-windows-preview) | [Windows 安装与使用 · Windows quick start](WINDOWS_QUICKSTART.md) and [device checks](WINDOWS_VERIFY.md). Use the Windows ZIP under a standard user account. Its native helpers are unsigned. On Windows 11, the 0.5.1 plugin service submitted one image quoted at zero credits in a signed-in Chats project. It imported the image as a layer in about 52 seconds and reopened it after a service restart. First sign-in, paid generation and automatic return of newly generated videos and music still need device testing. |
+| [Linux preview 0.5.9](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.5.9-linux-preview) | [Linux 安装与使用 · Linux quick start](LINUX_QUICKSTART.md). Use Node.js 22+ and Chrome, Chromium or Edge with local CDP. Updates are manual. |
 
 Use the [release assets](https://github.com/ZSeven-W/craft-flow/releases) for the intended version and platform. Check the asset name and published checksum, when available. Skip the automatically generated source archives for a normal install. If the matching package is missing, report that and keep the current installation intact.
 
@@ -19,10 +20,10 @@ Use the [release assets](https://github.com/ZSeven-W/craft-flow/releases) for th
 
 ## Install and verify the ZIP
 
-For Mac stable (0.5.0–0.5.7) and Windows previews (0.4.6–0.4.8 or 0.5.1–0.5.7), use **Settings → Check for updates**. Older Mac previews and 0.3.6 need a manual ZIP install to switch to stable. Earlier Windows versions also require a manual install.
+For Mac stable (0.5.0–0.5.8) and Windows previews (0.4.6–0.4.8 or 0.5.1–0.5.8), use **Settings → Check for updates**. Older Mac previews and 0.3.6 need a manual ZIP install to switch to stable. Earlier Windows versions also require a manual install.
 
 1. Confirm the target platform. For upgrades, wait for active downloads to finish and back up the previous plugin outside the discovery directory. Keep project data and pending recovery records intact. For a title that previously failed to import, use **Find completed work** in the original project within 7 days of submission.
-2. Extract the package. Copy the complete `craft-flow` folder, with `plugin.json` directly inside, to the [global plugins directory](https://antigravity.google/docs/plugins/). Use `~/.gemini/config/plugins/` on Mac or `%USERPROFILE%\.gemini\config\plugins\` on Windows. Do not merge old and new copies.
+2. Extract the package. Copy the complete `craft-flow` folder, with `plugin.json` directly inside, to the [global plugins directory](https://antigravity.google/docs/plugins/). Use `~/.gemini/config/plugins/` on Mac or Linux, or `%USERPROFILE%\.gemini\config\plugins\` on Windows. Do not merge old and new copies.
 3. In **Customizations → Installed**, check that Craft Flow is enabled. Reopen any old Craft Flow tab. After a server update, restart only the **studio** service under **Craft Flow → MCP** when idle. If a new install is missing, check for duplicate nesting before considering an app restart.
 4. Open **Craft Flow** and choose **Sign in to Google Flow** or **Google Flow** for a recognized project. Verify that image, video and import controls appear. Leave permissions, login, verification, project creation, site terms and generation confirmations to the user. Never request a password, verification code or API key in chat. Do not generate or submit a paid request during installation.
 5. Report what actually ran. A successful package check does not establish that the user's account can sign in or that a generated image or video was imported.
@@ -111,3 +112,7 @@ The stable Mac release contains the Mac ZIP, its offline demo and SHA256.txt. Pa
 ### Windows x64 preview builds
 
 The published Windows preview stays on its own release tag until hardware checks and distribution are resolved. Use Zig 0.15.2 to cross-compile the two x64 helpers from `native/windows` with `npm run build:windows`, then run `npm run package:windows -- .tmp/windows`. This produces a local preview for the current source version. Run the [Windows device checks](WINDOWS_VERIFY.md) on Windows before considering a stable build.
+
+## Build and verify a Linux preview
+
+Run `npm ci`, `npm run build` and `npm run package:linux -- .tmp/linux` in a trusted checkout. Use `npm run package:linux -- --verify .tmp/linux/Craft-Flow-0.5.9-Linux.zip` to recheck the archive. Follow the [Linux quick start](LINUX_QUICKSTART.md) on the target desktop. Keep the debugging port on loopback. For upgrades, replace the old plugin directory as a unit and keep the backup outside the plugins directory.

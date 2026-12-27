@@ -15,9 +15,9 @@
 
 <a id="lyria-4"></a>
 
-## Score a clip with Lyria 4 · Mac 0.5.8 and Windows 0.5.8 preview
+## Score a clip with Lyria 4 · Mac 0.5.9 and Windows 0.5.9 preview
 
-**This section applies to Mac 0.5.8 and Windows 0.5.8 preview. Flow Music works experimentally with Chrome on Mac and with Chrome or Edge on Windows.** Select **Audio** in the sidebar and choose a source in **Audio Studio**.
+**This section applies to Mac 0.5.9 and Windows 0.5.9 preview. Flow Music works experimentally with Chrome on Mac and with Chrome or Edge on Windows.** Select **Audio** in the sidebar and choose a source in **Audio Studio**.
 
 ### Flow Music without an API key
 
@@ -115,7 +115,7 @@ In **Flows → Plaza**, review a pack’s source and options before running it. 
 
 ### Make a pop-out clip from two images
 
-[Mecha sample images](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.8/Craft-Flow-Mecha-Sample.zip)
+[Mecha sample images](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.9/Craft-Flow-Mecha-Sample.zip)
 
 In built-in pack 1.1.0, choose **Workflows → Naked-Eye 3D → Local pair**. Select a background and a transparent foreground PNG, ideally aligned at the same dimensions. Check the preview and run the pack to create a new project with a poster and optional silent video. Choose **Layers** to reuse a project with the lowest visible layer as the background. Only **Extract · API** requests Nano Banana 3.
 
@@ -164,6 +164,6 @@ If the plugin cannot find a tool, check the environment used by the plugin servi
 
 **Why did import fail?** The Google Flow panel accepts PNG, JPEG and WebP up to 6 MiB and MP4 up to 128 MiB. For larger images, use a local path in a tool that accepts one. SVG projects have a 128 MiB disk limit, a 6 MiB per-image limit and a 7,500,000-byte transfer budget for the SVG text after separating large rasters. Simplify very large paths if the SVG still exceeds this budget.
 
-**Missing FFmpeg on Mac?** Mac 0.5.8 also checks `~/.local/bin` for ffmpeg and ffprobe. Keep both executables in the same folder and restart the Craft Flow service. Use **Settings → Copy diagnostics** to check detection.
+**Missing FFmpeg on Mac?** Mac 0.5.9 also checks `~/.local/bin` for ffmpeg and ffprobe. Keep both executables in the same folder and restart the Craft Flow service. Use **Settings → Copy diagnostics** to check detection.
 
 **Why did saving or export fail?** For `UNSUPPORTED_STORAGE`, choose local storage with hard link support. For MP4 export, check that FFmpeg can decode the source. Valid WebM or QuickTime sources can be transcoded. Renaming a damaged clip will not repair it.

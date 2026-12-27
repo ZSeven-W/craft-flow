@@ -91,7 +91,11 @@ export function updatePanel(current: string, esc: (s: string) => string,
     } else if (r?.state === "current") details = r.switching
       ? t("正式版比当前预览版旧，已保留预览版。", "Stable is older. Keeping the current preview.")
       : t("当前已是此渠道的最新版本。", "Up to date on this channel.");
-    else if (r?.state === "error") details = explanation(r.reason);
+    else if (r?.platform === "Linux" && r.reason === "unsupported") {
+      details = t("Linux 预览版需手动更新。请从 GitHub Releases 下载 Linux ZIP，备份旧版后替换插件目录。",
+        "Download the Linux preview ZIP from GitHub Releases. Back up the old plugin folder before replacing it.");
+      actions = "";
+    } else if (r?.state === "error") details = explanation(r.reason);
     if (r?.web) details += t("（版本信息来自 GitHub 发布页）", " (via GitHub Releases)");
     if (phase === "idle" && r?.canSwitch && !r.switching && r.state !== "installed")
       actions += button("stable", t("切换到正式版", "Switch to stable"));
