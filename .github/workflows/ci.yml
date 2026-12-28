@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test-and-package-linux:
     name: Test and package (Linux)
@@ -15,27 +19,32 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: npm
 
+      - name: Install Linux runtime dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install --no-install-recommends -y ffmpeg python3-pil
+
       - name: Install dependencies
         run: npm ci
-
-      - name: Run unit tests
-        run: npm test
 
       - name: Build artifacts
         run: |
           npm run build
           test -f dist/app.html
           test -f dist/server.cjs
+
+      - name: Run unit tests
+        run: npm test
 
       - name: Syntax-check Linux verification script
         run: bash -n scripts/verify-linux.sh
@@ -49,18 +58,18 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: npm
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
 
@@ -72,14 +81,11 @@ jobs:
           npm run build
           test -f dist/app.html
 
-      - name: Install Playwright and Chromium
+      - name: Install Playwright and ensure Google Chrome
         run: |
           python -m pip install --upgrade pip
           python -m pip install playwright
-          python -m playwright install --with-deps chromium
+          command -v google-chrome >/dev/null || python -m playwright install --with-deps chrome
 
       - name: Run Flow UI contract checks
-        run: |
-          python3 scripts/verify-flow-accounts.py
-          python3 scripts/verify-flow-first-run.py
-          python3 scripts/verify-flow-queue.py
+        run: npm run test:ui
