@@ -1760,6 +1760,12 @@ test("createCdpFlowDriver resolves multi-tab connect/useWindow by explicit URL o
       (err) => err.macCode === "CONNECT" && /多个 Google Flow/.test(err.message)
     );
 
+    // Non-canonical / malformed explicit URL must also fail closed instead of probing focus
+    await assert.rejects(
+      driver.run({ op: "connect", url: "not-a-valid-flow-url" }),
+      (err) => err.macCode === "CONNECT" && /多个 Google Flow/.test(err.message)
+    );
+
     // Without explicit URL, uniquely focused tab resolves cleanly
     const byFocus = await driver.run({ op: "useWindow" });
     assert.equal(byFocus.target.tabId, "t2");

@@ -10,6 +10,7 @@ import {
   createCdpFlowDriver,
   readDevToolsActivePort,
 } from "../src/engines/flow-cdp-driver.mjs";
+import { isSnapChromium } from "../src/engines/flow-linux-client.mjs";
 import {
   buildMusicAxTree,
   collectMusicDomMarkers,
@@ -26,7 +27,7 @@ function findBrowserBin() {
       const candidate = path.join(dir, name);
       try {
         fs.accessSync(candidate, fs.constants.X_OK);
-        if (fs.statSync(candidate).isFile()) return candidate;
+        if (fs.statSync(candidate).isFile() && !isSnapChromium(candidate)) return candidate;
       } catch {}
     }
   }
@@ -114,6 +115,7 @@ test(
         ],
         { stdio: "ignore" }
       );
+      chrome.on("error", () => {});
 
       const portEntry = await waitForPortFile(path.join(userDataDir, "DevToolsActivePort"));
       driver = createCdpFlowDriver({

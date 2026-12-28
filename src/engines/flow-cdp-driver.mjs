@@ -12,7 +12,13 @@ import path from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { buildFlowPageScript, HOME_URL_RE, PROJECT_URL_RE } from "./flow-dom-adapter.mjs";
 import { watchFlowOriginal } from "./flow-download.mjs";
-import { defaultLinuxDownloads } from "./flow-linux-client.mjs";
+import {
+  defaultLinuxDownloads,
+  FLATPAK_BROWSER_IDS,
+  flatpakBrowserId,
+  isSnapChromium,
+} from "./flow-linux-client.mjs";
+export { isSnapChromium };
 import { failFlow as fail } from "./flow-mac.mjs";
 import { canonicalProject } from "./flow-mac-start.mjs";
 import { installedLinuxChrome, installedLinuxEdge } from "./runtime-env.mjs";
@@ -21,37 +27,6 @@ const FLOW_HOME = "https://flow.google.com/";
 const FLOW_MUSIC_STUDIO = "https://www.flowmusic.app/session";
 const LOCAL_WS_RE = /^ws:\/\/(?:127\.0\.0\.1|localhost):([1-9]\d{0,4})(\/devtools\/browser\/[\w-]+)$/i;
 const PORT_RE = /^([1-9]\d{0,4})$/;
-const FLATPAK_BROWSER_IDS = ["com.google.Chrome", "org.chromium.Chromium", "com.microsoft.Edge"];
-const FLATPAK_EXPORT_RE = /(?:^|\/)flatpak\/exports\/bin\/(com\.google\.Chrome|org\.chromium\.Chromium|com\.microsoft\.Edge)$/;
-
-export function isSnapChromium(browserBin, {
-  realpath = fs.realpathSync,
-  stat = fs.statSync,
-  readFile = fs.readFileSync,
-} = {}) {
-  if (!browserBin || typeof browserBin !== "string") return false;
-  if (browserBin.startsWith("/snap/")) return true;
-  try {
-    const real = realpath(browserBin);
-    if (real.startsWith("/snap/") || real === "/usr/bin/snap") return true;
-  } catch {}
-  // Ubuntu's transitional /usr/bin/chromium-browser package is a small shell wrapper invoking Snap Chromium.
-  if (path.basename(browserBin) === "chromium-browser") {
-    try {
-      const st = stat(browserBin);
-      if (st.isFile() && st.size > 0 && st.size <= 8192) {
-        const script = readFile(browserBin, "utf8");
-        if (script.startsWith("#!") && /\/snap\/bin\/chromium|\bsnap\s+run\s+chromium\b/.test(script)) return true;
-      }
-    } catch {}
-  }
-  return false;
-}
-
-function flatpakBrowserId(browserBin) {
-  if (!browserBin || typeof browserBin !== "string") return null;
-  return FLATPAK_EXPORT_RE.exec(browserBin)?.[1] || null;
-}
 
 function snapChromiumCommonDir(home, { exists = fs.existsSync } = {}) {
   const standard = path.join(home, "snap", "chromium", "common");
@@ -770,7 +745,7 @@ export function createCdpFlowDriver({
     if (op === "wakeQueue") {
       const conn = await attachExisting(signal);
       if (!conn) return { raised: false, deferred: false };
-      const tabs = await listTabs(conn, signal).catch(() => []);
+      const tabs = await listTabs(conn, signal).catch(() => { signal?.throwIfAborted(); return []; });
       const requestedId = payload.target?.tabId ?? payload.target?.doc ?? payload.ref?.tabId ?? payload.ref?.doc;
       let tab = requestedId ? tabs.find((t) => t.id === requestedId) : null;
       if (!tab && payload.ref?.url) {
@@ -854,12 +829,13 @@ export function createCdpFlowDriver({
       let tab = candidates.length === 1 ? candidates[0] : null;
       if (!tab && candidates.length > 1) {
         const explicitId = payload.target?.tabId ?? payload.target?.doc ?? payload.ref?.tabId ?? payload.ref?.doc;
-        const explicitUrl = canonical(payload.url || payload.ref?.url);
+        const rawExplicitUrl = payload.url || payload.ref?.url;
+        const explicitUrl = canonical(rawExplicitUrl);
         if (explicitId) {
           const idMatches = candidates.filter((t) => t.id === explicitId);
           if (idMatches.length === 1) tab = idMatches[0];
-        } else if (explicitUrl) {
-          const urlMatches = candidates.filter((t) => canonical(t.url) === explicitUrl);
+        } else if (rawExplicitUrl) {
+          const urlMatches = explicitUrl ? candidates.filter((t) => canonical(t.url) === explicitUrl) : [];
           if (urlMatches.length === 1) tab = urlMatches[0];
         } else {
           const states = await Promise.all(

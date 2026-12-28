@@ -256,4 +256,27 @@ test("inspectLinuxDownloads and defaultLinuxDownloads reconcile Snap and Flatpak
   assert.equal(hostInfo.sandbox, "none");
   assert.equal(hostInfo.note, "");
   assert.equal(hostInfo.directory, path.posix.join(fakeHome, "Downloads"));
+
+  // Symlinked or file-backed sandbox Downloads paths must be rejected and fall back to baseDirectory
+  if (process.platform !== "win32") {
+    const decoyDir = path.join(tmp, "decoy");
+    fs.mkdirSync(decoyDir, { recursive: true });
+    fs.mkdirSync(path.dirname(snapDl), { recursive: true });
+    fs.symlinkSync(decoyDir, snapDl, "dir");
+    const symlinkSnap = inspectLinuxDownloads({
+      home: fakeHome,
+      configHome: fakeCfg,
+      browserBin: "/snap/bin/chromium",
+    });
+    assert.equal(symlinkSnap.directory, path.posix.join(fakeHome, "Downloads"));
+
+    fs.mkdirSync(path.dirname(flatpakDl), { recursive: true });
+    fs.writeFileSync(flatpakDl, "not-a-directory");
+    const fileFlatpak = inspectLinuxDownloads({
+      home: fakeHome,
+      configHome: fakeCfg,
+      browserBin: "/var/lib/flatpak/exports/bin/org.chromium.Chromium",
+    });
+    assert.equal(fileFlatpak.directory, path.posix.join(fakeHome, "Downloads"));
+  }
 });

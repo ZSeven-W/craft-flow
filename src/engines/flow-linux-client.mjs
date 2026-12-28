@@ -63,37 +63,46 @@ export function parseXdgUserDirs(configHome, home) {
   return "";
 }
 
-const FLATPAK_EXPORT_RE = /(?:^|\/)flatpak\/exports\/bin\/(com\.google\.Chrome|org\.chromium\.Chromium|com\.microsoft\.Edge)$/;
+export const FLATPAK_BROWSER_IDS = ["com.google.Chrome", "org.chromium.Chromium", "com.microsoft.Edge"];
+export const FLATPAK_EXPORT_RE = /(?:^|\/)flatpak\/exports\/bin\/(com\.google\.Chrome|org\.chromium\.Chromium|com\.microsoft\.Edge)$/;
 
-export function detectLinuxBrowserSandbox(browserBin, {
+export function isSnapChromium(browserBin, {
   realpath = fs.realpathSync,
   stat = fs.statSync,
   readFile = fs.readFileSync,
 } = {}) {
-  if (!browserBin || typeof browserBin !== "string") {
-    return { sandbox: "none", browserId: null };
-  }
-  if (browserBin.startsWith("/snap/")) {
-    return { sandbox: "snap", browserId: "chromium" };
-  }
+  if (!browserBin || typeof browserBin !== "string") return false;
+  if (browserBin.startsWith("/snap/")) return true;
   try {
     const real = realpath(browserBin);
-    if (real.startsWith("/snap/") || real === "/usr/bin/snap") {
-      return { sandbox: "snap", browserId: "chromium" };
-    }
+    if (real.startsWith("/snap/") || real === "/usr/bin/snap") return true;
   } catch {}
+  // Ubuntu's transitional /usr/bin/chromium-browser package is a small shell wrapper invoking Snap Chromium.
   if (path.basename(browserBin) === "chromium-browser") {
     try {
       const st = stat(browserBin);
       if (st.isFile() && st.size > 0 && st.size <= 8192) {
         const script = readFile(browserBin, "utf8");
-        if (script.startsWith("#!") && /\/snap\/bin\/chromium|\bsnap\s+run\s+chromium\b/.test(script)) {
-          return { sandbox: "snap", browserId: "chromium" };
-        }
+        if (script.startsWith("#!") && /\/snap\/bin\/chromium|\bsnap\s+run\s+chromium\b/.test(script)) return true;
       }
     } catch {}
   }
-  const flatpakId = FLATPAK_EXPORT_RE.exec(browserBin)?.[1] || null;
+  return false;
+}
+
+export function flatpakBrowserId(browserBin) {
+  if (!browserBin || typeof browserBin !== "string") return null;
+  return FLATPAK_EXPORT_RE.exec(browserBin)?.[1] || null;
+}
+
+export function detectLinuxBrowserSandbox(browserBin, options = {}) {
+  if (!browserBin || typeof browserBin !== "string") {
+    return { sandbox: "none", browserId: null };
+  }
+  if (isSnapChromium(browserBin, options)) {
+    return { sandbox: "snap", browserId: "chromium" };
+  }
+  const flatpakId = flatpakBrowserId(browserBin);
   if (flatpakId) {
     return { sandbox: "flatpak", browserId: flatpakId };
   }
@@ -104,7 +113,8 @@ export function inspectLinuxDownloads({
   home = os.homedir(),
   configHome = process.env.XDG_CONFIG_HOME || path.join(home, ".config"),
   browserBin = null,
-  exists = fs.existsSync,
+  exists = null,
+  lstat = fs.lstatSync,
   realpath = fs.realpathSync,
   stat = fs.statSync,
   readFile = fs.readFileSync,
@@ -128,18 +138,28 @@ export function inspectLinuxDownloads({
 
   const { sandbox, browserId } = detectLinuxBrowserSandbox(browserBin, { realpath, stat, readFile });
   const candidates = [];
+  const pushCandidate = (raw) => {
+    const cleaned = normalizeLinuxDir(raw);
+    if (cleaned && !candidates.includes(cleaned)) candidates.push(cleaned);
+  };
   if (sandbox === "snap" && home && path.isAbsolute(home)) {
-    candidates.push(
-      path.posix.join(home, "snap", "chromium", "common", "Downloads"),
-      path.posix.join(home, ".snap", "data", "chromium", "common", "Downloads")
-    );
+    pushCandidate(path.posix.join(home, "snap", "chromium", "common", "Downloads"));
+    pushCandidate(path.posix.join(home, ".snap", "data", "chromium", "common", "Downloads"));
   } else if (sandbox === "flatpak" && browserId && home && path.isAbsolute(home)) {
-    candidates.push(path.posix.join(home, ".var", "app", browserId, "Downloads"));
+    pushCandidate(path.posix.join(home, ".var", "app", browserId, "Downloads"));
   }
-  if (baseDirectory) candidates.push(baseDirectory);
+  pushCandidate(baseDirectory);
 
+  const isRealDirectory = exists ?? ((dir) => {
+    try {
+      const st = lstat(dir);
+      return !st.isSymbolicLink() && st.isDirectory();
+    } catch {
+      return false;
+    }
+  });
   const existingSandboxDir = sandbox !== "none"
-    ? candidates.find((dir) => dir !== baseDirectory && exists(dir))
+    ? candidates.find((dir) => dir !== baseDirectory && isRealDirectory(dir))
     : null;
   const directory = existingSandboxDir || baseDirectory;
   const note = sandbox === "snap"
