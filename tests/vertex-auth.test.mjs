@@ -6,10 +6,10 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const VERTEX_MOD = new URL(`file://${path.join(ROOT, "src", "engines", "vertex-auth.mjs")}`).href;
+const VERTEX_MOD = pathToFileURL(path.join(ROOT, "src", "engines", "vertex-auth.mjs")).href;
 
 function runInIsolatedEnv(scriptBody, extraEnv = {}) {
   const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), "cf-vertex-home-"));

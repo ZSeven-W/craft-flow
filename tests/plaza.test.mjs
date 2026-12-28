@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PLAZA_MOD = path.join(ROOT, "src", "engines", "plaza.mjs");
@@ -25,8 +25,8 @@ function runInIsolatedHome(scriptBody, extraEnv = {}) {
     import fs from "node:fs";
     import path from "node:path";
     import assert from "node:assert/strict";
-    import * as plaza from ${JSON.stringify(new URL(`file://${PLAZA_MOD}`).href)};
-    import * as workflows from ${JSON.stringify(new URL(`file://${WORKFLOWS_MOD}`).href)};
+    import * as plaza from ${JSON.stringify(pathToFileURL(PLAZA_MOD).href)};
+    import * as workflows from ${JSON.stringify(pathToFileURL(WORKFLOWS_MOD).href)};
     const DATA_DIR = ${JSON.stringify(dataDir)};
     const HOME_DIR = ${JSON.stringify(tmpHome)};
     ${scriptBody}

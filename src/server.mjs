@@ -199,6 +199,7 @@ const shutdownAbortController = new AbortController();
 let shuttingDown = false;
 const pluginInfo = { name: "craft-flow", version: "0.5.9" };
 let activeCalls = 0;
+const activeCallPromises = new Set();
 const updatePlugin = createUpdater({
   root: path.resolve(typeof __dirname === "string" ? __dirname : path.dirname(process.argv[1]), ".."),
   current: pluginInfo.version,
@@ -417,9 +418,9 @@ function assertStudioStorageReady(targetProjectId = null) {
   }
 }
 
-function saveIngredients(list) {
+function saveIngredients(list, { preCommitCheck = null } = {}) {
   assertStudioStorageReady();
-  atomicWriteJson(INGREDIENTS_FILE, list);
+  atomicWriteJson(INGREDIENTS_FILE, list, undefined, { preCommitCheck });
   return list;
 }
 
@@ -438,7 +439,7 @@ function mutateIngredients(mutatorFn) {
     const result = mutatorFn(list);
     const next = Array.isArray(result) ? result : list;
     assertOwned();
-    saveIngredients(next);
+    saveIngredients(next, { preCommitCheck: assertOwned });
     return next;
   } finally {
     releaseIngLock();
@@ -2840,6 +2841,11 @@ function buildWorkflowPrimitives() {
       const outPath = path.join(pDir, `wf_vid_${stamp}.mp4`);
       const reqProvider = args.provider || "kinetic";
       const reqOp = args.operation === "extend" || args.operation === "edit" ? args.operation : "generate";
+      if (reqOp !== "generate" && reqProvider !== "omni") {
+        throw new Error(
+          `video.generate operation "${reqOp}" requires explicit provider: "omni" (got "${reqProvider}"). Refusing to escalate from local/default provider to paid Omni 1.2 Flash.`
+        );
+      }
       const prevInteractionId =
         typeof args.previousInteractionId === "string" && args.previousInteractionId.trim()
           ? args.previousInteractionId.trim()
@@ -2849,12 +2855,18 @@ function buildWorkflowPrimitives() {
           ? path.resolve(expandHome(args.sourceVideoPath))
           : null;
       const resolvedIngredients = Array.isArray(args.ingredients)
-        ? args.ingredients
+        ? args.ingredients.map((ing, i) => {
+            if (!ing || typeof ing !== "object" || Array.isArray(ing) || typeof ing.path !== "string" || !ing.path.trim()) {
+              throw new Error(`ingredients[${i}] must be an object with a non-empty string path.`);
+            }
+            return { ...ing, path: path.resolve(expandHome(ing.path.trim())) };
+          })
         : args.useIngredients === true
           ? getActiveIngredients(true)
           : undefined;
       const resolvedResolution =
         typeof args.resolution === "string" && args.resolution.trim() ? args.resolution.trim() : undefined;
+      const reqDurationSec = Number(args.durationSeconds ?? args.durationSec) || (reqProvider === "kinetic" ? 4 : 5);
       const res = await generateStudioVideo(CONFIG_FILE, {
         project,
         provider: reqProvider,
@@ -2867,7 +2879,7 @@ function buildWorkflowPrimitives() {
         sourceVideoPath: resolvedSourceVideo,
         ...(resolvedResolution !== undefined ? { resolution: resolvedResolution } : {}),
         aspectRatio: args.aspectRatio || "16:9",
-        durationSeconds: Number(args.durationSeconds) || 4,
+        durationSeconds: reqDurationSec,
         motion: args.motion || "orbit",
         outPath,
         workDir: pDir,
@@ -2885,7 +2897,7 @@ function buildWorkflowPrimitives() {
           : {}),
         ...(res.resolution || resolvedResolution ? { resolution: res.resolution || resolvedResolution } : {}),
         path: res.outPath,
-        durationSec: res.durationSec || 4,
+        durationSec: res.durationSec || reqDurationSec,
         createdAt: new Date().toISOString(),
       };
       const committed = commitProject(
@@ -2899,6 +2911,11 @@ function buildWorkflowPrimitives() {
         project: committed,
         path: res.outPath,
         videoPath: res.outPath,
+        ...(res.interactionId ? { interactionId: res.interactionId } : {}),
+        durationSec: clip.durationSec,
+        provider: res.provider,
+        operation: clip.operation,
+        ...(clip.resolution ? { resolution: clip.resolution } : {}),
         outputs: [{ kind: "video", label: `Video (${res.provider})`, path: res.outPath }],
       };
     },
@@ -4036,6 +4053,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
     return { structuredContent: status, content: [{ type: "text", text: "Craft Flow update · " + status.state }] };
   }
   activeCalls++;
+  let finishCall;
+  const callDone = new Promise((resolve) => {
+    finishCall = resolve;
+  });
+  activeCallPromises.add(callDone);
   try {
     // Centralized fail-closed storage preflight (including resolved target project dir!) BEFORE any billable AI call or file write!
     if (requiresWritableHardlinkStorage(name, args)) {
@@ -4796,6 +4818,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
         list = loadIngredients();
       } else if (action === "add") {
         let absPath = "";
+        let createdFromDataUrl = false;
         if (args.imagePath) {
           absPath = path.resolve(expandHome(args.imagePath));
           if (!fs.existsSync(absPath)) throw new Error(`参考图不存在：${args.imagePath}`);
@@ -4807,22 +4830,32 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
           const ext = dec.mimeType.includes("jpeg") ? ".jpg" : dec.mimeType.includes("webp") ? ".webp" : ".png";
           absPath = path.join(ingDir, `${sanitizeSlug(args.name || "ref")}_${Date.now().toString(36)}${ext}`);
           fs.writeFileSync(absPath, dec.buffer);
+          createdFromDataUrl = true;
         } else {
           throw new Error("请提供 imagePath 或 dataUrl。");
         }
-        const dims = readImageDimensions(absPath);
-        const item = {
-          id: `ing_${Date.now().toString(36)}_${crypto.randomBytes(2).toString("hex")}`,
-          name: args.name?.trim() || path.basename(absPath, path.extname(absPath)),
-          role: args.role || "character",
-          notes: args.notes || "",
-          path: absPath,
-          width: dims.width,
-          height: dims.height,
-          active: args.active !== false,
-          createdAt: new Date().toISOString(),
-        };
-        list = mutateIngredients((current) => [item, ...current].slice(0, 60));
+        try {
+          const dims = readImageDimensions(absPath);
+          const item = {
+            id: `ing_${Date.now().toString(36)}_${crypto.randomBytes(2).toString("hex")}`,
+            name: args.name?.trim() || path.basename(absPath, path.extname(absPath)),
+            role: args.role || "character",
+            notes: args.notes || "",
+            path: absPath,
+            width: dims.width,
+            height: dims.height,
+            active: args.active !== false,
+            createdAt: new Date().toISOString(),
+          };
+          list = mutateIngredients((current) => [item, ...current].slice(0, 60));
+        } catch (err) {
+          if (createdFromDataUrl && absPath) {
+            try {
+              fs.unlinkSync(absPath);
+            } catch {}
+          }
+          throw err;
+        }
       } else if (action === "toggle" || action === "update") {
         list = mutateIngredients((current) => {
           const target = current.find((i) => (args.id && i.id === args.id) || (args.name && i.name === args.name));
@@ -7035,6 +7068,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
     };
   } finally {
     activeCalls--;
+    activeCallPromises.delete(callDone);
+    finishCall();
   }
 });
 
@@ -7049,7 +7084,7 @@ async function main() {
     shutdownAbortController.abort(new Error(`Server shutting down (${sig})`));
     const forceTimer = setTimeout(() => process.exit(0), 2000);
     forceTimer.unref?.();
-    const tasksToDrain = [];
+    const tasksToDrain = [...activeCallPromises];
     if (activeMediaTarget) {
       tasksToDrain.push(mediaMonitor.take(activeMediaTarget.projectId, activeMediaTarget.id).catch(() => {}));
       activeMediaTarget = null;

@@ -33492,10 +33492,25 @@ function assertExternalL1AllowedPath(rawPath, { allowedInputPaths, allowedDirs, 
 }
 function enforceExternalL1InputBoundaries(pack, resolvedArgs, allowedInputPaths, allowedDirs) {
   if (pack.source === "builtin") return;
-  const pathFields = ["imagePath", "startImagePath", "endImagePath", "bgmPath", "voicePath"];
+  const pathFields = ["imagePath", "startImagePath", "endImagePath", "sourceVideoPath", "bgmPath", "voicePath"];
   for (const f of pathFields) {
     if (resolvedArgs[f]) {
       assertExternalL1AllowedPath(resolvedArgs[f], { allowedInputPaths, allowedDirs, fieldName: f });
+    }
+  }
+  if (Array.isArray(resolvedArgs.ingredients)) {
+    for (let i = 0; i < resolvedArgs.ingredients.length; i++) {
+      const ing = resolvedArgs.ingredients[i];
+      if (!ing || typeof ing !== "object" || Array.isArray(ing) || typeof ing.path !== "string" || !ing.path.trim()) {
+        throw new Error(
+          `\u5B89\u5168\u62E6\u622A\uFF1A\u5916\u90E8\u58F0\u660E\u5F0F\u5DE5\u4F5C\u6D41\u53C2\u6570 ingredients[${i}].path \u65E0\u6548\uFF08\u5FC5\u987B\u4E3A\u5305\u542B\u975E\u7A7A\u5B57\u7B26\u4E32 path \u5B57\u6BB5\u7684\u5BF9\u8C61\uFF09\u3002`
+        );
+      }
+      assertExternalL1AllowedPath(ing.path, {
+        allowedInputPaths,
+        allowedDirs,
+        fieldName: `ingredients[${i}].path`
+      });
     }
   }
   if (Array.isArray(resolvedArgs.clips)) {
@@ -33673,7 +33688,7 @@ function preflightFlowPack({ pack, rawInputs = {}, dataDir, prepareSnapshot = fa
   for (const def of pack.inputs || []) {
     const hasExplicitRaw = Object.prototype.hasOwnProperty.call(rawInputs || {}, def.id) && rawInputs[def.id] !== void 0 && rawInputs[def.id] !== null && String(rawInputs[def.id]).trim() !== "";
     let val;
-    if (def.type === "image" && isExternal) {
+    if ((def.type === "image" || def.type === "video") && isExternal) {
       val = hasExplicitRaw ? rawInputs[def.id] : "";
     } else {
       val = rawInputs[def.id] !== void 0 ? rawInputs[def.id] : def.default;
@@ -33710,7 +33725,7 @@ function preflightFlowPack({ pack, rawInputs = {}, dataDir, prepareSnapshot = fa
     if (def.required && (val === void 0 || val === null || typeof val !== "boolean" && String(val).trim() === "")) {
       throw new Error(`\u5DE5\u4F5C\u6D41\u300C${pack.zhName}\u300D\u7F3A\u5C11\u5FC5\u586B\u53C2\u6570\uFF1A${def.label} (${def.id})`);
     }
-    if (def.type === "image" && typeof val === "string" && val.trim() && (!isExternal || hasExplicitRaw)) {
+    if ((def.type === "image" || def.type === "video") && typeof val === "string" && val.trim() && (!isExternal || hasExplicitRaw)) {
       const abs = import_node_path11.default.resolve(expandHomeSimple(val));
       allowedInputPaths.add(abs);
       try {
@@ -43919,6 +43934,7 @@ var shutdownAbortController = new AbortController();
 var shuttingDown = false;
 var pluginInfo = { name: "craft-flow", version: "0.5.9" };
 var activeCalls = 0;
+var activeCallPromises = /* @__PURE__ */ new Set();
 var updatePlugin = createUpdater({
   root: import_node_path32.default.resolve(typeof __dirname === "string" ? __dirname : import_node_path32.default.dirname(process.argv[1]), ".."),
   current: pluginInfo.version,
@@ -44138,9 +44154,9 @@ function assertStudioStorageReady(targetProjectId = null) {
     }
   }
 }
-function saveIngredients(list) {
+function saveIngredients(list, { preCommitCheck = null } = {}) {
   assertStudioStorageReady();
-  atomicWriteJson(INGREDIENTS_FILE, list);
+  atomicWriteJson(INGREDIENTS_FILE, list, void 0, { preCommitCheck });
   return list;
 }
 function mutateIngredients(mutatorFn) {
@@ -44158,7 +44174,7 @@ function mutateIngredients(mutatorFn) {
     const result = mutatorFn(list);
     const next = Array.isArray(result) ? result : list;
     assertOwned();
-    saveIngredients(next);
+    saveIngredients(next, { preCommitCheck: assertOwned });
     return next;
   } finally {
     releaseIngLock();
@@ -46373,10 +46389,21 @@ function buildWorkflowPrimitives() {
       const outPath = import_node_path32.default.join(pDir, `wf_vid_${stamp}.mp4`);
       const reqProvider = args.provider || "kinetic";
       const reqOp = args.operation === "extend" || args.operation === "edit" ? args.operation : "generate";
+      if (reqOp !== "generate" && reqProvider !== "omni") {
+        throw new Error(
+          `video.generate operation "${reqOp}" requires explicit provider: "omni" (got "${reqProvider}"). Refusing to escalate from local/default provider to paid Omni 1.2 Flash.`
+        );
+      }
       const prevInteractionId = typeof args.previousInteractionId === "string" && args.previousInteractionId.trim() ? args.previousInteractionId.trim() : null;
       const resolvedSourceVideo = typeof args.sourceVideoPath === "string" && args.sourceVideoPath.trim() ? import_node_path32.default.resolve(expandHome2(args.sourceVideoPath)) : null;
-      const resolvedIngredients = Array.isArray(args.ingredients) ? args.ingredients : args.useIngredients === true ? getActiveIngredients(true) : void 0;
+      const resolvedIngredients = Array.isArray(args.ingredients) ? args.ingredients.map((ing, i) => {
+        if (!ing || typeof ing !== "object" || Array.isArray(ing) || typeof ing.path !== "string" || !ing.path.trim()) {
+          throw new Error(`ingredients[${i}] must be an object with a non-empty string path.`);
+        }
+        return { ...ing, path: import_node_path32.default.resolve(expandHome2(ing.path.trim())) };
+      }) : args.useIngredients === true ? getActiveIngredients(true) : void 0;
       const resolvedResolution = typeof args.resolution === "string" && args.resolution.trim() ? args.resolution.trim() : void 0;
+      const reqDurationSec = Number(args.durationSeconds ?? args.durationSec) || (reqProvider === "kinetic" ? 4 : 5);
       const res = await generateStudioVideo(CONFIG_FILE, {
         project,
         provider: reqProvider,
@@ -46389,7 +46416,7 @@ function buildWorkflowPrimitives() {
         sourceVideoPath: resolvedSourceVideo,
         ...resolvedResolution !== void 0 ? { resolution: resolvedResolution } : {},
         aspectRatio: args.aspectRatio || "16:9",
-        durationSeconds: Number(args.durationSeconds) || 4,
+        durationSeconds: reqDurationSec,
         motion: args.motion || "orbit",
         outPath,
         workDir: pDir,
@@ -46405,7 +46432,7 @@ function buildWorkflowPrimitives() {
         ...res.previousInteractionId || prevInteractionId ? { previousInteractionId: res.previousInteractionId || prevInteractionId } : {},
         ...res.resolution || resolvedResolution ? { resolution: res.resolution || resolvedResolution } : {},
         path: res.outPath,
-        durationSec: res.durationSec || 4,
+        durationSec: res.durationSec || reqDurationSec,
         createdAt: (/* @__PURE__ */ new Date()).toISOString()
       };
       const committed = commitProject(
@@ -46419,6 +46446,11 @@ function buildWorkflowPrimitives() {
         project: committed,
         path: res.outPath,
         videoPath: res.outPath,
+        ...res.interactionId ? { interactionId: res.interactionId } : {},
+        durationSec: clip.durationSec,
+        provider: res.provider,
+        operation: clip.operation,
+        ...clip.resolution ? { resolution: clip.resolution } : {},
         outputs: [{ kind: "video", label: `Video (${res.provider})`, path: res.outPath }]
       };
     },
@@ -47580,6 +47612,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
     return { structuredContent: status, content: [{ type: "text", text: "Craft Flow update \xB7 " + status.state }] };
   }
   activeCalls++;
+  let finishCall;
+  const callDone = new Promise((resolve) => {
+    finishCall = resolve;
+  });
+  activeCallPromises.add(callDone);
   try {
     if (requiresWritableHardlinkStorage(name, args)) {
       const targetProjId = typeof args?.projectId === "string" && args.projectId.trim() || typeof args?.project?.id === "string" && args.project.id.trim() || null;
@@ -48278,6 +48315,7 @@ ${summarizeProjectMarkdown(committed, manifest)}` }],
         list = loadIngredients();
       } else if (action === "add") {
         let absPath = "";
+        let createdFromDataUrl = false;
         if (args.imagePath) {
           absPath = import_node_path32.default.resolve(expandHome2(args.imagePath));
           if (!import_node_fs31.default.existsSync(absPath)) throw new Error(`\u53C2\u8003\u56FE\u4E0D\u5B58\u5728\uFF1A${args.imagePath}`);
@@ -48289,22 +48327,33 @@ ${summarizeProjectMarkdown(committed, manifest)}` }],
           const ext = dec.mimeType.includes("jpeg") ? ".jpg" : dec.mimeType.includes("webp") ? ".webp" : ".png";
           absPath = import_node_path32.default.join(ingDir, `${sanitizeSlug(args.name || "ref")}_${Date.now().toString(36)}${ext}`);
           import_node_fs31.default.writeFileSync(absPath, dec.buffer);
+          createdFromDataUrl = true;
         } else {
           throw new Error("\u8BF7\u63D0\u4F9B imagePath \u6216 dataUrl\u3002");
         }
-        const dims = readImageDimensions(absPath);
-        const item = {
-          id: `ing_${Date.now().toString(36)}_${import_node_crypto22.default.randomBytes(2).toString("hex")}`,
-          name: args.name?.trim() || import_node_path32.default.basename(absPath, import_node_path32.default.extname(absPath)),
-          role: args.role || "character",
-          notes: args.notes || "",
-          path: absPath,
-          width: dims.width,
-          height: dims.height,
-          active: args.active !== false,
-          createdAt: (/* @__PURE__ */ new Date()).toISOString()
-        };
-        list = mutateIngredients((current) => [item, ...current].slice(0, 60));
+        try {
+          const dims = readImageDimensions(absPath);
+          const item = {
+            id: `ing_${Date.now().toString(36)}_${import_node_crypto22.default.randomBytes(2).toString("hex")}`,
+            name: args.name?.trim() || import_node_path32.default.basename(absPath, import_node_path32.default.extname(absPath)),
+            role: args.role || "character",
+            notes: args.notes || "",
+            path: absPath,
+            width: dims.width,
+            height: dims.height,
+            active: args.active !== false,
+            createdAt: (/* @__PURE__ */ new Date()).toISOString()
+          };
+          list = mutateIngredients((current) => [item, ...current].slice(0, 60));
+        } catch (err) {
+          if (createdFromDataUrl && absPath) {
+            try {
+              import_node_fs31.default.unlinkSync(absPath);
+            } catch {
+            }
+          }
+          throw err;
+        }
       } else if (action === "toggle" || action === "update") {
         list = mutateIngredients((current) => {
           const target = current.find((i) => args.id && i.id === args.id || args.name && i.name === args.name);
@@ -50293,6 +50342,8 @@ ${committed2.blueprint.items.map((it) => `- [${it.id}] ${it.name} (${it.category
     };
   } finally {
     activeCalls--;
+    activeCallPromises.delete(callDone);
+    finishCall();
   }
 });
 async function main() {
@@ -50305,7 +50356,7 @@ async function main() {
     shutdownAbortController.abort(new Error(`Server shutting down (${sig2})`));
     const forceTimer = setTimeout(() => process.exit(0), 2e3);
     forceTimer.unref?.();
-    const tasksToDrain = [];
+    const tasksToDrain = [...activeCallPromises];
     if (activeMediaTarget) {
       tasksToDrain.push(mediaMonitor.take(activeMediaTarget.projectId, activeMediaTarget.id).catch(() => {
       }));

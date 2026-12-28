@@ -1151,10 +1151,25 @@ function assertExternalL1AllowedPath(rawPath, { allowedInputPaths, allowedDirs, 
 
 function enforceExternalL1InputBoundaries(pack, resolvedArgs, allowedInputPaths, allowedDirs) {
   if (pack.source === "builtin") return;
-  const pathFields = ["imagePath", "startImagePath", "endImagePath", "bgmPath", "voicePath"];
+  const pathFields = ["imagePath", "startImagePath", "endImagePath", "sourceVideoPath", "bgmPath", "voicePath"];
   for (const f of pathFields) {
     if (resolvedArgs[f]) {
       assertExternalL1AllowedPath(resolvedArgs[f], { allowedInputPaths, allowedDirs, fieldName: f });
+    }
+  }
+  if (Array.isArray(resolvedArgs.ingredients)) {
+    for (let i = 0; i < resolvedArgs.ingredients.length; i++) {
+      const ing = resolvedArgs.ingredients[i];
+      if (!ing || typeof ing !== "object" || Array.isArray(ing) || typeof ing.path !== "string" || !ing.path.trim()) {
+        throw new Error(
+          `安全拦截：外部声明式工作流参数 ingredients[${i}].path 无效（必须为包含非空字符串 path 字段的对象）。`
+        );
+      }
+      assertExternalL1AllowedPath(ing.path, {
+        allowedInputPaths,
+        allowedDirs,
+        fieldName: `ingredients[${i}].path`,
+      });
     }
   }
   if (Array.isArray(resolvedArgs.clips)) {
@@ -1357,7 +1372,7 @@ export function preflightFlowPack({ pack, rawInputs = {}, dataDir, prepareSnapsh
       rawInputs[def.id] !== null &&
       String(rawInputs[def.id]).trim() !== "";
     let val;
-    if (def.type === "image" && isExternal) {
+    if ((def.type === "image" || def.type === "video") && isExternal) {
       val = hasExplicitRaw ? rawInputs[def.id] : "";
     } else {
       val = rawInputs[def.id] !== undefined ? rawInputs[def.id] : def.default;
@@ -1394,7 +1409,7 @@ export function preflightFlowPack({ pack, rawInputs = {}, dataDir, prepareSnapsh
     if (def.required && (val === undefined || val === null || (typeof val !== "boolean" && String(val).trim() === ""))) {
       throw new Error(`工作流「${pack.zhName}」缺少必填参数：${def.label} (${def.id})`);
     }
-    if (def.type === "image" && typeof val === "string" && val.trim() && (!isExternal || hasExplicitRaw)) {
+    if ((def.type === "image" || def.type === "video") && typeof val === "string" && val.trim() && (!isExternal || hasExplicitRaw)) {
       const abs = path.resolve(expandHomeSimple(val));
       allowedInputPaths.add(abs);
       try {
