@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { acquirePackLock, executeFlowPack, preflightFlowPack } from "../src/engines/workflows.mjs";
+import { acquirePackLock, executeFlowPack } from "../src/engines/workflows.mjs";
 import { inspectIsoBmffStructure } from "../src/engines/media-verify.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -133,17 +133,18 @@ test("ingredients.json mutations acquire pack lock and reject concurrent writers
   }
 });
 
-test("external L1 packs block unauthorized sourceVideoPath and ingredients[i].path while allowing explicit video inputs", async () => {
+test("external L1 packs block unauthorized sourceVideoPath and ingredients[i].path while allowing prior step outputs", async () => {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "cf-l1-boundary-"));
   const dataDir = path.join(tmpRoot, "data");
   const projId = "proj_l1_test";
-  fs.mkdirSync(path.join(dataDir, "projects", projId), { recursive: true });
+  const projDir = path.join(dataDir, "projects", projId);
+  fs.mkdirSync(projDir, { recursive: true });
   const secretVideo = path.join(tmpRoot, "secret.mp4");
   const secretImg = path.join(tmpRoot, "secret.png");
-  const userVideo = path.join(tmpRoot, "user_input.mp4");
+  const priorStepVideo = path.join(projDir, "prior_clip.mp4");
   fs.writeFileSync(secretVideo, "secret");
   fs.writeFileSync(secretImg, "secret");
-  fs.writeFileSync(userVideo, "user");
+  fs.writeFileSync(priorStepVideo, "ok");
 
   const basePack = {
     id: "ext-l1-test",
@@ -154,7 +155,7 @@ test("external L1 packs block unauthorized sourceVideoPath and ingredients[i].pa
     projectScope: "new",
     valid: true,
     dir: path.join(tmpRoot, "pack"),
-    inputs: [{ id: "srcVid", label: "Source Video", type: "video", required: false }],
+    inputs: [],
   };
 
   try {
@@ -212,41 +213,29 @@ test("external L1 packs block unauthorized sourceVideoPath and ingredients[i].pa
       /ingredients\[0\]\.path/
     );
 
-    // 4. External manifest default for type:"video" MUST NOT smuggle path into allowedInputPaths
-    const smuggledPrep = preflightFlowPack({
-      pack: {
-        ...basePack,
-        inputs: [{ id: "srcVid", label: "Source Video", type: "video", default: secretVideo }],
-      },
-      rawInputs: {},
-      dataDir,
-    });
-    assert.equal(smuggledPrep.allowedInputPaths.size, 0, "external video input default must not be allowlisted");
-
-    // 5. Explicit user-supplied type:"video" input MUST be allowlisted and succeed
+    // 4. Legitimate sourceVideoPath produced inside projectDir by a prior step MUST be allowed
     let seenSourceVideo = null;
     await executeFlowPack({
       pack: {
         ...basePack,
         steps: [
-          {
-            id: "s1",
-            action: "video.generate",
-            args: { sourceVideoPath: "{{inputs.srcVid}}" },
-          },
+          { id: "s1", action: "video.generate", args: { prompt: "seed" } },
+          { id: "s2", action: "video.generate", args: { sourceVideoPath: "{{steps.s1.videoPath}}" } },
         ],
       },
-      rawInputs: { srcVid: userVideo },
+      rawInputs: {},
       dataDir,
       project: { id: projId, title: "Test" },
       primitives: {
         "video.generate": async ({ args }) => {
-          seenSourceVideo = args.sourceVideoPath;
-          return { path: path.join(dataDir, "projects", projId, "out.mp4") };
+          if (args.sourceVideoPath) {
+            seenSourceVideo = args.sourceVideoPath;
+          }
+          return { path: priorStepVideo, videoPath: priorStepVideo };
         },
       },
     });
-    assert.equal(seenSourceVideo, userVideo);
+    assert.equal(seenSourceVideo, priorStepVideo);
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }

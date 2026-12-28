@@ -1372,7 +1372,7 @@ export function preflightFlowPack({ pack, rawInputs = {}, dataDir, prepareSnapsh
       rawInputs[def.id] !== null &&
       String(rawInputs[def.id]).trim() !== "";
     let val;
-    if ((def.type === "image" || def.type === "video") && isExternal) {
+    if (def.type === "image" && isExternal) {
       val = hasExplicitRaw ? rawInputs[def.id] : "";
     } else {
       val = rawInputs[def.id] !== undefined ? rawInputs[def.id] : def.default;
@@ -1409,7 +1409,7 @@ export function preflightFlowPack({ pack, rawInputs = {}, dataDir, prepareSnapsh
     if (def.required && (val === undefined || val === null || (typeof val !== "boolean" && String(val).trim() === ""))) {
       throw new Error(`工作流「${pack.zhName}」缺少必填参数：${def.label} (${def.id})`);
     }
-    if ((def.type === "image" || def.type === "video") && typeof val === "string" && val.trim() && (!isExternal || hasExplicitRaw)) {
+    if (def.type === "image" && typeof val === "string" && val.trim() && (!isExternal || hasExplicitRaw)) {
       const abs = path.resolve(expandHomeSimple(val));
       allowedInputPaths.add(abs);
       try {

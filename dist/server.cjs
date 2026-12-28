@@ -33688,7 +33688,7 @@ function preflightFlowPack({ pack, rawInputs = {}, dataDir, prepareSnapshot = fa
   for (const def of pack.inputs || []) {
     const hasExplicitRaw = Object.prototype.hasOwnProperty.call(rawInputs || {}, def.id) && rawInputs[def.id] !== void 0 && rawInputs[def.id] !== null && String(rawInputs[def.id]).trim() !== "";
     let val;
-    if ((def.type === "image" || def.type === "video") && isExternal) {
+    if (def.type === "image" && isExternal) {
       val = hasExplicitRaw ? rawInputs[def.id] : "";
     } else {
       val = rawInputs[def.id] !== void 0 ? rawInputs[def.id] : def.default;
@@ -33725,7 +33725,7 @@ function preflightFlowPack({ pack, rawInputs = {}, dataDir, prepareSnapshot = fa
     if (def.required && (val === void 0 || val === null || typeof val !== "boolean" && String(val).trim() === "")) {
       throw new Error(`\u5DE5\u4F5C\u6D41\u300C${pack.zhName}\u300D\u7F3A\u5C11\u5FC5\u586B\u53C2\u6570\uFF1A${def.label} (${def.id})`);
     }
-    if ((def.type === "image" || def.type === "video") && typeof val === "string" && val.trim() && (!isExternal || hasExplicitRaw)) {
+    if (def.type === "image" && typeof val === "string" && val.trim() && (!isExternal || hasExplicitRaw)) {
       const abs = import_node_path11.default.resolve(expandHomeSimple(val));
       allowedInputPaths.add(abs);
       try {
