@@ -4,6 +4,11 @@ import { App, applyDocumentTheme, applyHostStyleVariables } from "@modelcontextp
 import { diagnosticText } from "./diagnostics";
 import { flowStudioPanel } from "./flow-studio";
 import { updatePanel } from "./plugin-update";
+import {
+  applySettingsModalScroll,
+  bindSettingsHeaderControls,
+  renderSettingsHeaderControls,
+} from "./settings-header";
 import { assembleAudioPreview, MAX_AUDIO_PREVIEW_BYTES } from "../audio-preview.mjs";
 import { accountControls, googleIcon } from "./google-account";
 import { bindGoogleFlow, flowAction, flowHeader, importFlowFile } from "./google-flow";
@@ -403,7 +408,7 @@ const state = {
   // Modal state
   modal: null as
     | null
-    | { kind: "settings" }
+    | { kind: "settings"; section?: "api" }
     | { kind: "account" }
     | { kind: "flowStudio" }
     | { kind: "flowTasks"; data?:TaskList; failed?:boolean; opening?:boolean }
@@ -1314,6 +1319,7 @@ const ICONS = {
   download: `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v7.5M5 7.5L8 10.5l3-3M3 13h10"/></svg>`,
   reset: `<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6A5 5 0 1 1 4 11M3.5 3v3h3"/></svg>`,
   close: `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>`,
+  settings: `<svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="2.2"/><path d="M6.7 1.8h2.6l.4 1.6a4.8 4.8 0 0 1 1.1.6l1.5-.6 1.3 2.2-1.2 1a5 5 0 0 1 0 1.4l1.2 1-1.3 2.2-1.5-.6a4.8 4.8 0 0 1-1.1.6l-.4 1.6H6.7l-.4-1.6a4.8 4.8 0 0 1-1.1-.6l-1.5.6-1.3-2.2 1.2-1a5 5 0 0 1 0-1.4l-1.2-1 1.3-2.2 1.5.6a4.8 4.8 0 0 1 1.1-.6l.4-1.6Z"/></svg>`,
 };
 
 // ============================================================================
@@ -3143,8 +3149,8 @@ function getPanelHost(): PanelHost {
       renderModal();
       bindModalEvents();
     },
-    openSettingsModal: () => {
-      state.modal = { kind: "settings" };
+    openSettingsModal: (section?: "api") => {
+      state.modal = section ? { kind: "settings", section } : { kind: "settings" };
       renderModal();
       bindModalEvents();
     },
@@ -3479,11 +3485,15 @@ function renderHeader(): string {
             ? `<button class="cf-chip is-active" id="btn-retry-save" title="${esc(state.saveErrorMsg || t("点击重试保存", "Click to retry saving"))}" style="border-color:rgba(232,84,50,0.65);color:var(--cf-accent-hover);">${t("未保存 · 重试", "Unsaved · Retry")}</button>`
             : ""
         }
-        <button class="cf-api-pill" id="btn-api-settings" title="${apiReady ? t("生成服务设置", "AI generation settings") + " · " + esc(state.apiStatus.source) : t("可选的 API 设置。使用 Google Flow 时可跳过。", "Optional API settings. Google Flow works without these.")}">
-          ${apiReady ? '<span class="cf-dot-status is-ready"></span>' : ""}
-          <span>${apiReady ? (state.apiStatus.effectiveAuthMode === "vertex_adc" ? "Vertex AI" : "API") : t("设置", "Settings")}</span>
-          <span id="cf-update-badge">${updates.badge()}</span>
-        </button>
+        ${renderSettingsHeaderControls({
+          apiReady,
+          effectiveAuthMode: state.apiStatus.effectiveAuthMode,
+          source: state.apiStatus.source,
+          updateBadge: updates.badge(),
+          settingsIcon: ICONS.settings,
+          esc,
+          t,
+        })}
         ${flowHeader(studio.headerLabel())}
         ${
           state.canUpdateContext
@@ -4721,6 +4731,7 @@ function renderModal() {
           <button type="button" class="cf-chip" id="btn-cf-diagnostics">${t("复制诊断信息","Copy diagnostics")}</button>
           <span role="status"></span><textarea readonly hidden class="mono" rows="8" aria-label="${t("诊断信息","Diagnostics")}"></textarea>
         </section>
+        <section id="cf-settings-api" style="display:flex;flex-direction:column;gap:10px;">
         <strong>${t("AI 生成服务", "AI generation settings")}</strong>
         <div style="font-size:12px;color:var(--cf-text-2);">
           ${t("当前生效通道", "Active Channel")}: <strong>${state.apiStatus.effectiveAuthMode === "vertex_adc" ? "Vertex AI (ADC)" : "Gemini API Key"}</strong> (${state.apiStatus.configured ? t("已就绪", "Ready") : (state.apiStatus as any).baseUrlInvalid ? t("已暂停（Base URL 无效）", "Paused (Invalid Base URL)") : t("未配置", "Unconfigured")} · ${t("来源", "Source")}: <span class="mono">${esc(state.apiStatus.source)}</span>)<br/>
@@ -4811,6 +4822,7 @@ function renderModal() {
           </div>
         </div>
         ${setupStatus(state.flowSetup)}
+        </section>
         ${depBlock}
         ${google.settings()}
         <div class="cf-modal-foot">
@@ -5007,6 +5019,7 @@ function renderModal() {
   }
 
   host.innerHTML = `<div class="cf-modal-backdrop" id="cf-modal-backdrop">${content}</div>`;
+  applySettingsModalScroll(state.modal, document);
 }
 
 // ============================================================================
@@ -5186,10 +5199,13 @@ function bindEvents() {
     }
   });
 
-  document.getElementById("btn-api-settings")?.addEventListener("click", () => {
-    state.modal = { kind: "settings" };
-    renderModal();
-    bindModalEvents();
+  bindSettingsHeaderControls({
+    doc: document,
+    openSettings: (section) => {
+      state.modal = section ? { kind: "settings", section } : { kind: "settings" };
+      renderModal();
+      bindModalEvents();
+    },
   });
 
   document.getElementById("btn-header-export")?.addEventListener("click", () => {

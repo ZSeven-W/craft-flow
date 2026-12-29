@@ -26,7 +26,7 @@ export interface PanelHost {
   setPointerEditing?: (active: boolean) => void;
   markDirtyNow?: (includeSvg?: boolean) => void;
   openSourceModal?: (data: any) => void;
-  openSettingsModal?: () => void;
+  openSettingsModal?: (section?: "api") => void;
   openConfirmModal?: (opts: { title: string; message: string; confirmLabel?: string; onConfirm: () => Promise<void> | void }) => void;
   icons: Record<string, string>;
 }

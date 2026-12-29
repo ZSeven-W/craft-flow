@@ -326,6 +326,19 @@ button, input, select, textarea {
   color: var(--cf-text);
 }
 
+.cf-settings-btn {
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.cf-settings-btn svg {
+  flex-shrink: 0;
+}
+
+#cf-settings-api {
+  scroll-margin-top: 12px;
+}
+
 .cf-dot-status {
   width: 6px;
   height: 6px;
@@ -3224,6 +3237,7 @@ input[type="range"]::-moz-range-thumb {
   .cf-brand { font-size: 12.5px; gap: 6px; }
   .cf-picker-btn { max-width: 112px; padding: 0 7px; }
   .cf-api-pill { padding: 0 8px; }
+  .cf-settings-btn { padding: 0 7px; gap: 4px; }
   .cf-header-actions .cf-btn { padding: 0 7px; font-size: 11px; }
 
   .cf-rail { padding: 6px 3px 10px; }
@@ -3314,7 +3328,7 @@ input[type="range"]::-moz-range-thumb {
   .cf-account-btn { width: 32px; padding: 0; }
   .cf-header-actions, .cf-header-left { gap: 4px; }
 }
-@media (max-width: 615px) {
+@media (max-width: 680px) {
   .cf-empty-head { flex-direction: column; }
   .cf-empty-stage { padding: 16px 12px; }
   .cf-empty-card { padding: 15px; }
@@ -3326,7 +3340,7 @@ input[type="range"]::-moz-range-thumb {
   .cf-header-actions { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
   .cf-header-actions > :first-child { margin-right: auto; }
 }
-@media (min-width: 440px) and (max-width: 615px) {
+@media (min-width: 440px) and (max-width: 680px) {
   .cf-account-btn:not(.is-in) { width: auto; padding: 0 10px; }
   .cf-account-caption { display: inline; }
 }

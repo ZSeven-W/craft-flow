@@ -614,7 +614,7 @@ export function bindAudioEvents(host: PanelHost) {
   for (const source of ["flow", "music", "tts"] as const) {
     el(`btn-aud-${source}`)?.addEventListener("click", () => select(source));
   }
-  el("btn-aud-settings")?.addEventListener("click", () => host.openSettingsModal?.());
+  el("btn-aud-settings")?.addEventListener("click", () => host.openSettingsModal?.("api"));
   const { flowApproval, flowPending, flowConnection } = draft;
   for (const [name, action] of [["connect", "inspect"], ["draft", "draft"], ["send", "confirmSend"],
     ["existing","reviewExisting"], ["receive","collectExisting"], ["collect", "collect"], ["forget", "forget"]] as const) {

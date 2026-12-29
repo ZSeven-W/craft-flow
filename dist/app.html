@@ -333,6 +333,19 @@ button, input, select, textarea {
   color: var(--cf-text);
 }
 
+.cf-settings-btn {
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.cf-settings-btn svg {
+  flex-shrink: 0;
+}
+
+#cf-settings-api {
+  scroll-margin-top: 12px;
+}
+
 .cf-dot-status {
   width: 6px;
   height: 6px;
@@ -3231,6 +3244,7 @@ input[type="range"]::-moz-range-thumb {
   .cf-brand { font-size: 12.5px; gap: 6px; }
   .cf-picker-btn { max-width: 112px; padding: 0 7px; }
   .cf-api-pill { padding: 0 8px; }
+  .cf-settings-btn { padding: 0 7px; gap: 4px; }
   .cf-header-actions .cf-btn { padding: 0 7px; font-size: 11px; }
 
   .cf-rail { padding: 6px 3px 10px; }
@@ -3321,7 +3335,7 @@ input[type="range"]::-moz-range-thumb {
   .cf-account-btn { width: 32px; padding: 0; }
   .cf-header-actions, .cf-header-left { gap: 4px; }
 }
-@media (max-width: 615px) {
+@media (max-width: 680px) {
   .cf-empty-head { flex-direction: column; }
   .cf-empty-stage { padding: 16px 12px; }
   .cf-empty-card { padding: 15px; }
@@ -3333,7 +3347,7 @@ input[type="range"]::-moz-range-thumb {
   .cf-header-actions { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
   .cf-header-actions > :first-child { margin-right: auto; }
 }
-@media (min-width: 440px) and (max-width: 615px) {
+@media (min-width: 440px) and (max-width: 680px) {
   .cf-account-btn:not(.is-in) { width: auto; padding: 0 10px; }
   .cf-account-caption { display: inline; }
 }
@@ -4194,7 +4208,7 @@ input[type="range"]::-moz-range-thumb {
     for (const source of ["flow", "music", "tts"]) {
       el(`btn-aud-${source}`)?.addEventListener("click", () => select(source));
     }
-    el("btn-aud-settings")?.addEventListener("click", () => host.openSettingsModal?.());
+    el("btn-aud-settings")?.addEventListener("click", () => host.openSettingsModal?.("api"));
     const { flowApproval, flowPending, flowConnection } = draft;
     for (const [name, action] of [
       ["connect", "inspect"],
@@ -31275,6 +31289,39 @@ container holding the app. Specify either width or maxWidth, and either height o
     return { badge, body, bind, dismiss, auto: () => run("auto") };
   }
 
+  // src/ui/settings-header.ts
+  function renderSettingsHeaderControls(opts) {
+    const { apiReady, effectiveAuthMode, source, updateBadge, settingsIcon, esc: esc3, t: t2 } = opts;
+    const apiTitle = apiReady ? t2("\u751F\u6210\u670D\u52A1\u8BBE\u7F6E", "AI generation settings") + (source ? " \xB7 " + esc3(source) : "") : t2("\u53EF\u9009\u7684 API \u8BBE\u7F6E\u3002\u4F7F\u7528 Google Flow \u65F6\u53EF\u8DF3\u8FC7\u3002", "Optional API settings. Google Flow works without these.");
+    const apiLabel = apiReady && effectiveAuthMode === "vertex_adc" ? "Vertex AI" : "API";
+    return `
+        <button type="button" class="cf-api-pill cf-settings-btn" id="btn-studio-settings" title="${t2("\u8BBE\u7F6E\u3001\u66F4\u65B0\u4E0E\u672C\u673A\u8BCA\u65AD", "Settings, updates & diagnostics")}">
+          ${settingsIcon}
+          <span>${t2("\u8BBE\u7F6E", "Settings")}</span>
+          <span id="cf-update-badge">${updateBadge}</span>
+        </button>
+        <button type="button" class="cf-api-pill" id="btn-api-settings" title="${apiTitle}">
+          ${apiReady ? '<span class="cf-dot-status is-ready"></span>' : ""}
+          <span>${apiLabel}</span>
+        </button>`;
+  }
+  function bindSettingsHeaderControls(opts) {
+    opts.doc.getElementById("btn-studio-settings")?.addEventListener("click", () => {
+      opts.openSettings();
+    });
+    opts.doc.getElementById("btn-api-settings")?.addEventListener("click", () => {
+      opts.openSettings("api");
+    });
+  }
+  function applySettingsModalScroll(modal, doc) {
+    if (modal?.kind === "settings" && modal.section === "api") {
+      delete modal.section;
+      doc.getElementById("cf-settings-api")?.scrollIntoView({ block: "start" });
+      return true;
+    }
+    return false;
+  }
+
   // src/audio-preview.mjs
   var AUDIO_CHUNK_BYTES = 3 * 1024 * 1024;
   var MAX_AUDIO_PREVIEW_BYTES = 64 * 1024 * 1024;
@@ -35349,7 +35396,8 @@ Overwriting will replace the matching folder in ~/.craft-flow/workflows/.`
     spark: `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M8 1.5l1.6 4.4L14 7.5l-4.4 1.6L8 13.5l-1.6-4.4L2 7.5l4.4-1.6L8 1.5Z"/></svg>`,
     download: `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v7.5M5 7.5L8 10.5l3-3M3 13h10"/></svg>`,
     reset: `<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6A5 5 0 1 1 4 11M3.5 3v3h3"/></svg>`,
-    close: `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>`
+    close: `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>`,
+    settings: `<svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="2.2"/><path d="M6.7 1.8h2.6l.4 1.6a4.8 4.8 0 0 1 1.1.6l1.5-.6 1.3 2.2-1.2 1a5 5 0 0 1 0 1.4l1.2 1-1.3 2.2-1.5-.6a4.8 4.8 0 0 1-1.1.6l-.4 1.6H6.7l-.4-1.6a4.8 4.8 0 0 1-1.1-.6l-1.5.6-1.3-2.2 1.2-1a5 5 0 0 1 0-1.4l-1.2-1 1.3-2.2 1.5.6a4.8 4.8 0 0 1 1.1-.6l.4-1.6Z"/></svg>`
   };
   var SVG_NS = "http://www.w3.org/2000/svg";
   var EDITABLE_SVG_TAGS = /* @__PURE__ */ new Set([
@@ -36892,8 +36940,8 @@ ${t("\u8BF7\u57FA\u4E8E\u6211\u5728 Craft Flow \u91CC\u9009\u4E2D\u7684\u5F53\u5
         renderModal();
         bindModalEvents();
       },
-      openSettingsModal: () => {
-        state.modal = { kind: "settings" };
+      openSettingsModal: (section) => {
+        state.modal = section ? { kind: "settings", section } : { kind: "settings" };
         renderModal();
         bindModalEvents();
       },
@@ -37190,11 +37238,15 @@ ${t("\u8BF7\u57FA\u4E8E\u6211\u5728 Craft Flow \u91CC\u9009\u4E2D\u7684\u5F53\u5
         <button class="cf-chip mono" id="btn-lang-toggle" title="${t("\u5207\u6362\u754C\u9762\u8BED\u8A00 (English / \u7B80\u4F53\u4E2D\u6587)", "Switch UI language (English / \u7B80\u4F53\u4E2D\u6587)")}" style="height:28px;padding:0 8px;font-size:11px;font-weight:600;">${langEn ? "\u4E2D" : "EN"}</button>
         ${state.conflictServerProject ? `<button class="cf-chip is-active" id="btn-conflict-keep-mine" title="${t("\u4EE5\u5F53\u524D\u672C\u5730\u8349\u7A3F\u8986\u76D6\u670D\u52A1\u7AEF\u6700\u65B0\u7248\u672C", "Overwrite server version with your local draft")}" style="border-color:rgba(232,84,50,0.75);color:var(--cf-accent-hover);">${t("\u51B2\u7A81 \xB7 \u4FDD\u7559\u6211\u7684\u4FEE\u6539", "Conflict \xB7 Keep Mine")}</button>
                <button class="cf-chip" id="btn-conflict-use-server" title="${t("\u653E\u5F03\u672C\u5730\u8349\u7A3F\uFF0C\u91C7\u7528 Agent \u6700\u65B0\u7248\u672C", "Discard local draft and load latest Agent version")}">${t("\u91C7\u7528\u670D\u52A1\u7AEF\u6700\u65B0", "Use Latest")}</button>` : state.saveError ? `<button class="cf-chip is-active" id="btn-retry-save" title="${esc2(state.saveErrorMsg || t("\u70B9\u51FB\u91CD\u8BD5\u4FDD\u5B58", "Click to retry saving"))}" style="border-color:rgba(232,84,50,0.65);color:var(--cf-accent-hover);">${t("\u672A\u4FDD\u5B58 \xB7 \u91CD\u8BD5", "Unsaved \xB7 Retry")}</button>` : ""}
-        <button class="cf-api-pill" id="btn-api-settings" title="${apiReady ? t("\u751F\u6210\u670D\u52A1\u8BBE\u7F6E", "AI generation settings") + " \xB7 " + esc2(state.apiStatus.source) : t("\u53EF\u9009\u7684 API \u8BBE\u7F6E\u3002\u4F7F\u7528 Google Flow \u65F6\u53EF\u8DF3\u8FC7\u3002", "Optional API settings. Google Flow works without these.")}">
-          ${apiReady ? '<span class="cf-dot-status is-ready"></span>' : ""}
-          <span>${apiReady ? state.apiStatus.effectiveAuthMode === "vertex_adc" ? "Vertex AI" : "API" : t("\u8BBE\u7F6E", "Settings")}</span>
-          <span id="cf-update-badge">${updates.badge()}</span>
-        </button>
+        ${renderSettingsHeaderControls({
+      apiReady,
+      effectiveAuthMode: state.apiStatus.effectiveAuthMode,
+      source: state.apiStatus.source,
+      updateBadge: updates.badge(),
+      settingsIcon: ICONS.settings,
+      esc: esc2,
+      t
+    })}
         ${flowHeader(studio.headerLabel())}
         ${state.canUpdateContext ? `<button class="cf-btn cf-btn-attach" id="btn-attach-agent" title="${t("\u628A\u5F53\u524D\u753B\u5E03\u4E0E\u72B6\u6001\u9644\u5230\u4E0B\u4E00\u6761\u5BF9\u8BDD\u6D88\u606F", "Attach current canvas & selection to next chat message")}">${t("\u9644\u5230\u4E0B\u6761\u6D88\u606F", "Attach Context")}</button>` : ""}
         ${state.canMessage ? `<button class="cf-btn ${isFlowComposer() ? "" : "cf-btn-primary"}" id="btn-send-agent" title="${t("\u7ACB\u5373\u53D1\u9001\u5F53\u524D Craft Flow \u72B6\u6001\u7ED9 Agent \u534F\u540C\u4FEE\u6539", "Send current Craft Flow state to Agent now")}">${t("\u53D1\u7ED9 Agent", "Send to Agent")}</button>` : ""}
@@ -38215,6 +38267,7 @@ ${t("\u8BF7\u57FA\u4E8E\u6211\u5728 Craft Flow \u91CC\u9009\u4E2D\u7684\u5F53\u5
           <button type="button" class="cf-chip" id="btn-cf-diagnostics">${t("\u590D\u5236\u8BCA\u65AD\u4FE1\u606F", "Copy diagnostics")}</button>
           <span role="status"></span><textarea readonly hidden class="mono" rows="8" aria-label="${t("\u8BCA\u65AD\u4FE1\u606F", "Diagnostics")}"></textarea>
         </section>
+        <section id="cf-settings-api" style="display:flex;flex-direction:column;gap:10px;">
         <strong>${t("AI \u751F\u6210\u670D\u52A1", "AI generation settings")}</strong>
         <div style="font-size:12px;color:var(--cf-text-2);">
           ${t("\u5F53\u524D\u751F\u6548\u901A\u9053", "Active Channel")}: <strong>${state.apiStatus.effectiveAuthMode === "vertex_adc" ? "Vertex AI (ADC)" : "Gemini API Key"}</strong> (${state.apiStatus.configured ? t("\u5DF2\u5C31\u7EEA", "Ready") : state.apiStatus.baseUrlInvalid ? t("\u5DF2\u6682\u505C\uFF08Base URL \u65E0\u6548\uFF09", "Paused (Invalid Base URL)") : t("\u672A\u914D\u7F6E", "Unconfigured")} \xB7 ${t("\u6765\u6E90", "Source")}: <span class="mono">${esc2(state.apiStatus.source)}</span>)<br/>
@@ -38297,6 +38350,7 @@ ${t("\u8BF7\u57FA\u4E8E\u6211\u5728 Craft Flow \u91CC\u9009\u4E2D\u7684\u5F53\u5
           </div>
         </div>
         ${setupStatus(state.flowSetup)}
+        </section>
         ${depBlock}
         ${google.settings()}
         <div class="cf-modal-foot">
@@ -38461,6 +38515,7 @@ ${t("\u8BF7\u57FA\u4E8E\u6211\u5728 Craft Flow \u91CC\u9009\u4E2D\u7684\u5F53\u5
     `;
     }
     host.innerHTML = `<div class="cf-modal-backdrop" id="cf-modal-backdrop">${content}</div>`;
+    applySettingsModalScroll(state.modal, document);
   }
   function bindFlowLaunchers() {
     bindGoogleFlow({
@@ -38620,10 +38675,13 @@ ${t("\u8BF7\u57FA\u4E8E\u6211\u5728 Craft Flow \u91CC\u9009\u4E2D\u7684\u5F53\u5
       } catch {
       }
     });
-    document.getElementById("btn-api-settings")?.addEventListener("click", () => {
-      state.modal = { kind: "settings" };
-      renderModal();
-      bindModalEvents();
+    bindSettingsHeaderControls({
+      doc: document,
+      openSettings: (section) => {
+        state.modal = section ? { kind: "settings", section } : { kind: "settings" };
+        renderModal();
+        bindModalEvents();
+      }
     });
     document.getElementById("btn-header-export")?.addEventListener("click", () => {
       state.modal = { kind: "export" };
