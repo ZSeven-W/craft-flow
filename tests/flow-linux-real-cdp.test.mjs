@@ -76,22 +76,34 @@ async function startFixtureServer() {
   return { server, baseUrl: `http://127.0.0.1:${addr.port}` };
 }
 
-async function waitForPortFile(portFile, timeoutMs = 10_000) {
+async function waitForPortFile(portFile, chrome, timeoutMs = 20_000) {
+  let failure;
+  let log = "";
+  chrome.stderr.setEncoding("utf8");
+  chrome.stderr.on("data", chunk => { log = (log + chunk).slice(-1500); });
+  chrome.once("error", error => { failure = error; });
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
+    if (failure) throw failure;
+    if (chrome.exitCode !== null || chrome.signalCode !== null) {
+      throw new Error(`Headless Chrome exited before CDP startup (${chrome.signalCode ?? chrome.exitCode}): ${log}`);
+    }
     const parsed = readDevToolsActivePort(portFile);
     if (parsed?.wsUrl) return parsed;
     await sleep(100);
   }
-  throw new Error(`Timed out waiting for DevToolsActivePort at ${portFile}`);
+  throw new Error(`Timed out waiting for DevToolsActivePort at ${portFile}: ${log}`);
 }
 
 const browserBin = findBrowserBin();
+const hostedLinux = process.platform === "linux" && process.env.GITHUB_ACTIONS === "true"
+  && process.env.RUNNER_ENVIRONMENT === "github-hosted";
 
 test(
   "real headless Chrome CDP smoke: flow-cdp-driver & flow-music-cdp AX/DOM markers over Node WebSocket",
-  { skip: !browserBin ? "No Chrome/Chromium binary available" : false, timeout: 30_000 },
+  { skip: !browserBin && !hostedLinux ? "No Chrome/Chromium binary available" : false, timeout: 50_000 },
   async () => {
+    assert.ok(browserBin, "The hosted Linux job must exercise a real Chrome binary");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cf-real-cdp-"));
     const userDataDir = path.join(tmpDir, "profile");
     fs.mkdirSync(userDataDir, { recursive: true, mode: 0o700 });
@@ -104,7 +116,11 @@ test(
         browserBin,
         [
           "--headless=new",
-          ...(process.getuid?.() === 0 ? ["--no-sandbox"] : []),
+          // Match the Playwright job on disposable hosted Linux VMs. This
+          // process only opens loopback fixtures in a fresh temporary profile.
+          ...(hostedLinux || process.getuid?.() === 0 ? ["--no-sandbox"] : []),
+          "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+          "--no-proxy-server",
           ...(process.platform === "darwin" ? ["--use-mock-keychain"] : []),
           "--disable-background-networking",
           "--disable-gpu",
@@ -115,11 +131,10 @@ test(
           `--user-data-dir=${userDataDir}`,
           `${baseUrl}/flow`,
         ],
-        { stdio: "ignore" }
+        { stdio: ["ignore", "ignore", "pipe"] }
       );
-      chrome.on("error", () => {});
 
-      const portEntry = await waitForPortFile(path.join(userDataDir, "DevToolsActivePort"));
+      const portEntry = await waitForPortFile(path.join(userDataDir, "DevToolsActivePort"), chrome);
       driver = createCdpFlowDriver({
         dataDir: tmpDir,
         getBrowserBin: () => browserBin,
@@ -215,7 +230,7 @@ test(
       try {
         driver?.close();
       } catch {}
-      if (chrome && chrome.exitCode === null) {
+      if (chrome?.pid && chrome.exitCode === null && chrome.signalCode === null) {
         chrome.kill("SIGTERM");
         await new Promise((resolve) => {
           const timer = setTimeout(() => {
