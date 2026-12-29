@@ -7,7 +7,7 @@
 | 想做什么 | 从哪里开始 | 怎样计费 |
 | --- | --- | --- |
 | 用自己的 Google Flow 积分生图、生视频 | 在 Craft Flow 点 **登录 Google Flow** 或 **Google Flow**，核对账号和项目，点 **查看所需积分**。 | 先看报价，再决定是否确认。积分由 Google Flow 结算。这条路径无需 API Key 或 Chrome 扩展。 |
-| 在 Mac 0.5.9 和 Windows 0.5.9 预览版用 [Flow Music](#lyria-4) 积分配乐 | **配音乐 → 音轨工坊 → Flow Music**。可连接浏览器中的音乐对话，或导入下载好的音轨。 | 音乐积分独立结算，余额可能延迟更新。 |
+| 在 Mac 正式版、Windows 和 Linux 预览版用 [Flow Music](#lyria-4) 积分配乐 | **配音乐 → 音轨工坊 → Flow Music**。可连接浏览器中的音乐对话，或导入下载好的音轨。 | 音乐积分独立结算，余额可能延迟更新。 |
 | 通过 API 拆层、生成 SVG、配乐、旁白或视频 | 在 **设置** 里选择 Gemini API Key 或 Vertex AI。使用前核对服务、项目和计费方式。 | 按对应服务单独计费。一次工作流可能发起多次请求。在 Flow 面板切换 Gmail 不会更改 API 设置。 |
 | 摆放图层、改 SVG 文案、剪辑已有素材 | 在编辑器或时间线打开现有文件。 | 这些操作在本机完成。渲染和导出可能需要下文列出的本机软件。 |
 
@@ -15,20 +15,20 @@
 
 <a id="lyria-4"></a>
 
-## 用 Lyria 4 给短片配乐 · Mac 0.5.9 和 Windows 0.5.9 预览版
+## 用 Lyria 4 给短片配乐 · 0.5.10
 
-**本节适用于 Mac 0.5.9 和 Windows 0.5.9 预览版。Flow Music 仍属实验功能，Mac 支持 Chrome 或 Ego-lite（Craft Flow 工作区），Windows 支持 Chrome 或 Edge。** 点左侧 **配音乐**，在 **音轨工坊** 选择来源。
+**Flow Music 仍属实验功能。** Mac 默认使用 Chrome，也可在 Google Flow 面板选择 Ego-lite，在它的 **Craft Flow** 工作区只保留一个音乐对话。Windows 支持 Chrome 或 Edge。Linux 可按[安装指南](LINUX_QUICKSTART.md)连接 Chrome、Chromium 或 Edge。 点左侧 **配音乐**，在 **音轨工坊** 选择来源。
 
 ### Flow Music · 免 API Key
 
-Mac 已在独立工程中完成一次生成和自动入轨。Windows 11 已验证从原对话取回已有歌曲。**音乐积分与图片、视频积分分开计算。** 余额可能延迟更新，官网不一定会在发送前显示单次扣点和出歌数量。
+Mac 上已用 Chrome 在独立工程中完成一次生成和自动入轨。Ego-lite 全流程仍待实测。Windows 11 已验证从原对话取回已有歌曲。**音乐积分与图片、视频积分分开计算。** 余额可能延迟更新，官网不一定会在发送前显示单次扣点和出歌数量。
 
 1. 在 **Flow Music** 点 **打开 Flow Music**。若已看到原对话可直接连接。按官网提示登录，自行决定是否授权 [Google One 会员权益](https://support.google.com/flow/answer/17083870?hl=zh-Hans)。在制作人设置里选 **Lyria 4**，保持对话标签页选中、窗口未最小化。
-2. Mac 需先确认 Antigravity 已有辅助功能权限。点 **连接当前音乐对话**。核对账号、模型和音乐积分余额，写下配乐描述，例如「轻柔的毛毡钢琴与木吉他，6/8 拍，纯器乐」。
+2. Mac 使用 Chrome 时，确认 Antigravity 已有辅助功能权限。使用 Ego-lite 时，操作完网页后交回工作区。点 **连接当前音乐对话**。核对账号、模型和音乐积分余额，写下配乐描述，例如「轻柔的毛毡钢琴与木吉他，6/8 拍，纯器乐」。
 3. 点 **准备官网草稿**，插件只会填写官网输入框。核对文字并接受未知扣点后，点 **发送一次 · 扣点未知**，等到面板提示可以关闭。保持原对话选中和插件服务运行，后台查收最长 30 分钟。
-4. 插件会尝试下载唯一匹配的 MP3，最多用 60 秒在所选下载目录中匹配本次文件。时间线没有配乐时会自动加入。已有配乐时，新曲只存入 **工程音轨**，原配乐保留。
+4. 插件只尝试取回唯一匹配的 MP3。Ego-lite 直接接收下载，其他浏览器最多用 60 秒在所选下载目录中匹配本次文件。时间线没有配乐时会自动加入。已有配乐时，新曲只存入 **工程音轨**，原配乐保留。
 
-**没收到配乐？** 先检查原对话和所选下载目录。回到原工程，重新连接同一账号与对话，点 **检查作品**。手动检查会停止自动查收，不会重发请求。**结束本机跟踪** 只清除待取回记录，不会取消官网创作。已有文件可点 **导入本地音乐**，选择 MP3 或 WAV（最大 64 MiB），导入全程在本机完成。
+**没收到配乐？** 先检查原对话。使用文件夹取回时，还要核对所选下载目录。回到原工程，重新连接同一账号与对话，点 **检查作品**。手动检查会停止自动查收，不会重发请求。**结束本机跟踪** 只清除待取回记录，不会取消官网创作。已有文件可点 **导入本地音乐**，选择 MP3 或 WAV（最大 64 MiB），导入全程在本机完成。
 
 **取回已有歌曲**　如果在别的设备生成过配乐，本机没有待取回任务，在浏览器中选中原对话，点 **查找对话里的成曲**。当最后一条请求只有一首可核对的歌曲时，确认账号、标题和时长，两分钟内点 **取回这首 MP3**。Windows 11 已验证已有歌曲取回和重开工程后的背景音轨。新歌发送后无人值守取回仍待实测。
 
@@ -93,7 +93,7 @@ Mac 已在独立工程中完成一次生成和自动入轨。Windows 11 已验�
 | 材质字 | 用 API 把文字塑造成玻璃、陶土等材质。 | `create_form_fill` |
 | 改空间 | 用 API 分析和重绘房间，在本机平面图里调整家具布局。 | `blueprint_studio` |
 | 生视频 | 面板可选 Google Flow。聊天工具支持 Omni、已配置的 Veo 和 Kinetic，使用条件见上文。 | `generate_video` |
-| 配音乐 | Mac 0.5.9 和 Windows 0.5.9 预览版可在面板试用 Flow Music，也可通过 API 请求 Lyria 配乐或 Gemini 旁白。 | `generate_audio`（仅 API） |
+| 配音乐 | Mac 正式版、Windows 和 Linux 预览版可在面板试用 Flow Music，也可通过 API 请求 Lyria 配乐或 Gemini 旁白。 | `generate_audio`（仅 API） |
 | 剪成片 | 在本机裁剪镜头、混合配乐和旁白、把现有字幕压入画面，再导出成片。自动转写语音会调用 API。 | `build_scene_timeline`、`caption_video`、`export_project` |
 
 **工作流** 页另有 `list_workflows`、`run_flow_pack`、`create_flow_pack` 和 `manage_flow_packs`。`flow_browser_task` 专供内置浏览器实验模式接收明确发起的请求。使用普通 Chrome 连接时无需发起聊天任务。
@@ -115,7 +115,7 @@ Mac 已在独立工程中完成一次生成和自动入轨。Windows 11 已验�
 
 ### 用两张图制作破框裸眼 3D
 
-[机甲示例素材](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.9/Craft-Flow-Mecha-Sample.zip)
+[机甲示例素材](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.10/Craft-Flow-Mecha-Sample.zip)
 
 内置工作流 1.1.0 提供三种素材来源。在 **工作流 → 破框裸眼 3D → 本地两张图** 依次放入背景和透明前景 PNG，尽量用同尺寸、已对齐的图。确认预览后点击运行，插件会另建工程，导出海报和可选的无声视频。也可以在有图层的工程里选择 **当前图层**，最底下的可见图层作背景。只有 **单图拆层 · API** 会请求 Nano Banana 3。
 
@@ -150,7 +150,7 @@ L1 声明式工作流组合内置操作。L2 脚本工作流会以你的用户�
 
 | 软件 | 什么时候需要 |
 | --- | --- |
-| 普通版 Google Chrome 或 Windows 上的 Microsoft Edge | 用于连接 Google Flow。保持项目标签页选中，窗口不要最小化。服务端将 SVG 渲染为 PNG 时也可使用 Chromium。 |
+| [当前平台支持的浏览器](./README.zh-CN.md) | 用于连接 Google Flow。保持项目标签页选中，窗口不要最小化。服务端将 SVG 渲染为 PNG 时也可使用 Chromium。 |
 | Python 3 和 Pillow 9.1 以上版本 | 图层合成、裁剪、贴纸切图、平面图、字幕卡片、视差和破框海报 |
 | FFmpeg 和 FFprobe | 视频校验、运镜渲染、时间线导出、字幕烧录和转码。单独导入 Flow MP4 也可使用 macOS 媒体组件，Windows 预览版提供 Media Foundation 组件。Windows 11 已验证原片导入。 |
 
@@ -164,6 +164,6 @@ L1 声明式工作流组合内置操作。L2 脚本工作流会以你的用户�
 
 **导入失败怎么办？** Google Flow 面板支持不超过 6 MiB 的 PNG、JPEG、WebP，以及不超过 128 MiB 的 MP4。较大的图片可改用支持本机路径的工具。SVG 工程磁盘上限为 128 MiB，单张内嵌图片上限为 6 MiB。拆出大图后，传输的 SVG 文本仍须控制在 7,500,000 字节内，超出时可先精简复杂路径。
 
-**Mac 找不到 FFmpeg？**　Mac 0.5.9 也会在 `~/.local/bin` 查找 ffmpeg 和 ffprobe。把两个可执行文件放在同一目录，重启 Craft Flow 服务后打开设置，复制诊断信息核对检测结果。
+**Mac 找不到 FFmpeg？**　Mac 0.5.10 也会在 `~/.local/bin` 查找 ffmpeg 和 ffprobe。把两个可执行文件放在同一目录，重启 Craft Flow 服务后打开设置，复制诊断信息核对检测结果。
 
 **保存或导出失败怎么办？** 遇到 `UNSUPPORTED_STORAGE` 时，请将数据放到支持硬链接的本机磁盘。导出 MP4 时需确认 FFmpeg 能解码源文件。有效的 WebM 或 QuickTime 文件可以转码，损坏的片段需要重新取得原件。

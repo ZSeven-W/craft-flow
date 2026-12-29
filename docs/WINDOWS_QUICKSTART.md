@@ -1,14 +1,14 @@
-# Craft Flow · Windows x64 预览版 0.5.9
+# Craft Flow · Windows x64 预览版 0.5.10
 
-[下载 Windows x64 未签名预览包 · Download unsigned ZIP](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.9-windows-preview/Craft-Flow-0.5.9-Windows-x64-preview.zip) · [校验值 · Checksums](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.5.9-windows-preview)
+[下载 Windows x64 未签名预览包 · Download unsigned ZIP](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.10-windows-preview/Craft-Flow-0.5.10-Windows-x64-preview.zip) · [校验值 · Checksums](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.5.10-windows-preview)
 
 **Windows 浏览器选择**　Google Flow 和 Flow Music 都能使用普通版 Microsoft Edge，无需另外安装 Chrome、扩展或调试工具。两个浏览器都有时，先把希望使用的普通窗口放在最前面，保持标签页选中、窗口未最小化。没有可用的前台浏览器窗口时优先尝试 Chrome，只装 Edge 时使用 Edge。请勿使用 InPrivate 或无痕窗口。首次使用 Edge 请先核对账号和下载位置，先查价再决定是否生成。
 
 **Windows browser choice** · Google Flow and Flow Music can use a regular Microsoft Edge window without Chrome, an extension or a debugging tool. When both browsers are installed, bring the preferred window to the front and keep the tab selected and unminimized. Without a usable front window, Craft Flow prefers Chrome if installed and otherwise uses Edge. Avoid InPrivate and Incognito. Check the account and download location before requesting a quote.
 
-**[下载机甲示例素材](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.9-windows-preview/Craft-Flow-Mecha-Sample.zip)**　解压后打开 **工作流 → 破框裸眼 3D → 本地两张图**，把 `01-sky.jpg` 放进背景，`02-mecha.png` 放进透明前景。保持自动优化边缘和高清选项开启，点击运行即可在本机导出海报和 4 秒视频。需 Python 3、Pillow 9.1+ 和带 libx264 的 FFmpeg。此模式不调用生成 API。只有选择「单图拆层 · API」才会请求单独计费的 Nano Banana 3。
+**[下载机甲示例素材](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.10-windows-preview/Craft-Flow-Mecha-Sample.zip)**　解压后打开 **工作流 → 破框裸眼 3D → 本地两张图**，把 `01-sky.jpg` 放进背景，`02-mecha.png` 放进透明前景。保持自动优化边缘和高清选项开启，点击运行即可在本机导出海报和 4 秒视频。需 Python 3、Pillow 9.1+ 和带 libx264 的 FFmpeg。此模式不调用生成 API。只有选择「单图拆层 · API」才会请求单独计费的 Nano Banana 3。
 
-**[Download the two mecha images](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.9-windows-preview/Craft-Flow-Mecha-Sample.zip)**. Unzip the sample and open **Workflows → Naked-Eye 3D → Local pair**. Use `01-sky.jpg` as the background and `02-mecha.png` as the transparent foreground. Keep edge protection and HD on and run the pack for a poster and a four-second MP4. Local rendering uses Python 3, Pillow 9.1+ and FFmpeg with libx264. Only single-image extraction calls the separately billed Nano Banana 3 API.
+**[Download the two mecha images](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.10-windows-preview/Craft-Flow-Mecha-Sample.zip)**. Unzip the sample and open **Workflows → Naked-Eye 3D → Local pair**. Use `01-sky.jpg` as the background and `02-mecha.png` as the transparent foreground. Keep edge protection and HD on and run the pack for a poster and a four-second MP4. Local rendering uses Python 3, Pillow 9.1+ and FFmpeg with libx264. Only single-image extraction calls the separately billed Nano Banana 3 API.
 
 **首次安装 · First install**　先核对 ZIP 的 SHA-256。用资源管理器「全部提取」，将含有 plugin.json 的整个 craft-flow 文件夹复制到下方目录。升级前请把旧文件夹移到插件目录外备份。打开 Antigravity → Customizations → Installed，确认 Craft Flow 已启用。无需管理员权限或运行脚本。两个 Windows 组件未签名，遇到系统拦截请停止，不要关闭安全保护。
 
@@ -16,7 +16,7 @@ Verify the ZIP checksum and extract all files. Back up any previous copy outside
 
 `%USERPROFILE%\.gemini\config\plugins\`
 
-**0.5.9 预览版**　第一次使用时，在常用浏览器里亲自选账号、处理官网提示，打开项目的「所有媒体」。提交前请核对 **浏览器设置 → 下载内容 → 位置** 和插件接收位置，尤其要核对盘符。插件只检查目录能否访问，无法自动判断浏览器保存在哪个目录。
+**0.5.10 预览版**　第一次使用时，在常用浏览器里亲自选账号、处理官网提示，打开项目的「所有媒体」。提交前请核对 **浏览器设置 → 下载内容 → 位置** 和插件接收位置，尤其要核对盘符。插件只检查目录能否访问，无法自动判断浏览器保存在哪个目录。
 
 **Chrome 159 和繁体中文界面**　查价前请留空输入框。切换模式失败时，可在官网的「指令」列表中手动选择生图或生视频，再回插件查价。不要发送聊天消息。Flow Music 支持官网带 `?t=true` 的对话链接。若对话改变，请先回原对话检查作品，切勿重复发送。
 
@@ -28,7 +28,7 @@ Verify the ZIP checksum and extract all files. Back up any previous copy outside
 
 音乐请选中原对话，点「前往音乐」后连接并检查作品。本机历史只保存工程标识摘要、类型、状态和时间，不保存提示词、邮箱、文件路径或网页地址。
 
-**更新受限**　0.5.9 在 GitHub API 限流时会自动改查同一仓库的发布页。缺少校验信息时会停止。请稍后再试，或按下方说明手动安装对应平台的公开版本。
+**更新受限**　0.5.10 在 GitHub API 限流时会自动改查同一仓库的发布页。缺少校验信息时会停止。请稍后再试，或按下方说明手动安装对应平台的公开版本。
 
 - **长时间排队**　30 分钟自动检查结束后，仍可在提交后 7 天内从原账号、原工程点「查找已生成的作品」。先核对作品和已下载的原件，不要重新提交。
 - **已有配乐**　在浏览器选中原对话，在音轨工坊点「查找对话里的成曲」。最后一条请求只有一首可核对的歌曲时，确认账号、标题和时长，再点「取回这首 MP3」。已有背景音乐会保留。取回无需发送新请求。
@@ -36,7 +36,7 @@ Verify the ZIP checksum and extract all files. Back up any previous copy outside
 
 **取回提示**　如果下载目录不可用，点「选择文件夹」选中浏览器实际下载位置，再点「查找已生成的作品」。若 60 秒后仍未匹配到原件，先检查工程和下载目录。已有原件可直接拖入，无需重新生成。
 
-**插件内更新**　0.4.5 及更早版本需手动安装一次 0.5.9。已用 0.4.6 至 0.4.8 和 0.5.1 至 0.5.8 预览版可直接点顶栏的「设置」（也可能显示 API 或 Vertex AI）→「检查更新」。打开面板会从 GitHub 检查同平台、同渠道的版本，不发送账号、工程或密钥。确认后才下载。中断时会重试未完成的分段。仍失败时可选「选择 ZIP」，用同版 GitHub 安装包，插件会核对官方摘要。请先保存，等生成和取回结束。安装完成后在 Antigravity 里仅重启 Craft Flow 服务，再打开面板核对版本。旧版保存在用户主目录下的 `.gemini/config/craft-flow-backups/`，工程和设置仍在原处。
+**插件内更新**　0.4.5 及更早版本需手动安装一次 0.5.10。已用 0.4.6 至 0.4.8 和 0.5.1 至 0.5.9 预览版可直接点顶栏的「设置」（也可能显示 API 或 Vertex AI）→「检查更新」。打开面板会从 GitHub 检查同平台、同渠道的版本，不发送账号、工程或密钥。确认后才下载。中断时会重试未完成的分段。仍失败时可选「选择 ZIP」，用同版 GitHub 安装包，插件会核对官方摘要。请先保存，等生成和取回结束。安装完成后在 Antigravity 里仅重启 Craft Flow 服务，再打开面板核对版本。旧版保存在用户主目录下的 `.gemini/config/craft-flow-backups/`，工程和设置仍在原处。
 
 **Windows 经典界面**　开启 Flow Agent 时也能连接项目、核对账号。查价前请在官网关闭 Flow Agent。若同时看见普通设置和智能体设置，请等界面切换完成后重新查价。插件会暂停操作，不会自动提交。
 
@@ -85,7 +85,7 @@ Windows 11 已用 0.5.1 插件服务在已登录的 Chats 项目提交一张报�
 
 **连接已有项目**　新版 Chats 侧栏可以显示与网页标题一致的项目名。若项目主标题重复或名称不一致，插件会停止连接。请确认当前标签页是目标项目的「所有媒体」，保持侧栏展开，等页面加载完成再点「连接当前项目」。
 
-**新版 Chats 界面（0.5.9 预览版）**　展开侧栏，选中「所有媒体」「所有媒體」「全部媒體」或 **All media**。查价时插件会尝试在空白输入框里切换模式。若提示手动选择，请在空白框键入 `/` 并点选 `/image` 或 `/video`，回插件重新查价。无需发送聊天消息。
+**新版 Chats 界面（0.5.10 预览版）**　展开侧栏，选中「所有媒体」「所有媒體」「全部媒體」或 **All media**。查价时插件会尝试在空白输入框里切换模式。若提示手动选择，请在空白框键入 `/` 并点选 `/image` 或 `/video`，回插件重新查价。无需发送聊天消息。
 
 1. 在面板里核对邮箱、项目名和剩余积分。若提示「未显示余额」，点「检查连接」或在官网查看。选「生图」或「生视频」，输入描述，例如「一只纸船在晨光中的湖面漂过」。
 2. 点「查看所需积分」。查价会在官网选择模型和单份输出，不提交生成。只想测试连接，到这里即可停下。
@@ -95,7 +95,7 @@ Windows 11 已用 0.5.1 插件服务在已登录的 Chats 项目提交一张报�
 ## 等待太久或没收到作品
 
 - 点「暂停检查」可暂停查收。看到后台查收提示后，关闭面板也会继续检查，官网任务可能仍在继续。提交后 30 分钟内回到原本地工程，若看到「继续检查并自动取回」，可点它恢复。
-- **0.5.9 预览版**　若旧版漏掉了带「。」等标点的作品，保留本机记录，升级后在原工程点「查找已生成的作品」。若提示同名，请点「打开原项目」，按画面核对后下载原件，再点「导入作品」。无需重新生成。
+- **0.5.10 预览版**　若旧版漏掉了带「。」等标点的作品，保留本机记录，升级后在原工程点「查找已生成的作品」。若提示同名，请点「打开原项目」，按画面核对后下载原件，再点「导入作品」。无需重新生成。
 - 提交后 7 天内可点「查找已生成的作品」，在原账号和原项目中核对标题与类型，再选择要取回的原件。查找不消耗积分，不会再次生成。若下载过，请先检查本地工程和下载目录。若标题重复、下载位置不同或已超过 7 天，可在官网下载原件拖入面板。请勿为了找回作品重复提交。
 - 本机一次只保留一笔待取回记录。先完成取回，再切换账号或提交下一次生成。如果已手动导入或不再需要找回，点「放弃取回」→「清除本机记录」。这会结束本机跟踪，不会取消官网任务或删除官网作品。想稍后再查时选「保留记录」。
 
@@ -109,7 +109,7 @@ Windows 11 已用 0.5.1 插件服务在已登录的 Chats 项目提交一张报�
 
 ## English · Windows x64 preview
 
-**0.5.9 preview** · Choose your account in a regular browser window, complete any welcome prompts and open All media in the project. Compare **Browser Settings → Downloads → Location** with the import folder before confirming. Check the drive as well as the name. The plugin checks folder access. It cannot determine where your browser actually saves files.
+**0.5.10 preview** · Choose your account in a regular browser window, complete any welcome prompts and open All media in the project. Compare **Browser Settings → Downloads → Location** with the import folder before confirming. Check the drive as well as the name. The plugin checks folder access. It cannot determine where your browser actually saves files.
 
 **Chrome 159 and Traditional Chinese** · Leave the composer empty before checking a price. If mode selection fails, choose the image or video command in Flow, then return to the panel without sending a message. Flow Music accepts conversation links ending in `?t=true`. If the chat changes, check the original conversation before sending anything else.
 
@@ -121,7 +121,7 @@ Open **Tasks** for pending images, videos and music, plus the last 30 local impo
 
 For music, select the original chat, choose **Open music**, reconnect and check the track. History stores only a hashed project identifier, media type, status and time.
 
-**Update limits**　If GitHub limits API requests, 0.5.9 checks this repository’s release page. Missing verification data stops installation. Retry later or follow the manual steps below for your platform.
+**Update limits**　If GitHub limits API requests, 0.5.10 checks this repository’s release page. Missing verification data stops installation. Retry later or follow the manual steps below for your platform.
 
 - **Delayed results** · Automatic checks stop after 30 minutes. Use the same account and project to find completed work for 7 days after submission. Check existing downloads before trying another import.
 - **Existing music** · Select the original chat in your browser. Use **Find existing track** in the audio panel. If the last request has one identifiable song, check its profile, title and duration, then choose **Import this MP3**. This preserves existing background music and submits no generation request.
@@ -130,7 +130,7 @@ For music, select the original chat, choose **Open music**, reconnect and check 
 
 **Recover a download** · If the folder is unavailable, use **Choose folder** to select your browser’s actual download location, then **Find completed work**. If no match arrives within 60 seconds, check the project and the folder. Drop an existing original into the panel without generating again.
 
-**In-panel updates** · If you have 0.4.5 or earlier, install this preview manually. From previews 0.4.6–0.4.8 or 0.5.1–0.5.8, use **Settings** (also labeled **API** or **Vertex AI**) → **Check for updates**. Opening the panel checks GitHub for your platform and channel without sending accounts, projects or keys. Save changes and wait for generation and imports to finish. Confirm to download and verify the package. Interrupted downloads retry missing parts. Use **Choose ZIP** with the matching GitHub package if needed. Its digest must match the release. Restart just the Craft Flow service in Antigravity and reopen the panel to verify the version. The previous folder stays under `.gemini/config/craft-flow-backups/` in your home directory. Projects and settings stay in place.
+**In-panel updates** · If you have 0.4.5 or earlier, install this preview manually. From previews 0.4.6–0.4.8 or 0.5.1–0.5.9, use **Settings** (also labeled **API** or **Vertex AI**) → **Check for updates**. Opening the panel checks GitHub for your platform and channel without sending accounts, projects or keys. Save changes and wait for generation and imports to finish. Confirm to download and verify the package. Interrupted downloads retry missing parts. Use **Choose ZIP** with the matching GitHub package if needed. Its digest must match the release. Restart just the Craft Flow service in Antigravity and reopen the panel to verify the version. The previous folder stays under `.gemini/config/craft-flow-backups/` in your home directory. Projects and settings stay in place.
 
 **Windows classic layout** · You can connect and check your account with Flow Agent on. Turn it off in Flow before requesting a quote. If both generation settings and Agent settings appear, Craft Flow stops before submitting. Wait for the controls to settle and request a new quote.
 
@@ -164,12 +164,12 @@ Use [Antigravity App 2.34.0 or later](https://antigravity.google/docs/mcp-apps/)
 
 **Connect an existing project** · In Chats, the sidebar may repeat the project name from the page title. If there are multiple project headings or the names differ, Craft Flow stops. Expand the sidebar, select **All media** in the intended project and wait for the page to load before connecting.
 
-**Chats layout (0.5.9 preview)** · In the sidebar, select **All media** (所有媒体, 所有媒體 or 全部媒體). Craft Flow tries to select the requested mode in an empty composer. If prompted, type `/`, click `/image` or `/video` and return to Craft Flow to check the price. Leave existing drafts intact.
+**Chats layout (0.5.10 preview)** · In the sidebar, select **All media** (所有媒体, 所有媒體 or 全部媒體). Craft Flow tries to select the requested mode in an empty composer. If prompted, type `/`, click `/image` or `/video` and return to Craft Flow to check the price. Leave existing drafts intact.
 
 ### Recover a delayed result
 
 - Use Pause checks to stop tracking. Wait for background confirmation before closing the panel. Within 30 minutes of submission, return to the same local project and choose Resume and import if available.
-- **0.5.9 preview** · If an earlier version missed a title containing punctuation, keep the local record and choose **Find completed work** in the original project after upgrading. For duplicate names, choose **Open original project**, check the preview, download the right original and choose **Import media**. No need to generate again.
+- **0.5.10 preview** · If an earlier version missed a title containing punctuation, keep the local record and choose **Find completed work** in the original project after upgrading. For duplicate names, choose **Open original project**, check the preview, download the right original and choose **Import media**. No need to generate again.
 - For up to 7 days after submission, choose Find completed work to check the original account and project. Searching costs no credits and never submits a new job. Check the title and media type before importing. If a download was attempted, check your project and download folder first. If import fails, download the original and drag it into the panel. Never regenerate to recover a download.
 - Resolve the one pending import before switching accounts or generating again. To end tracking after a manual import, choose Stop recovery → Clear local record. This leaves the job and existing work on Flow intact. Choose Keep record to check later.
 

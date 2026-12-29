@@ -7,7 +7,7 @@
 | What you want | Where to start | How usage is counted |
 | --- | --- | --- |
 | Make an image or video with your Google Flow credits | In **Craft Flow**, select **Sign in to Google Flow** or **Google Flow**. Verify the account and project, then choose **Check credits**. | The panel shows a quote before you confirm. Google Flow sets the cost. No API key or Chrome extension is needed for this route. |
-| Make music with [Flow Music](#lyria-4) credits on Mac and Windows | **Audio → Audio Studio → Flow Music**. Connect the selected browser chat or import a downloaded track. | Music credits are separate. The site may update the balance after a delay. |
+| Make music with [Flow Music](#lyria-4) credits on Mac, Windows and Linux | **Audio → Audio Studio → Flow Music**. Connect the selected browser chat or import a downloaded track. | Music credits are separate. The site may update the balance after a delay. |
 | Generate layers, SVGs, music, narration or a video via an API | **Settings** → Gemini API key or Vertex AI. Check the provider, project and billing before running a tool. | Your provider may charge for each request. A single workflow can make several requests. Switching Gmail accounts in the Flow panel leaves these settings unchanged. |
 | Arrange layers, change SVG text or cut existing media | Open existing files in the editor or timeline. | These edits run locally. Rendering and export may need the software listed below. |
 
@@ -15,20 +15,20 @@
 
 <a id="lyria-4"></a>
 
-## Score a clip with Lyria 4 · Mac 0.5.9 and Windows 0.5.9 preview
+## Score a clip with Lyria 4 · 0.5.10
 
-**This section applies to Mac 0.5.9 and Windows 0.5.9 preview. Flow Music works experimentally with Chrome or Ego-lite (Craft Flow workspace) on Mac and with Chrome or Edge on Windows.** Select **Audio** in the sidebar and choose a source in **Audio Studio**.
+**Flow Music is experimental.** On Mac, use Chrome or select Ego-lite in the Google Flow panel and open one chat in its **Craft Flow** workspace. Windows supports Chrome and Edge. For Chrome, Chromium or Edge on Linux, follow the [Linux guide](LINUX_QUICKSTART.md). Select **Audio** in the sidebar and choose a source in **Audio Studio**.
 
 ### Flow Music without an API key
 
-One Mac test generated and imported music into an isolated timeline. On Windows 11, we tested importing an existing track from its original chat. **Music credits are separate from image and video credits.** A balance can update late. The site may omit the price and number of songs before you send.
+One Mac test with Chrome generated and imported music into an isolated timeline. The full Ego-lite workflow still needs live testing. On Windows 11, we tested importing an existing track from its original chat. **Music credits are separate from image and video credits.** A balance can update late. The site may omit the price and number of songs before you send.
 
-1. In **Flow Music**, choose **Open Flow Music**. Use the original chat in a regular browser window. Sign in only if prompted and decide whether to grant access to [eligible Google One benefits](https://support.google.com/flow/answer/17083870?hl=en). Select **Lyria 4** in Producer settings. Keep the chat tab selected and the window unminimized.
-2. On Mac, check Accessibility access for Antigravity. Choose **Connect current music chat**. Check the profile, model and music credit balance. Enter a prompt such as “Felt piano and acoustic guitar, gently swaying in 6/8, no vocals.”
+1. In **Flow Music**, choose **Open Flow Music**. Use the original chat in the selected browser. Sign in only if prompted and decide whether to grant access to [eligible Google One benefits](https://support.google.com/flow/answer/17083870?hl=en). Select **Lyria 4** in Producer settings. Keep the chat tab selected and the window unminimized.
+2. For Chrome on Mac, check Accessibility access for Antigravity. For Ego-lite, return control of the workspace after signing in. Choose **Connect current music chat**. Check the profile, model and music credit balance. Enter a prompt such as “Felt piano and acoustic guitar, gently swaying in 6/8, no vocals.”
 3. Choose **Prepare draft** to fill the website composer. Review it and choose **Send once · cost unknown** only if you accept the unknown charge. Wait for background confirmation before closing the panel. Keep the chat selected and the plugin running for up to 30 minutes.
-4. Craft Flow attempts to download only a single matching MP3. It watches the selected download folder for that file for up to 60 seconds. It fills an empty music slot automatically. If the timeline already has music, it saves the new track in **Project tracks** and keeps the current mix.
+4. Craft Flow attempts to download only a single matching MP3. Ego-lite receives the download directly. For other browsers, Craft Flow watches the selected download folder for up to 60 seconds. It fills an empty music slot automatically. If the timeline already has music, it saves the new track in **Project tracks** and keeps the current mix.
 
-**Missing track?** Check the chat and the selected download folder first. In the original project, reconnect to the same account and chat and choose **Check track**. This stops automatic checks and never sends another request. **Stop tracking locally** removes the pending record without cancelling creation on the site. If you already have the file, use **Import audio** for an MP3 or WAV up to 64 MiB. Imports stay on this device.
+**Missing track?** Check the chat first. For folder-based downloads, also check the selected folder. In the original project, reconnect to the same account and chat and choose **Check track**. This stops automatic checks and never sends another request. **Stop tracking locally** removes the pending record without cancelling creation on the site. If you already have the file, use **Import audio** for an MP3 or WAV up to 64 MiB. Imports stay on this device.
 
 **Import an existing song** · To import an existing track from another device when there is no pending local job, select the original browser chat and choose **Find existing track**. If the last request has one identifiable song, check the profile, title and duration. Choose **Import this MP3** within two minutes. On Windows 11 we recovered an existing track and verified that it remained on the timeline after reopening the project. Unattended return after a new music request still needs testing.
 
@@ -115,7 +115,7 @@ In **Flows → Plaza**, review a pack’s source and options before running it. 
 
 ### Make a pop-out clip from two images
 
-[Mecha sample images](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.9/Craft-Flow-Mecha-Sample.zip)
+[Mecha sample images](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.10/Craft-Flow-Mecha-Sample.zip)
 
 In built-in pack 1.1.0, choose **Workflows → Naked-Eye 3D → Local pair**. Select a background and a transparent foreground PNG, ideally aligned at the same dimensions. Check the preview and run the pack to create a new project with a poster and optional silent video. Choose **Layers** to reuse a project with the lowest visible layer as the background. Only **Extract · API** requests Nano Banana 3.
 
@@ -150,7 +150,7 @@ Level 1 packs chain built-in actions. Level 2 packs run Python or Node.js script
 
 | Software | When you need it |
 | --- | --- |
-| Regular Google Chrome or Microsoft Edge on Windows | The Google Flow connection. Keep the project tab selected and the window unminimized. Server-side SVG-to-PNG rendering can also use Chromium. |
+| [Supported browser for your platform](../README.md#choose-your-installer) | The Google Flow connection. Keep the project tab selected and the window unminimized. Server-side SVG-to-PNG rendering can also use Chromium. |
 | Python 3 with Pillow 9.1+ | Layer compositing, cropping, slicing stickers, floor plan images, subtitle cards, parallax and the pop-out poster |
 | FFmpeg and FFprobe | Video checks, motion rendering, timeline export, subtitle burn-in and transcoding. For Flow MP4 import, Craft Flow can also use macOS media support or the Windows preview’s Media Foundation helper. We confirmed original clip import on Windows 11. |
 
@@ -164,6 +164,6 @@ If the plugin cannot find a tool, check the environment used by the plugin servi
 
 **Why did import fail?** The Google Flow panel accepts PNG, JPEG and WebP up to 6 MiB and MP4 up to 128 MiB. For larger images, use a local path in a tool that accepts one. SVG projects have a 128 MiB disk limit, a 6 MiB per-image limit and a 7,500,000-byte transfer budget for the SVG text after separating large rasters. Simplify very large paths if the SVG still exceeds this budget.
 
-**Missing FFmpeg on Mac?** Mac 0.5.9 also checks `~/.local/bin` for ffmpeg and ffprobe. Keep both executables in the same folder and restart the Craft Flow service. Use **Settings → Copy diagnostics** to check detection.
+**Missing FFmpeg on Mac?** Mac 0.5.10 also checks `~/.local/bin` for ffmpeg and ffprobe. Keep both executables in the same folder and restart the Craft Flow service. Use **Settings → Copy diagnostics** to check detection.
 
 **Why did saving or export fail?** For `UNSUPPORTED_STORAGE`, choose local storage with hard link support. For MP4 export, check that FFmpeg can decode the source. Valid WebM or QuickTime sources can be transcoded. Renaming a damaged clip will not repair it.

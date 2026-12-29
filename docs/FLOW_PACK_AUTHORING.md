@@ -140,8 +140,16 @@ Template interpolation supports `{{inputs.<id>}}` and `{{steps.<stepId>.<field>}
 | `compositor.parallax` | Render 30/60fps 2.5D parallax MP4 from current layers | `motion`, `durationSec`, `fps`, `intensity` |
 | `audio.music` | Generate a Lyria score and set it as the project's background music | `model`, `prompt`, `mood`, `bpm`, `instrumental` (default `true`) |
 | `audio.tts` | Generate Gemini 3.8 Flash TTS WAV voiceover | `text`, `voiceName`, `stylePrompt` |
-| `video.generate` | Generate video clip via `kinetic` or optional custom `veo` | `provider`, `prompt`, `startImagePath`, `endImagePath`, `aspectRatio`, `durationSeconds`, `motion` |
+| `video.generate` | Generate a clip via `kinetic` (default), custom `veo` or [Omni](#omni-video-steps) | `provider`, `prompt`, `startImagePath`, `endImagePath`, `aspectRatio`, `durationSeconds`, `motion`, `operation`, `resolution`, `sourceVideoPath`, `previousInteractionId`, `ingredients` |
 | `timeline.render` | Stitch video/still clips + crossfade + mix BGM/voiceover | `clips`, `useProjectStickers`, `bgmPath`, `bgmVolume`, `bgmStartSec`, `bgmFadeSec`, `voicePath`, `voiceVolume`, `transitionSec` |
+
+### Omni video steps
+
+For `video.generate`, set `provider` to `"omni"` explicitly to use the separately billed Omni 1.2 Flash API. It does not use Google Flow credits. The default operation is `generate`. For `extend` or `edit`, pass either the previous step’s `interactionId` as `previousInteractionId` or a local `sourceVideoPath`. Both operations require the explicit Omni provider.
+
+Use `durationSeconds` (or `durationSec`), `resolution` and `aspectRatio` to specify the output. Each item in `ingredients` needs a `path` to a reference image. External declarative packs must supply reference images explicitly in `ingredients`. Setting `useIngredients` to `true` cannot grant access to the global library. Use only files explicitly provided through image inputs or files inside the authorized project or run directories.
+
+Later steps can read `videoPath`, `durationSec`, `provider`, `operation` and, when returned, `interactionId` and `resolution`.
 
 ### Music billing and timing
 
