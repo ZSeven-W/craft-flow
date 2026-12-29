@@ -107,3 +107,25 @@ test("Music polls only a known request and stops on ambiguity, download or hando
     assert.equal(calls,kind==="cancel"?1:2);
   }
 });
+
+test("Music background monitor stops on needsChoice and notifies caller with candidates", async () => {
+  const {monitor, timers, tick} = fixture();
+  const candidates = [
+    {id:"11111111-1111-4111-8111-111111111111", title:"Obsidian Woods", durationSec:197},
+    {id:"22222222-2222-4222-8222-222222222222", title:"Obsidian Forest", durationSec:148},
+  ];
+  let notified = null;
+  let calls = 0;
+  const service = async args => {
+    assert.deepEqual(args, {...musicTarget, action:"collect"});
+    calls++;
+    return {pendingId:"track", pending:true, retryable:false, needsChoice:true, candidates, message:"choose one"};
+  };
+  trackMusic(monitor, service, musicTarget, target.expires, res => { notified = res; });
+  await tick();
+  assert.equal(timers.size, 0);
+  assert.equal(calls, 1);
+  assert.equal(monitor.until("audio", "track"), undefined);
+  assert.deepEqual(notified?.candidates, candidates);
+  assert.equal(notified?.needsChoice, true);
+});

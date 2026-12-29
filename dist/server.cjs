@@ -39047,9 +39047,13 @@ function trackOriginal(monitor, flow, { projectId, linkId, mode, expires }, save
     return false;
   } });
 }
-function trackMusic(monitor, music, { projectId, pendingId }, expires) {
+function trackMusic(monitor, music, { projectId, pendingId }, expires, onNeedsChoice) {
   return monitor.start({ projectId, id: pendingId, expires, interval: 15e3, async step() {
     const result = await music({ projectId, pendingId, action: "collect" });
+    if (result.pending === true && result.pendingId === pendingId && result.needsChoice === true && Array.isArray(result.candidates) && result.candidates.length >= 2) {
+      onNeedsChoice?.(result);
+      return false;
+    }
     return result.pending === true && result.pendingId === pendingId && result.retryable === true && !result.downloadAttempted;
   } });
 }
@@ -40321,43 +40325,86 @@ function musicSession(q, ui) {
       const visible = attr(e, "AXValue");
       return typeof visible === "string" ? visible : "";
     }
-    function song(rows) {
+    function songs(rows) {
       const { messages: messages2, reply: reply2 } = history(rows);
       if (!messages2.length) return null;
       const last = messages2[messages2.length - 1];
       if (messages2.filter((m) => m.prompt === last.prompt).length !== 1) return null;
       const links = reply2.filter((r) => r.role === "AXLink" && /^https:\/\/www\.flowmusic\.app\/song\//i.test(songUrl(r.e)));
       const menus = button(reply2, /^More options for /i);
-      if (links.length !== 1 || menus.length !== 1) return null;
-      const link = links[0], title = link.label;
-      const match2 = /^https:\/\/www\.flowmusic\.app\/song\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/?$/i.exec(songUrl(link.e));
-      if (!match2 || !title || menus[0].label !== "More options for " + title || menus[0].role !== "AXPopUpButton") return null;
-      const id = match2[1];
-      const card = link.path.filter((g) => attr(g, "AXRole") === "AXGroup" && [name(g), attr(g, "AXDOMIdentifier"), attr(g, "AXIdentifier")].includes("song-" + id));
-      if (card.length !== 1 || !menus[0].path.includes(card[0]) || last.control.path.includes(card[0])) return null;
-      const inside = contains(reply2, card[0]);
-      let actions = inside;
-      if (!button(inside, /^(React|Reply to message)$/i).length) {
-        const wrapper = link.path[link.path.indexOf(card[0]) - 1];
-        if (!wrapper || last.control.path.includes(wrapper)) return null;
-        actions = contains(reply2, wrapper).filter((r) => !r.path.includes(card[0]));
-        if (actions.length !== 2) return null;
+      if (!links.length || links.length > 4 || links.length !== menus.length) return null;
+      const seenIds = /* @__PURE__ */ new Set();
+      const seenTitles = /* @__PURE__ */ new Set();
+      const seenCards = /* @__PURE__ */ new Set();
+      const pending = [];
+      for (const link of links) {
+        const title = link.label;
+        const match2 = /^https:\/\/www\.flowmusic\.app\/song\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/?$/i.exec(songUrl(link.e));
+        if (!match2 || !title) return null;
+        const id = match2[1];
+        const idKey = id.toLowerCase();
+        if (seenIds.has(idKey) || seenTitles.has(title)) return null;
+        const card = link.path.filter((g) => attr(g, "AXRole") === "AXGroup" && [name(g), attr(g, "AXDOMIdentifier"), attr(g, "AXIdentifier")].includes("song-" + id));
+        if (card.length !== 1 || last.control.path.includes(card[0])) return null;
+        const cardKey = key2(card[0]);
+        if (seenCards.has(cardKey)) return null;
+        const cardMenus = menus.filter((m) => m.path.includes(card[0]));
+        if (cardMenus.length !== 1 || cardMenus[0].label !== "More options for " + title || cardMenus[0].role !== "AXPopUpButton") return null;
+        seenIds.add(idKey);
+        seenTitles.add(title);
+        seenCards.add(cardKey);
+        pending.push({ link, id, title, card: card[0], menu: cardMenus[0] });
       }
-      if (button(actions, /^Reply to message$/i).length !== 1 || button(actions, /^React$/i).length !== 1) return null;
-      const play = inside.filter((r) => r.role === "AXButton" && (r.label === "Play " + title || r.label === "Pause " + title));
-      const remix = inside.filter((r) => r.role === "AXButton" && r.label === "Remix " + title);
-      const duration3 = inside.filter((r) => r.role === "AXStaticText").map((r) => /^(\d{1,2}):([0-5]\d)\s*•\s*\S/.exec(textOf(r.e))).filter(Boolean);
-      const players = play.filter((r) => link.path.includes(r.e) && menus[0].path.includes(r.e));
-      if (players.length !== 1 || play.length > 2 || play.some((r) => r !== players[0] && (!r.path.includes(players[0].e) || children(r.e).length || link.path.includes(r.e) || menus[0].path.includes(r.e))) || remix.length !== 1 || duration3.length !== 1) return null;
-      const durationSec = Number(duration3[0][1]) * 60 + Number(duration3[0][2]);
-      if (!durationSec) return null;
-      return { candidate: { id, title, durationSec }, prompt: last.prompt, menu: menus[0].e };
+      const allCards = pending.map((p) => p.card);
+      if (pending.length > 1) {
+        const firstPath = pending[0].link.path;
+        const cardIdx = firstPath.indexOf(pending[0].card);
+        const sharedWrapper = cardIdx > 0 ? firstPath[cardIdx - 1] : null;
+        if (!sharedWrapper || last.control.path.includes(sharedWrapper)) return null;
+        const inShared = contains(reply2, sharedWrapper);
+        if (!allCards.every((c) => inShared.some((r) => r.path.includes(c)))) return null;
+        const outsideShared = inShared.filter((r) => !allCards.some((c) => r.path.includes(c)));
+        const outsideReactions = button(outsideShared, /^(React|Reply to message)$/i);
+        const sharedHasNotes = outsideShared.some((r) => r.role === "AXStaticText") && button(outsideShared, more).length > 0;
+        if (outsideShared.length && !sharedHasNotes) {
+          if (outsideShared.length !== 2 || outsideReactions.length !== 2 || button(outsideShared, /^Reply to message$/i).length !== 1 || button(outsideShared, /^React$/i).length !== 1) return null;
+        }
+      }
+      const items = [];
+      for (const entry of pending) {
+        const { link, id, title, card, menu } = entry;
+        const inside = contains(reply2, card);
+        let actions = inside;
+        if (!button(inside, /^(React|Reply to message)$/i).length) {
+          const wrapper = link.path[link.path.indexOf(card) - 1];
+          if (!wrapper || last.control.path.includes(wrapper)) return null;
+          if (pending.length === 1) {
+            actions = contains(reply2, wrapper).filter((r) => !r.path.includes(card));
+            if (actions.length !== 2) return null;
+            if (button(actions, /^Reply to message$/i).length !== 1 || button(actions, /^React$/i).length !== 1) return null;
+          }
+        } else if (button(actions, /^Reply to message$/i).length !== 1 || button(actions, /^React$/i).length !== 1) {
+          return null;
+        }
+        const play = inside.filter((r) => r.role === "AXButton" && (r.label === "Play " + title || r.label === "Pause " + title));
+        const remix = inside.filter((r) => r.role === "AXButton" && r.label === "Remix " + title);
+        const duration3 = inside.filter((r) => r.role === "AXStaticText").map((r) => /^(\d{1,2}):([0-5]\d)\s*•\s*\S/.exec(textOf(r.e))).filter(Boolean);
+        const players = play.filter((r) => link.path.includes(r.e) && menu.path.includes(r.e));
+        if (players.length !== 1 || play.length > 2 || play.some((r) => r !== players[0] && (!r.path.includes(players[0].e) || children(r.e).length || link.path.includes(r.e) || menu.path.includes(r.e))) || remix.length !== 1 || duration3.length !== 1) return null;
+        const durationSec = Number(duration3[0][1]) * 60 + Number(duration3[0][2]);
+        if (!durationSec) return null;
+        items.push({ candidate: { id, title, durationSec }, menu: menu.e });
+      }
+      return { items, prompt: last.prompt };
     }
     function verifySong(rows) {
-      const found = song(rows);
-      if (!found || found.prompt !== q.prompt || !q.candidate || found.candidate.id !== q.candidate.id || found.candidate.title !== q.candidate.title || found.candidate.durationSec !== q.candidate.durationSec)
-        stop("RESULT");
-      return found.menu;
+      const found = songs(rows);
+      if (!found || found.prompt !== q.prompt || !q.candidate) stop("RESULT");
+      const match2 = found.items.find(
+        (x) => x.candidate.id === q.candidate.id && x.candidate.title === q.candidate.title && x.candidate.durationSec === q.candidate.durationSec
+      );
+      if (!match2) stop("RESULT");
+      return match2.menu;
     }
     function isMenuItem(e, label) {
       if (!["AXMenuItem", "AXButton", "AXPopUpButton"].includes(attr(e, "AXRole"))) return false;
@@ -40428,12 +40475,16 @@ function musicSession(q, ui) {
       if (q.op === "download") return yield* download(first2);
       let found;
       try {
-        found = song(first2);
+        found = songs(first2);
       } catch (e) {
         if (e.code !== "HISTORY") throw e;
       }
       guard();
-      return found ? { ref, profile: profile2, candidate: found.candidate, prompt: found.prompt } : { ref, profile: profile2, candidate: null };
+      if (!found) return { ref, profile: profile2, candidate: null };
+      if (found.items.length === 1) {
+        return { ref, profile: profile2, candidate: found.items[0].candidate, prompt: found.prompt };
+      }
+      return { ref, profile: profile2, candidate: null, candidates: found.items.map((x) => x.candidate), prompt: found.prompt };
     }
     if (pinned) skipDuplicate(first2);
     const before = editor(first2, draft);
@@ -40679,10 +40730,25 @@ async function lookupSong(q, execute, signal, arm) {
   const found = await check({ op: "find", ref, profile: profile2 });
   const prompt = found.prompt;
   const promptHash = typeof prompt === "string" && prompt.length <= 4e3 && prompt && prompt === prompt.trim() ? (0, import_node_crypto14.createHash)("sha256").update(prompt, "utf8").digest("hex") : null;
-  if (q.op === "reviewExisting") return { candidate: promptHash ? track(found.candidate) : null, promptHash };
-  const candidate = promptHash && promptHash === q.promptHash ? track(found.candidate) : null;
-  if (q.op === "find") return { candidate };
-  if (!candidate || JSON.stringify(candidate) !== JSON.stringify(q.candidate)) fail3("RESULT");
+  const single = promptHash ? track(found.candidate) : null;
+  const rawList = promptHash && !single && Array.isArray(found.candidates) ? found.candidates : null;
+  const mappedList = rawList && rawList.length >= 2 && rawList.length <= 4 ? rawList.map(track) : null;
+  const candidates = mappedList && mappedList.every(Boolean) && new Set(mappedList.map((c) => c.id.toLowerCase())).size === mappedList.length && new Set(mappedList.map((c) => c.title)).size === mappedList.length ? mappedList : null;
+  if (q.op === "reviewExisting") {
+    if (single) return { candidate: single, promptHash };
+    if (candidates) return { candidate: null, candidates, promptHash };
+    return { candidate: null, promptHash };
+  }
+  const promptMatches = promptHash && promptHash === q.promptHash;
+  if (q.op === "find") {
+    if (!promptMatches) return { candidate: null };
+    if (single) return { candidate: single };
+    if (candidates) return { candidate: null, candidates };
+    return { candidate: null };
+  }
+  const pool = promptMatches ? single ? [single] : candidates || [] : [];
+  const candidate = pool.find((c) => JSON.stringify(c) === JSON.stringify(q.candidate));
+  if (!candidate) fail3("RESULT");
   const reply2 = await check({ op: "download", ref, profile: profile2, prompt, candidate, ...q.outputPath ? { outputPath: q.outputPath } : {} });
   if (reply2.downloaded !== true) fail3("DOWNLOAD");
   return reply2.savedDirect === true ? { downloaded: true, savedDirect: true, filename: reply2.filename } : { downloaded: true };
@@ -41074,8 +41140,21 @@ async function resolveClickPoint(conn, sessionId, backendNodeId, signal, { timeo
         functionDeclaration: `function() {
           if (!this || !this.isConnected || this.disabled || this.getAttribute?.("aria-disabled") === "true") return null;
           ${guardCheck}
-          this.scrollIntoView?.({ block: "center", inline: "center" });
-          const r = this.getBoundingClientRect?.();
+          const before = this.getBoundingClientRect?.();
+          const inView = Boolean(
+            before && before.width > 0 && before.height > 0 &&
+            before.top >= 0 && before.left >= 0 &&
+            before.bottom <= window.innerHeight && before.right <= window.innerWidth
+          );
+          let hitVisible = false;
+          if (inView) {
+            const cx = Math.round(before.left + before.width / 2);
+            const cy = Math.round(before.top + before.height / 2);
+            const hit = typeof document === "object" && document?.elementFromPoint?.(cx, cy);
+            hitVisible = Boolean(hit && (hit === this || this.contains?.(hit)));
+          }
+          if (!inView || !hitVisible) this.scrollIntoView?.({ block: "center", inline: "center" });
+          const r = inView && hitVisible ? before : this.getBoundingClientRect?.();
           if (!r || r.width <= 0 || r.height <= 0) return null;
           return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
         }`,
@@ -41412,8 +41491,36 @@ function createMusicCdp({
           const pt = await resolveClickPoint(conn, sessionId, fresh.backendDOMNodeId, signal);
           if (!pt) reject("DOWNLOAD");
           await conn.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: pt.x, y: pt.y }, { sessionId, timeoutMs: 5e3, signal });
-          await sleep2(60, void 0, { signal });
-          await dispatchClick(pt, false);
+          await sleep2(180, void 0, { signal });
+          await refresh();
+          if (live(node2)?.AXExpanded === true) return true;
+          const cur1 = assertLiveTarget(node2);
+          const pt1 = await resolveClickPoint(conn, sessionId, cur1.backendDOMNodeId, signal);
+          if (!pt1) reject("DOWNLOAD");
+          await dispatchClick(pt1, false);
+          await sleep2(180, void 0, { signal });
+          await refresh();
+          if (live(node2)?.AXExpanded === true) return true;
+          const cur2 = assertLiveTarget(node2);
+          signal?.throwIfAborted();
+          try {
+            await conn.send("DOM.focus", { backendNodeId: cur2.backendDOMNodeId }, { sessionId, timeoutMs: 5e3, signal });
+          } catch (err) {
+            if (signal?.aborted || err?.name === "AbortError") throw err;
+          }
+          signal?.throwIfAborted();
+          await conn.send(
+            "Input.dispatchKeyEvent",
+            { type: "rawKeyDown", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39, nativeVirtualKeyCode: 39 },
+            { sessionId, timeoutMs: 5e3, signal }
+          );
+          await conn.send(
+            "Input.dispatchKeyEvent",
+            { type: "keyUp", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39, nativeVirtualKeyCode: 39 },
+            { sessionId, timeoutMs: 5e3, signal }
+          );
+          await sleep2(150, void 0, { signal });
+          await refresh();
           return true;
         }
         async function cancelMenu() {
@@ -43333,7 +43440,9 @@ function createFlowMusic({
   watch = watchMusicOriginal,
   results = {
     async find(page, job, signal) {
-      return (await driver({ ...page, op: "find", promptHash: job.promptHash }, signal)).candidate;
+      const reply2 = await driver({ ...page, op: "find", promptHash: job.promptHash }, signal);
+      if (reply2.candidate) return reply2.candidate;
+      return Array.isArray(reply2.candidates) ? reply2.candidates : null;
     },
     async download(page, job, candidate, signal, arm, outputPath) {
       const reply2 = await driver({ ...page, op: "download", promptHash: job.promptHash, candidate, ...outputPath ? { outputPath } : {} }, signal, arm);
@@ -43374,19 +43483,36 @@ function createFlowMusic({
         if (job) throw new Error(pendingMessage);
         connection = approval = null;
         const page = await driver({ op: "locate" }, signal);
-        const { candidate, promptHash } = await driver({ ...page, op: "reviewExisting" }, signal);
-        if (!candidate || !hash.test(promptHash)) throw new Error("\u8BF7\u9009\u4E2D\u539F\u5BF9\u8BDD\uFF0C\u6700\u540E\u4E00\u6761\u8BF7\u6C42\u9700\u6709\u4E00\u9996\u53EF\u6838\u5BF9\u7684\u6B4C\u66F2\u3002");
+        const { candidate, candidates, promptHash } = await driver({ ...page, op: "reviewExisting" }, signal);
+        const list = Array.isArray(candidates) && candidates.length >= 2 ? candidates : null;
+        if (!candidate && !list || !hash.test(promptHash)) throw new Error("\u8BF7\u9009\u4E2D\u539F\u5BF9\u8BDD\uFF0C\u6700\u540E\u4E00\u6761\u8BF7\u6C42\u9700\u6709\u4E00\u9996\u53EF\u6838\u5BF9\u7684\u6B4C\u66F2\u3002");
         const selectionId = (0, import_node_crypto17.randomUUID)();
-        selection = { page, projectId, selectionId, promptHash, candidate, expiresAt: now() + 12e4 };
-        return { selectionId, title: candidate.title, durationSec: candidate.durationSec, profile: page.profile };
+        selection = {
+          page,
+          projectId,
+          selectionId,
+          promptHash,
+          ...candidate ? { candidate } : { candidates: list },
+          expiresAt: now() + 12e4
+        };
+        if (candidate) {
+          return { selectionId, title: candidate.title, durationSec: candidate.durationSec, profile: page.profile };
+        }
+        return {
+          selectionId,
+          profile: page.profile,
+          candidates: list.map(({ id, title, durationSec }) => ({ id, title, durationSec }))
+        };
       }
       if (action === "collectExisting") {
         if (job || !selected || selected.selectionId !== args.selectionId || selected.projectId !== projectId || selected.expiresAt <= now()) throw new Error(stale2);
+        const picked = selected.candidate ? selected.candidate : typeof args.candidateId === "string" && selected.candidates?.find((c) => c.id === args.candidateId) || null;
+        if (!picked) throw new Error(stale2);
         const page = await driver({ op: "locate" }, signal);
         if (!samePage2(page, selected.page)) throw new Error(stale2);
-        const id = digest3(JSON.stringify([identity3(page), selected.candidate.id]));
+        const id = digest3(JSON.stringify([identity3(page), picked.id]));
         const current = (arming = false) => !readMusicReceipt(file) && (!arming || now() < selected.expiresAt);
-        return await receive(page, { id, promptHash: selected.promptHash }, selected.candidate, current);
+        return await receive(page, { id, promptHash: selected.promptHash }, picked, current);
       }
       if (action === "forget" || action === "collect") {
         if (!job || job.id !== args.pendingId) throw new Error("\u672A\u627E\u5230\u5BF9\u5E94\u7684\u672C\u673A\u97F3\u4E50\u4EFB\u52A1\u3002\u8BF7\u91CD\u65B0\u8FDE\u63A5\u3002");
@@ -43397,8 +43523,28 @@ function createFlowMusic({
         }
         const page = await driver({ op: "locate" }, signal);
         if (identity3(page) !== job.session) throw new Error("\u8BF7\u5148\u9009\u4E2D\u539F\u6765\u7684 Flow Music \u8D26\u53F7\u548C\u5BF9\u8BDD\u3002");
-        const candidate = await results.find(page, job, signal);
+        const found = await results.find(page, job, signal);
+        if (Array.isArray(found)) {
+          if (found.length < 2) return { ...pending, retryable: true, message: "\u5C1A\u672A\u8BC6\u522B\u5230\u552F\u4E00\u5339\u914D\u7684\u6B4C\u66F2\u3002\u53EF\u7A0D\u540E\u518D\u68C0\u67E5\u6216\u4ECE\u5B98\u7F51\u624B\u52A8\u5BFC\u5165\uFF0C\u8BF7\u52FF\u91CD\u590D\u751F\u6210\u3002" };
+          const pick2 = typeof args.candidateId === "string" ? found.find((c) => c.id === args.candidateId) : null;
+          if (!pick2) {
+            return {
+              ...pending,
+              retryable: false,
+              needsChoice: true,
+              candidates: found.map(({ id, title, durationSec }) => ({ id, title, durationSec })),
+              message: "\u672C\u6B21\u56DE\u590D\u751F\u6210\u4E86\u591A\u9996\u5019\u9009\u66F2\u76EE\uFF0C\u8BF7\u9009\u62E9\u8981\u53D6\u56DE\u7684\u4E00\u9996\u3002"
+            };
+          }
+          const result2 = await receive(page, job, pick2, () => readMusicReceipt(file)?.id === job.id);
+          import_node_fs26.default.unlinkSync(file);
+          return result2;
+        }
+        const candidate = found;
         if (!candidate) return { ...pending, retryable: true, message: "\u5C1A\u672A\u8BC6\u522B\u5230\u552F\u4E00\u5339\u914D\u7684\u6B4C\u66F2\u3002\u53EF\u7A0D\u540E\u518D\u68C0\u67E5\u6216\u4ECE\u5B98\u7F51\u624B\u52A8\u5BFC\u5165\uFF0C\u8BF7\u52FF\u91CD\u590D\u751F\u6210\u3002" };
+        if (typeof args.candidateId === "string" && candidate.id !== args.candidateId) {
+          return { ...pending, retryable: false, message: "\u6240\u9009\u66F2\u76EE\u4E0E\u5F53\u524D\u552F\u4E00\u5339\u914D\u7ED3\u679C\u4E0D\u7B26\uFF0C\u672A\u4E0B\u8F7D\u3002" };
+        }
         const result = await receive(page, job, candidate, () => readMusicReceipt(file)?.id === job.id);
         import_node_fs26.default.unlinkSync(file);
         return result;
@@ -44968,6 +45114,13 @@ function musicProject(projectId) {
 }
 var mediaMonitor = resultMonitor();
 var musicMonitor = resultMonitor();
+var pendingMusicChoices = /* @__PURE__ */ new Map();
+var saveMusicChoice = (projectId, pendingId, candidates, message2) => {
+  const key2 = `${projectId}:${pendingId}`;
+  pendingMusicChoices.delete(key2);
+  if (pendingMusicChoices.size >= 16) pendingMusicChoices.delete(pendingMusicChoices.keys().next().value);
+  pendingMusicChoices.set(key2, { candidates, message: message2 });
+};
 var activeMediaTarget = null;
 var activeMusicTarget = null;
 var shutdownAbortController = new AbortController();
@@ -48443,6 +48596,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
           connectionId: { type: "string", maxLength: 36 },
           approvalId: { type: "string", maxLength: 36 },
           selectionId: { type: "string", maxLength: 36 },
+          candidateId: { type: "string", maxLength: 36 },
           background: { type: "boolean" },
           pendingId: { type: "string", maxLength: 36 },
           acceptUnpriced: { type: "boolean" },
@@ -49879,10 +50033,34 @@ ${committed2.blueprint.items.map((it) => `- [${it.id}] ${it.name} (${it.category
           const started = trackMusic(musicMonitor, async (target) => {
             assertStudioStorageReady(target.projectId);
             return studioMusic(target);
-          }, { projectId: args.projectId, pendingId: state.pendingId }, expires);
+          }, { projectId: args.projectId, pendingId: state.pendingId }, expires, (res) => {
+            saveMusicChoice(args.projectId, state.pendingId, res.candidates, res.message);
+          });
           if (started) activeMusicTarget = { projectId: args.projectId, id: state.pendingId };
         }
-        if (state.pendingId) state.backgroundUntil = musicMonitor.until(args.projectId, state.pendingId);
+        if (state.pendingId) {
+          const choiceKey = `${args.projectId}:${state.pendingId}`;
+          if (args.action === "forget" || state.pending === false) {
+            pendingMusicChoices.delete(choiceKey);
+          } else if (args.action === "collect") {
+            if (state.needsChoice === true && Array.isArray(state.candidates) && state.candidates.length) {
+              saveMusicChoice(args.projectId, state.pendingId, state.candidates, state.message);
+            } else {
+              pendingMusicChoices.delete(choiceKey);
+            }
+          } else if (args.action === "inspect" && state.pending === true) {
+            const savedChoice = pendingMusicChoices.get(choiceKey);
+            if (savedChoice && !state.needsChoice) {
+              state.needsChoice = true;
+              state.retryable = false;
+              state.candidates = savedChoice.candidates;
+              if (!state.message && savedChoice.message) state.message = savedChoice.message;
+            }
+          }
+          state.backgroundUntil = musicMonitor.until(args.projectId, state.pendingId);
+        } else if (args.action === "forget" || args.action === "collect") {
+          if (args.pendingId) pendingMusicChoices.delete(`${args.projectId}:${args.pendingId}`);
+        }
         return { content: [{ type: "text", text: state.audio ? "\u5DF2\u6536\u53D6\u914D\u4E50\u3002" : "OK" }], structuredContent: state };
       }
       const result = args.action === "open" ? linuxFlow ? await openFlowMusic((url) => linuxFlow.openMusic(url, signal)) : browserBackendStore && await resolveMacMusicBackend(signal) === "ego-lite" ? await openFlowMusic((url) => egoMusicDriver.openMusic(url, signal), { browser: "ego-lite" }) : await openFlowMusic() : await importFlowMusic(args, signal, (buffer, fileName) => {

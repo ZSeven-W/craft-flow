@@ -536,3 +536,84 @@ test("A detached Send button can remount with a detached wrapped input on draft 
   assert.equal((await ds.request(draft)).drafted, true);
   assert.equal(ds.state.input.AXValue, draft.prompt);
 });
+
+test("Multi-take clip-list reply returns distinct candidates, downloads exact requested take with M4A/MP3/WAV/As stems menu, and rejects duplicates", async () => {
+  const st = conversation();
+  const {make, state, events, doc, reply, group, text, button} = st;
+  const secondId = "c0a80101-1234-4321-8765-001122334455";
+  const buildCard = (id, title, durationLabel) => {
+    const link = make("AXLink", title, {url:origin + "song/" + id});
+    const duration = text(durationLabel);
+    const trigger = make("AXPopUpButton", "More options for " + title, {AXExpanded:false});
+    const play = button("Play " + title);
+    play.children = [group(make("AXCheckBox", "Pause " + title), link, duration,
+      button("Remix " + title), make("AXCheckBox", "Like " + title), trigger)];
+    const card = group(play);
+    card.AXDOMIdentifier = "song-" + id;
+    return {card, link, duration, trigger, play};
+  };
+  const take1 = buildCard(songId, "Obsidian Woods", "3:17 • Dark ambient");
+  const take2 = buildCard(secondId, "Obsidian Forest", "2:28 • Dark ambient");
+  const clipList = group(take1.card, take2.card);
+  reply.children[1] = clipList;
+
+  const expected1 = {id:songId, title:"Obsidian Woods", durationSec:197};
+  const expected2 = {id:secondId, title:"Obsidian Forest", durationSec:148};
+
+  // find returns candidates array (never silently guesses)
+  assert.deepEqual(await st.request(find), {candidate:null, candidates:[expected1, expected2]});
+  // reviewExisting returns candidates array + promptHash
+  const reviewed = await st.request({...identity, op:"reviewExisting"});
+  assert.deepEqual(reviewed, {candidate:null, candidates:[expected1, expected2], promptHash:digest(draft.prompt)});
+
+  // Duplicate ID must fail closed
+  const dupIdTake = buildCard(songId, "Duplicate ID Song", "1:10 • Ambient");
+  clipList.children[1] = dupIdTake.card;
+  assert.deepEqual(await st.request(find), {candidate:null});
+
+  // Duplicate ID differing only in case must fail closed
+  const dupUpperTake = buildCard(songId.toUpperCase(), "Case Dup Song", "1:10 • Ambient");
+  clipList.children[1] = dupUpperTake.card;
+  assert.deepEqual(await st.request(find), {candidate:null});
+
+  // Duplicate title must fail closed
+  const dupTitleTake = buildCard(secondId, "Obsidian Woods", "1:10 • Ambient");
+  clipList.children[1] = dupTitleTake.card;
+  assert.deepEqual(await st.request(find), {candidate:null});
+
+  // > 4 cards must fail closed
+  clipList.children = [
+    take1.card, take2.card,
+    buildCard("11111111-1111-1111-1111-111111111111", "Take Three", "1:01 • Ambient").card,
+    buildCard("22222222-2222-2222-2222-222222222222", "Take Four", "1:02 • Ambient").card,
+    buildCard("33333333-3333-3333-3333-333333333333", "Take Five", "1:03 • Ambient").card,
+  ];
+  assert.deepEqual(await st.request(find), {candidate:null});
+
+  // Restore valid 2-take reply and download the exact second take via Radix submenu (M4A/MP3/WAV/As stems)
+  clipList.children = [take1.card, take2.card];
+  const item = label => make("AXMenuItem", label, {children:[text(label)]});
+  const expand = item("Download");
+  expand.AXExpanded = false;
+  const m4a = item("M4A");
+  const mp3 = item("MP3");
+  const wav = item("WAV");
+  const stems = item("As stems");
+  const submenu = make("AXMenu", "Download", {children:[m4a, mp3, wav, stems]});
+  const root = make("AXMenu", take2.trigger.name, {children:[item("Share"), item("Remix"), expand]});
+  state.pressTrack = e => {
+    events.push(e.name || e.children[0]?.AXValue);
+    if (e === take2.trigger) { doc.children = [root]; return true; }
+    if (e === mp3) return true;
+    assert.fail("Pressed unexpected control: " + (e.name || e.children[0]?.AXValue));
+  };
+  state.expand = e => {
+    assert.equal(e, expand);
+    events.push("Expand Download");
+    expand.AXExpanded = true;
+    root.children.push(submenu);
+    return true;
+  };
+  assert.deepEqual(await st.request({...find, op:"download", candidate:expected2}), {downloaded:true});
+  assert.deepEqual(events, ["More options for Obsidian Forest", "Expand Download", "MP3"]);
+});

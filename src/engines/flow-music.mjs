@@ -44,7 +44,9 @@ export function createFlowMusic({directory, verifyProject, save, mac,
     downloads, preflight, directDownload = false,
     now = Date.now, watch = watchMusicOriginal, results = {
       async find(page, job, signal) {
-        return (await driver({...page, op:"find", promptHash:job.promptHash}, signal)).candidate;
+        const reply = await driver({...page, op:"find", promptHash:job.promptHash}, signal);
+        if (reply.candidate) return reply.candidate;
+        return Array.isArray(reply.candidates) ? reply.candidates : null;
       },
       async download(page, job, candidate, signal, arm, outputPath) {
         const reply = await driver({...page, op:"download", promptHash:job.promptHash, candidate, ...(outputPath ? {outputPath} : {})}, signal, arm);
@@ -86,20 +88,36 @@ export function createFlowMusic({directory, verifyProject, save, mac,
         if (job) throw new Error(pendingMessage);
         connection = approval = null;
         const page = await driver({op:"locate"}, signal);
-        const {candidate,promptHash} = await driver({...page,op:"reviewExisting"}, signal);
-        if (!candidate || !hash.test(promptHash)) throw new Error("请选中原对话，最后一条请求需有一首可核对的歌曲。");
+        const {candidate, candidates, promptHash} = await driver({...page,op:"reviewExisting"}, signal);
+        const list = Array.isArray(candidates) && candidates.length >= 2 ? candidates : null;
+        if ((!candidate && !list) || !hash.test(promptHash)) throw new Error("请选中原对话，最后一条请求需有一首可核对的歌曲。");
         const selectionId = randomUUID();
-        selection = {page, projectId, selectionId, promptHash, candidate, expiresAt:now()+120_000};
-        return {selectionId, title:candidate.title, durationSec:candidate.durationSec, profile:page.profile};
+        selection = {
+          page, projectId, selectionId, promptHash,
+          ...(candidate ? {candidate} : {candidates:list}),
+          expiresAt:now()+120_000,
+        };
+        if (candidate) {
+          return {selectionId, title:candidate.title, durationSec:candidate.durationSec, profile:page.profile};
+        }
+        return {
+          selectionId,
+          profile: page.profile,
+          candidates: list.map(({id, title, durationSec}) => ({id, title, durationSec})),
+        };
       }
       if (action === "collectExisting") {
         if (job || !selected || selected.selectionId !== args.selectionId || selected.projectId !== projectId ||
             selected.expiresAt <= now()) throw new Error(stale);
+        const picked = selected.candidate
+          ? selected.candidate
+          : (typeof args.candidateId === "string" && selected.candidates?.find(c => c.id === args.candidateId)) || null;
+        if (!picked) throw new Error(stale);
         const page = await driver({op:"locate"}, signal);
         if (!samePage(page,selected.page)) throw new Error(stale);
-        const id = digest(JSON.stringify([identity(page),selected.candidate.id]));
+        const id = digest(JSON.stringify([identity(page),picked.id]));
         const current = (arming=false) => !readMusicReceipt(file) && (!arming || now() < selected.expiresAt);
-        return await receive(page, {id,promptHash:selected.promptHash}, selected.candidate, current);
+        return await receive(page, {id,promptHash:selected.promptHash}, picked, current);
       }
       if (action === "forget" || action === "collect") {
         if (!job || job.id !== args.pendingId) throw new Error("未找到对应的本机音乐任务。请重新连接。");
@@ -112,8 +130,30 @@ export function createFlowMusic({directory, verifyProject, save, mac,
         // each tick can interrupt Producer while it is still composing.
         const page = await driver({op:"locate"}, signal);
         if (identity(page) !== job.session) throw new Error("请先选中原来的 Flow Music 账号和对话。");
-        const candidate = await results.find(page, job, signal);
+        const found = await results.find(page, job, signal);
+        if (Array.isArray(found)) {
+          if (found.length < 2) return {...pending, retryable:true, message:"尚未识别到唯一匹配的歌曲。可稍后再检查或从官网手动导入，请勿重复生成。"};
+          const pick = typeof args.candidateId === "string"
+            ? found.find(c => c.id === args.candidateId)
+            : null;
+          if (!pick) {
+            return {
+              ...pending,
+              retryable: false,
+              needsChoice: true,
+              candidates: found.map(({id, title, durationSec}) => ({id, title, durationSec})),
+              message: "本次回复生成了多首候选曲目，请选择要取回的一首。",
+            };
+          }
+          const result = await receive(page,job,pick,()=>readMusicReceipt(file)?.id===job.id);
+          fs.unlinkSync(file);
+          return result;
+        }
+        const candidate = found;
         if (!candidate) return {...pending, retryable:true, message:"尚未识别到唯一匹配的歌曲。可稍后再检查或从官网手动导入，请勿重复生成。"};
+        if (typeof args.candidateId === "string" && candidate.id !== args.candidateId) {
+          return {...pending, retryable:false, message:"所选曲目与当前唯一匹配结果不符，未下载。"};
+        }
         const result = await receive(page,job,candidate,()=>readMusicReceipt(file)?.id===job.id);
         fs.unlinkSync(file);
         return result;

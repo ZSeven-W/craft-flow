@@ -3733,6 +3733,11 @@ input[type="range"]::-moz-range-thumb {
   function editable(track) {
     return track?.kind === "music" && track.model === "lyria-4" && track.canEdit === true;
   }
+  function validCandidates(list) {
+    return Array.isArray(list) && list.length >= 2 && list.length <= 4 && list.every(
+      (c2) => typeof c2?.id === "string" && c2.id.length > 0 && typeof c2?.title === "string" && c2.title.length > 0 && Number.isSafeInteger(c2?.durationSec) && c2.durationSec > 0
+    );
+  }
   function renderMusicSession({ esc: esc3 }, draft) {
     const { flowConnection: page, flowPending, flowApproval } = draft;
     const balance2 = page?.credits == null ? t("\u672A\u77E5", "unknown") : String(page.credits);
@@ -3744,8 +3749,9 @@ input[type="range"]::-moz-range-thumb {
       ${page || flowPending || draft.song ? "" : `<span class="cf-card-sub">${t("\u6D4F\u89C8\u5668\u5DF2\u663E\u793A\u97F3\u4E50\u5BF9\u8BDD\u65F6\uFF0C\u76F4\u63A5\u8FDE\u63A5\u5373\u53EF\u3002\u82E5\u505C\u5728\u9996\u9875\uFF0C\u70B9\u300C\u6253\u5F00 Flow Music\u300D\u8FDB\u5165\u5DE5\u4F5C\u5BA4\uFF0C\u6309\u5B98\u7F51\u63D0\u793A\u767B\u5F55\u3002", "If your chat is already open in the browser, connect here. From the homepage, choose Open Flow Music to enter the studio. Sign in only if prompted.")}</span>`}
     </div>
     ${draft.song ? `<div class="cf-aud-actions">
-      <strong>@${esc3(draft.song.profile)} \xB7 ${esc3(draft.song.title)} \xB7 ${draft.song.durationSec}s</strong>
-      <button type="button" id="btn-music-receive" class="cf-btn cf-btn-primary">${t("\u53D6\u56DE\u8FD9\u9996 MP3", "Import this MP3")}</button>
+      ${draft.song.candidates?.length ? `<strong>@${esc3(draft.song.profile)} \xB7 ${t("\u8BF7\u9009\u62E9\u4E00\u9996\u5019\u9009\u66F2\u76EE", "Choose a track to import")}</strong>
+           ${draft.song.candidates.map((c2) => `<button type="button" class="cf-btn cf-btn-primary" data-music-receive-id="${esc3(c2.id)}">${esc3(c2.title)} \xB7 ${esc3(String(c2.durationSec))}s</button>`).join("")}` : `<strong>@${esc3(draft.song.profile)} \xB7 ${esc3(draft.song.title || "")} \xB7 ${draft.song.durationSec}s</strong>
+           <button type="button" id="btn-music-receive" class="cf-btn cf-btn-primary">${t("\u53D6\u56DE\u8FD9\u9996 MP3", "Import this MP3")}</button>`}
       <p class="cf-card-sub">${t("\u53EA\u53D6\u56DE\u5F53\u524D\u5BF9\u8BDD\u6700\u540E\u4E00\u6761\u8BF7\u6C42\u5BF9\u5E94\u7684\u6B4C\u66F2\u3002\u8BF7\u5728\u4E24\u5206\u949F\u5185\u786E\u8BA4\uFF0C\u6700\u591A\u7B49\u5F85\u4E0B\u8F7D 60 \u79D2\u3002\u4E0D\u53D1\u9001\u65B0\u8BF7\u6C42\u3002", "Check the last song in this chat and confirm within two minutes. Download waits up to 60 seconds. No new generation.")}</p>
     </div>` : ""}
     ${page ? `<div>
@@ -3758,7 +3764,7 @@ input[type="range"]::-moz-range-thumb {
     ${flowPending ? `
       <p class="cf-card-sub">${draft.backgroundUntil && Date.now() < draft.backgroundUntil ? t("\u53EF\u5207\u6362\u9762\u677F\u3002\u63D2\u4EF6\u5C06\u5728 30 \u5206\u949F\u5185\u5C1D\u8BD5\u67E5\u6536\uFF0C\u4FDD\u7559\u6D4F\u89C8\u5668\u539F\u5BF9\u8BDD\u3002\u624B\u52A8\u68C0\u67E5\u5C06\u63A5\u7BA1\u672C\u6B21\u67E5\u6536\u3002", "You can switch panels. Keep the original browser chat selected for checks over the next 30 minutes. A manual check takes over.") : draft.flowCheck ? t("\u6B63\u5728\u7B49\u5F85\u81EA\u52A8\u53D6\u56DE\u3002\u8BF7\u4FDD\u6301\u672C\u9762\u677F\u6253\u5F00\uFF0C\u5E76\u5728\u6D4F\u89C8\u5668\u9009\u4E2D\u539F\u5BF9\u8BDD\u3002\u624B\u52A8\u68C0\u67E5\u4F1A\u505C\u6B62\u81EA\u52A8\u67E5\u6536\u3002", "Waiting to retrieve your music automatically. Keep this panel open and the original browser chat selected. Checking manually stops automatic checks.") : t("\u8BF7\u9009\u4E2D\u539F\u5BF9\u8BDD\uFF0C\u70B9\u51FB\u300C\u68C0\u67E5\u4F5C\u54C1\u300D\u53D6\u56DE\u914D\u4E50\uFF0C\u4E5F\u53EF\u624B\u52A8\u5BFC\u5165\u3002", "Select the original chat and check for your track, or import it manually.")}</p>
       <div class="cf-aud-actions">
-        <button type="button" class="cf-btn cf-btn-primary" id="btn-music-collect">${t("\u68C0\u67E5\u4F5C\u54C1", "Check track")}</button>
+        ${draft.flowCandidates?.length ? draft.flowCandidates.map((c2) => `<button type="button" class="cf-btn cf-btn-primary" data-music-collect-id="${esc3(c2.id)}">${esc3(c2.title)} \xB7 ${esc3(String(c2.durationSec))}s</button>`).join("") : `<button type="button" class="cf-btn cf-btn-primary" id="btn-music-collect">${t("\u68C0\u67E5\u4F5C\u54C1", "Check track")}</button>`}
         <button type="button" class="cf-chip" id="btn-music-forget">${t("\u7ED3\u675F\u672C\u673A\u8DDF\u8E2A", "Stop tracking locally")}</button>
       </div>
       <p class="cf-card-sub">${t("\u7ED3\u675F\u8DDF\u8E2A\u540E\u65E0\u6CD5\u518D\u81EA\u52A8\u53D6\u56DE\uFF0C\u4E0D\u4F1A\u53D6\u6D88\u5B98\u7F51\u521B\u4F5C\u3002", "Stopping tracking prevents retrieval here. Creation on the site will continue.")}</p>` : page?.model ? `
@@ -4036,9 +4042,9 @@ input[type="range"]::-moz-range-thumb {
   }
   function disconnectMusic(draft) {
     stopMusicChecks(draft);
-    draft.song = draft.flowConnection = draft.flowApproval = draft.flowNote = void 0;
+    draft.song = draft.flowCandidates = draft.flowConnection = draft.flowApproval = draft.flowNote = void 0;
   }
-  async function runMusicSession(host, draft, action, auto) {
+  async function runMusicSession(host, draft, action, auto, candidateId) {
     const { state: state2, callTool: callTool2, toast } = host;
     if (state2.busy || state2.runtimeHealth?.musicSession !== true || draft.source !== "flow" || state2.audDraft !== draft || state2.project?.id !== draft.projectId) return;
     const { flowConnection: page, flowApproval: approval, flowPending: pendingId } = draft;
@@ -4049,11 +4055,13 @@ input[type="range"]::-moz-range-thumb {
       if (action === "collectExisting") {
         if (!draft.song || !draft.projectId) return;
         args.selectionId = draft.song.selectionId;
+        if (candidateId) args.candidateId = candidateId;
       }
       disconnectMusic(draft);
     } else if (action === "collect" || action === "forget") {
       if (!pendingId) return;
       args.pendingId = pendingId;
+      if (action === "collect" && candidateId) args.candidateId = candidateId;
     } else if (action === "draft" || action === "confirmSend") {
       if (pendingId || !page?.connectionId || !page.model) return;
       if (!prompt) return toast(t("\u8BF7\u8F93\u5165\u914D\u4E50\u63CF\u8FF0\u3002", "Describe the music."), "error");
@@ -4109,7 +4117,9 @@ input[type="range"]::-moz-range-thumb {
         throw new Error(invalid);
       draft.backgroundUntil = Number.isSafeInteger(result?.backgroundUntil) ? result.backgroundUntil : void 0;
       if (action === "reviewExisting") {
-        if (!result?.selectionId || !result.profile || !result.title || !Number.isSafeInteger(result.durationSec)) throw new Error(invalid);
+        const hasSingle = Boolean(result?.selectionId && result.profile && result.title && Number.isSafeInteger(result.durationSec));
+        const hasMulti = Boolean(result?.selectionId && result.profile && validCandidates(result.candidates));
+        if (!hasSingle && !hasMulti) throw new Error(invalid);
         draft.song = result;
       } else if (action === "inspect" || action === "draft") {
         if (!result?.connectionId || !result.profile || action === "draft" && (page?.profile !== result.profile || page?.model !== result.model || prompt !== draft.flowPrompt?.trim())) throw new Error(invalid);
@@ -4119,7 +4129,9 @@ input[type="range"]::-moz-range-thumb {
         }
         draft.flowConnection = { connectionId, profile, model, credits, plan, grantPending };
         draft.flowPending = result.pending ? result.pendingId : void 0;
-        draft.flowNote = void 0;
+        draft.flowCandidates = result.pending && result.needsChoice === true && validCandidates(result.candidates) ? result.candidates : void 0;
+        if (draft.flowCandidates) draft.backgroundUntil = void 0;
+        draft.flowNote = draft.flowCandidates ? t(result.message || "\u672C\u6B21\u56DE\u590D\u751F\u6210\u4E86\u591A\u9996\u5019\u9009\u66F2\u76EE\uFF0C\u8BF7\u9009\u62E9\u8981\u53D6\u56DE\u7684\u4E00\u9996\u3002", "Multiple tracks are ready. Choose one to import.") : void 0;
         if (action === "draft" && !draft.flowPending) {
           if (result.approvalId && Number.isSafeInteger(result.expiresAt) && result.expiresAt > Date.now() && Number.isSafeInteger(credits) && credits > 0) {
             draft.flowApproval = { id: result.approvalId, expiresAt: result.expiresAt, prompt };
@@ -4136,10 +4148,12 @@ input[type="range"]::-moz-range-thumb {
       } else if (result?.pending) {
         if (pendingId && result.pendingId !== pendingId) throw new Error(invalid);
         draft.flowPending = result.pendingId;
-        const retryable = result.retryable === true && !result.downloadAttempted;
+        draft.flowCandidates = validCandidates(result.candidates) ? result.candidates : void 0;
+        if (draft.flowCandidates) draft.backgroundUntil = void 0;
+        const retryable = result.retryable === true && !result.downloadAttempted && !draft.flowCandidates;
         if (!draft.backgroundUntil && check2 && (action === "confirmSend" || retryable)) scheduleMusicCheck(host, draft, check2);
         else stopMusicChecks(draft);
-        draft.flowNote = action === "confirmSend" ? t("\u5DF2\u53D1\u9001\u4E00\u6B21\uFF0C\u8BF7\u52FF\u91CD\u590D\u53D1\u9001\u3002", "Sent once. Do not send again.") : draft.flowCheck ? t("\u5C1A\u672A\u5339\u914D\u5230\u4F5C\u54C1\uFF0C\u8BF7\u52FF\u91CD\u590D\u53D1\u9001\u3002", "No matching track yet. Do not resend.") : t(
+        draft.flowNote = action === "confirmSend" ? t("\u5DF2\u53D1\u9001\u4E00\u6B21\uFF0C\u8BF7\u52FF\u91CD\u590D\u53D1\u9001\u3002", "Sent once. Do not send again.") : draft.flowCandidates ? t(result.message || "\u672C\u6B21\u56DE\u590D\u751F\u6210\u4E86\u591A\u9996\u5019\u9009\u66F2\u76EE\uFF0C\u8BF7\u9009\u62E9\u8981\u53D6\u56DE\u7684\u4E00\u9996\u3002", "Multiple tracks are ready. Choose one to import.") : draft.flowCheck ? t("\u5C1A\u672A\u5339\u914D\u5230\u4F5C\u54C1\uFF0C\u8BF7\u52FF\u91CD\u590D\u53D1\u9001\u3002", "No matching track yet. Do not resend.") : t(
           result.message || "\u672A\u80FD\u53D6\u56DE\u914D\u4E50\u3002\u8BF7\u5148\u6838\u5BF9\u539F\u5BF9\u8BDD\u548C\u4E0B\u8F7D\uFF0C\u907F\u514D\u91CD\u590D\u64CD\u4F5C\u3002",
           retryable ? "No unique match yet. Check later or import manually. Do not resend." : "Check the original chat and your downloads before trying again."
         );
@@ -4210,6 +4224,18 @@ input[type="range"]::-moz-range-thumb {
         return runMusicSession(host, draft, action);
       });
     }
+    document.querySelectorAll("[data-music-receive-id]").forEach((button) => {
+      button.addEventListener("click", (event) => {
+        if (event.detail > 1 || draft.flowApproval !== flowApproval || draft.flowPending !== flowPending) return;
+        return runMusicSession(host, draft, "collectExisting", void 0, button.dataset.musicReceiveId);
+      });
+    });
+    document.querySelectorAll("[data-music-collect-id]").forEach((button) => {
+      button.addEventListener("click", (event) => {
+        if (event.detail > 1 || draft.flowApproval !== flowApproval || draft.flowPending !== flowPending) return;
+        return runMusicSession(host, draft, "collect", void 0, button.dataset.musicCollectId);
+      });
+    });
     el("inp-music-prompt")?.addEventListener("input", (event) => {
       if (!current() || draft.source !== "flow" || !flowConnection || draft.flowConnection !== flowConnection) return;
       const input2 = event.target;
