@@ -33574,10 +33574,25 @@ function assertExternalL1AllowedPath(rawPath, { allowedInputPaths, allowedDirs, 
 }
 function enforceExternalL1InputBoundaries(pack, resolvedArgs, allowedInputPaths, allowedDirs) {
   if (pack.source === "builtin") return;
-  const pathFields = ["imagePath", "startImagePath", "endImagePath", "bgmPath", "voicePath"];
+  const pathFields = ["imagePath", "startImagePath", "endImagePath", "sourceVideoPath", "bgmPath", "voicePath"];
   for (const f of pathFields) {
     if (resolvedArgs[f]) {
       assertExternalL1AllowedPath(resolvedArgs[f], { allowedInputPaths, allowedDirs, fieldName: f });
+    }
+  }
+  if (Array.isArray(resolvedArgs.ingredients)) {
+    for (let i = 0; i < resolvedArgs.ingredients.length; i++) {
+      const ing = resolvedArgs.ingredients[i];
+      if (!ing || typeof ing !== "object" || Array.isArray(ing) || typeof ing.path !== "string" || !ing.path.trim()) {
+        throw new Error(
+          `\u5B89\u5168\u62E6\u622A\uFF1A\u5916\u90E8\u58F0\u660E\u5F0F\u5DE5\u4F5C\u6D41\u53C2\u6570 ingredients[${i}].path \u65E0\u6548\uFF08\u5FC5\u987B\u4E3A\u5305\u542B\u975E\u7A7A\u5B57\u7B26\u4E32 path \u5B57\u6BB5\u7684\u5BF9\u8C61\uFF09\u3002`
+        );
+      }
+      assertExternalL1AllowedPath(ing.path, {
+        allowedInputPaths,
+        allowedDirs,
+        fieldName: `ingredients[${i}].path`
+      });
     }
   }
   if (Array.isArray(resolvedArgs.clips)) {
@@ -34035,180 +34050,8 @@ async function executeFlowPack({
           valid = hdr === "GIF87a" || hdr === "GIF89a";
         }
       } else if (expectedKind === "video") {
-        const isAscii42 = (b, off) => {
-          for (let k = 0; k < 4; k++) {
-            const c = b[off + k];
-            if (c < 32 || c > 126) return false;
-          }
-          return true;
-        };
-        const parseIsoChildren2 = (containerBuf, start, end, budget) => {
-          const kids = [];
-          let p = start;
-          while (p + 8 <= end) {
-            if (budget && ++budget.count > budget.max) return null;
-            let sz = containerBuf.readUInt32BE(p);
-            if (!isAscii42(containerBuf, p + 4)) return null;
-            const type = containerBuf.toString("ascii", p + 4, p + 8);
-            let hdr = 8;
-            if (sz === 1) {
-              if (p + 16 > end) return null;
-              sz = containerBuf.readUInt32BE(p + 8) * 4294967296 + containerBuf.readUInt32BE(p + 12);
-              hdr = 16;
-            } else if (sz === 0) {
-              sz = end - p;
-            }
-            if (sz < hdr || p + sz > end) return null;
-            kids.push({ type, start: p + hdr, end: p + sz });
-            p += sz;
-          }
-          return p === end ? kids : null;
-        };
-        const inspectMoovForVideo = (moovBuf, budget) => {
-          const moovKids = parseIsoChildren2(moovBuf, 0, moovBuf.length, budget);
-          if (!moovKids) return { hasVideoTrack: false, sampleCount: 0, videoTrackIds: /* @__PURE__ */ new Set() };
-          let hasVideoTrack = false;
-          let sampleCount = 0;
-          const videoTrackIds = /* @__PURE__ */ new Set();
-          for (const trak of moovKids) {
-            if (trak.type !== "trak") continue;
-            const trakKids = parseIsoChildren2(moovBuf, trak.start, trak.end, budget);
-            if (!trakKids) continue;
-            const mdia = trakKids.find((k) => k.type === "mdia");
-            if (!mdia) continue;
-            const mdiaKids = parseIsoChildren2(moovBuf, mdia.start, mdia.end, budget);
-            if (!mdiaKids) continue;
-            const hdlr = mdiaKids.find((k) => k.type === "hdlr");
-            if (!hdlr || hdlr.end - hdlr.start < 12) continue;
-            const handlerType = moovBuf.toString("ascii", hdlr.start + 8, hdlr.start + 12);
-            if (handlerType !== "vide") continue;
-            const minf = mdiaKids.find((k) => k.type === "minf");
-            if (!minf) continue;
-            const minfKids = parseIsoChildren2(moovBuf, minf.start, minf.end, budget);
-            const stbl = minfKids?.find((k) => k.type === "stbl");
-            if (!stbl) continue;
-            const stblKids = parseIsoChildren2(moovBuf, stbl.start, stbl.end, budget);
-            if (!stblKids) continue;
-            const stsd = stblKids.find((k) => k.type === "stsd");
-            if (!stsd || stsd.end - stsd.start < 16) continue;
-            hasVideoTrack = true;
-            const tkhd = trakKids.find((k) => k.type === "tkhd");
-            if (tkhd && tkhd.end - tkhd.start >= 16) {
-              const ver = moovBuf[tkhd.start];
-              const idOff = ver === 1 ? tkhd.start + 20 : tkhd.start + 12;
-              if (idOff + 4 <= tkhd.end) {
-                videoTrackIds.add(moovBuf.readUInt32BE(idOff));
-              }
-            }
-            const stsz = stblKids.find((k) => k.type === "stsz");
-            if (stsz && stsz.end - stsz.start >= 12) {
-              sampleCount += moovBuf.readUInt32BE(stsz.start + 8);
-            }
-            const stz2 = stblKids.find((k) => k.type === "stz2");
-            if (stz2 && stz2.end - stz2.start >= 12) {
-              sampleCount += moovBuf.readUInt32BE(stz2.start + 8);
-            }
-          }
-          return { hasVideoTrack, sampleCount, videoTrackIds };
-        };
-        const inspectMoofTrackSamples = (moofBuf, budget) => {
-          const out = [];
-          const moofKids = parseIsoChildren2(moofBuf, 0, moofBuf.length, budget);
-          if (!moofKids) return null;
-          for (const traf of moofKids) {
-            if (traf.type !== "traf") continue;
-            const trafKids = parseIsoChildren2(moofBuf, traf.start, traf.end, budget);
-            if (!trafKids) return null;
-            const tfhd = trafKids.find((k) => k.type === "tfhd");
-            if (!tfhd || tfhd.end - tfhd.start < 8) continue;
-            const trackId = moofBuf.readUInt32BE(tfhd.start + 4);
-            let samples = 0;
-            for (const trun of trafKids) {
-              if (trun.type === "trun" && trun.end - trun.start >= 8) {
-                samples += moofBuf.readUInt32BE(trun.start + 4);
-              }
-            }
-            if (samples > 0) out.push({ trackId, samples });
-          }
-          return out;
-        };
         if (ext === ".mp4" || ext === ".m4v" || ext === ".mov") {
-          let hasFtyp = false;
-          let hasMoov = false;
-          let hasVideoTrack = false;
-          let videoSampleCount = 0;
-          const videoTrackIds = /* @__PURE__ */ new Set();
-          const moofTrackSamples = [];
-          let hasNonEmptyMdat = false;
-          let validBoxes = false;
-          const boxBudget = { count: 0, max: 2e5 };
-          if (st.size >= 24) {
-            const vfd = import_node_fs11.default.openSync(filePath, "r");
-            const hdr16 = Buffer.alloc(16);
-            try {
-              let off = 0;
-              validBoxes = true;
-              while (off + 8 <= st.size && boxBudget.count < boxBudget.max) {
-                const nRead = import_node_fs11.default.readSync(vfd, hdr16, 0, Math.min(16, st.size - off), off);
-                if (nRead < 8 || !isAscii42(hdr16, 4)) {
-                  validBoxes = false;
-                  break;
-                }
-                let boxSize = hdr16.readUInt32BE(0);
-                const boxType = hdr16.toString("ascii", 4, 8);
-                let headerLen = 8;
-                if (boxSize === 1) {
-                  if (nRead < 16) {
-                    validBoxes = false;
-                    break;
-                  }
-                  boxSize = hdr16.readUInt32BE(8) * 4294967296 + hdr16.readUInt32BE(12);
-                  headerLen = 16;
-                } else if (boxSize === 0) {
-                  boxSize = st.size - off;
-                }
-                if (boxSize < headerLen || off + boxSize > st.size) {
-                  validBoxes = false;
-                  break;
-                }
-                boxBudget.count++;
-                if (boxType === "ftyp" && boxSize >= 16) hasFtyp = true;
-                else if (boxType === "mdat" && boxSize > headerLen) hasNonEmptyMdat = true;
-                else if (boxType === "moov") {
-                  hasMoov = true;
-                  const payloadLen = boxSize - headerLen;
-                  if (payloadLen > 0 && payloadLen <= 16 * 1024 * 1024) {
-                    const moovBuf = Buffer.alloc(payloadLen);
-                    import_node_fs11.default.readSync(vfd, moovBuf, 0, payloadLen, off + headerLen);
-                    const info = inspectMoovForVideo(moovBuf, boxBudget);
-                    if (info.hasVideoTrack) hasVideoTrack = true;
-                    videoSampleCount += info.sampleCount;
-                    for (const tid of info.videoTrackIds) videoTrackIds.add(tid);
-                  }
-                } else if (boxType === "moof") {
-                  const payloadLen = boxSize - headerLen;
-                  if (payloadLen > 0 && payloadLen <= 8 * 1024 * 1024) {
-                    const moofBuf = Buffer.alloc(payloadLen);
-                    import_node_fs11.default.readSync(vfd, moofBuf, 0, payloadLen, off + headerLen);
-                    const trafEntries = inspectMoofTrackSamples(moofBuf, boxBudget);
-                    if (!trafEntries) {
-                      validBoxes = false;
-                      break;
-                    }
-                    for (const entry of trafEntries) moofTrackSamples.push(entry);
-                  }
-                }
-                off += boxSize;
-              }
-              if (off !== st.size) validBoxes = false;
-            } finally {
-              import_node_fs11.default.closeSync(vfd);
-            }
-          }
-          const hasVideoMoofSamples = moofTrackSamples.some(
-            (entry) => entry.samples > 0 && (videoTrackIds.size === 0 || videoTrackIds.has(entry.trackId))
-          );
-          valid = validBoxes && hasFtyp && hasMoov && hasVideoTrack && hasNonEmptyMdat && (videoSampleCount > 0 || hasVideoMoofSamples);
+          valid = inspectIsoBmffStructure(filePath).ok;
         } else if (ext === ".webm") {
           const hasEbml = buf.length >= 32 && buf[0] === 26 && buf[1] === 69 && buf[2] === 223 && buf[3] === 163;
           const hasDocType = buf.includes(Buffer.from("webm")) || buf.includes(Buffer.from("matroska"));
@@ -44207,8 +44050,13 @@ function musicProject(projectId) {
 }
 var mediaMonitor = resultMonitor();
 var musicMonitor = resultMonitor();
+var activeMediaTarget = null;
+var activeMusicTarget = null;
+var shutdownAbortController = new AbortController();
+var shuttingDown = false;
 var pluginInfo = { name: "craft-flow", version: "0.5.9" };
 var activeCalls = 0;
+var activeCallPromises = /* @__PURE__ */ new Set();
 var updatePlugin = createUpdater({
   root: import_node_path32.default.resolve(typeof __dirname === "string" ? __dirname : import_node_path32.default.dirname(process.argv[1]), ".."),
   current: pluginInfo.version,
@@ -44428,10 +44276,31 @@ function assertStudioStorageReady(targetProjectId = null) {
     }
   }
 }
-function saveIngredients(list) {
+function saveIngredients(list, { preCommitCheck = null } = {}) {
   assertStudioStorageReady();
-  atomicWriteJson(INGREDIENTS_FILE, list);
+  atomicWriteJson(INGREDIENTS_FILE, list, void 0, { preCommitCheck });
   return list;
+}
+function mutateIngredients(mutatorFn) {
+  assertStudioStorageReady();
+  const releaseIngLock = acquirePackLock(DATA_DIR, "ingredients");
+  const assertOwned = () => {
+    if (!releaseIngLock.isStillHeld()) {
+      const err = new Error("\u53C2\u8003\u7D20\u6750\u5E93\u9501\u5DF2\u5931\u6548\uFF0C\u5DF2\u4E2D\u6B62\u5199\u5165\u4EE5\u9632\u5E76\u53D1\u8986\u76D6\u3002");
+      err.code = "PACK_LOCKED";
+      throw err;
+    }
+  };
+  try {
+    const list = loadIngredients();
+    const result = mutatorFn(list);
+    const next = Array.isArray(result) ? result : list;
+    assertOwned();
+    saveIngredients(next, { preCommitCheck: assertOwned });
+    return next;
+  } finally {
+    releaseIngLock();
+  }
 }
 function getActiveIngredients(useIngredients = true) {
   if (!useIngredients) return [];
@@ -46640,20 +46509,54 @@ function buildWorkflowPrimitives() {
       ensureDir(pDir);
       const stamp = Date.now().toString(36);
       const outPath = import_node_path32.default.join(pDir, `wf_vid_${stamp}.mp4`);
+      const reqProvider = args.provider || "kinetic";
+      const reqOp = args.operation === "extend" || args.operation === "edit" ? args.operation : "generate";
+      if (reqOp !== "generate" && reqProvider !== "omni") {
+        throw new Error(
+          `video.generate operation "${reqOp}" requires explicit provider: "omni" (got "${reqProvider}"). Refusing to escalate from local/default provider to paid Omni 1.2 Flash.`
+        );
+      }
+      const prevInteractionId = typeof args.previousInteractionId === "string" && args.previousInteractionId.trim() ? args.previousInteractionId.trim() : null;
+      const resolvedSourceVideo = typeof args.sourceVideoPath === "string" && args.sourceVideoPath.trim() ? import_node_path32.default.resolve(expandHome2(args.sourceVideoPath)) : null;
+      const resolvedIngredients = Array.isArray(args.ingredients) ? args.ingredients.map((ing, i) => {
+        if (!ing || typeof ing !== "object" || Array.isArray(ing) || typeof ing.path !== "string" || !ing.path.trim()) {
+          throw new Error(`ingredients[${i}] must be an object with a non-empty string path.`);
+        }
+        return { ...ing, path: import_node_path32.default.resolve(expandHome2(ing.path.trim())) };
+      }) : args.useIngredients === true ? getActiveIngredients(true) : void 0;
+      const resolvedResolution = typeof args.resolution === "string" && args.resolution.trim() ? args.resolution.trim() : void 0;
+      const reqDurationSec = Number(args.durationSeconds ?? args.durationSec) || (reqProvider === "kinetic" ? 4 : 5);
       const res = await generateStudioVideo(CONFIG_FILE, {
         project,
-        provider: args.provider || "kinetic",
+        provider: reqProvider,
+        operation: reqOp,
         prompt: args.prompt || "",
         startImagePath: args.startImagePath ? import_node_path32.default.resolve(expandHome2(args.startImagePath)) : null,
         endImagePath: args.endImagePath ? import_node_path32.default.resolve(expandHome2(args.endImagePath)) : null,
+        ...resolvedIngredients !== void 0 ? { ingredients: resolvedIngredients } : {},
+        previousInteractionId: prevInteractionId,
+        sourceVideoPath: resolvedSourceVideo,
+        ...resolvedResolution !== void 0 ? { resolution: resolvedResolution } : {},
         aspectRatio: args.aspectRatio || "16:9",
-        durationSeconds: Number(args.durationSeconds) || 4,
+        durationSeconds: reqDurationSec,
         motion: args.motion || "orbit",
         outPath,
         workDir: pDir,
         signal
       });
-      const clip = { id: `vid_${stamp}`, title: `Flow \xB7 ${(args.prompt || project.title).slice(0, 20)}`, provider: res.provider, model: res.model, path: res.outPath, durationSec: res.durationSec || 4, createdAt: (/* @__PURE__ */ new Date()).toISOString() };
+      const clip = {
+        id: `vid_${stamp}`,
+        title: `Flow \xB7 ${(args.prompt || project.title).slice(0, 20)}`,
+        provider: res.provider,
+        operation: res.operation || reqOp,
+        model: res.model,
+        ...res.interactionId ? { interactionId: res.interactionId } : {},
+        ...res.previousInteractionId || prevInteractionId ? { previousInteractionId: res.previousInteractionId || prevInteractionId } : {},
+        ...res.resolution || resolvedResolution ? { resolution: res.resolution || resolvedResolution } : {},
+        path: res.outPath,
+        durationSec: res.durationSec || reqDurationSec,
+        createdAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
       const committed = commitProject(
         project.id,
         (latest2) => {
@@ -46665,6 +46568,11 @@ function buildWorkflowPrimitives() {
         project: committed,
         path: res.outPath,
         videoPath: res.outPath,
+        ...res.interactionId ? { interactionId: res.interactionId } : {},
+        durationSec: clip.durationSec,
+        provider: res.provider,
+        operation: clip.operation,
+        ...clip.resolution ? { resolution: clip.resolution } : {},
         outputs: [{ kind: "video", label: `Video (${res.provider})`, path: res.outPath }]
       };
     },
@@ -47815,7 +47723,7 @@ function requiresWritableHardlinkStorage(name, args) {
 }
 server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
   const { name, arguments: args = {} } = request.params;
-  const signal = extra?.signal || null;
+  const signal = extra?.signal ? typeof AbortSignal.any === "function" ? AbortSignal.any([extra.signal, shutdownAbortController.signal]) : extra.signal : shutdownAbortController.signal;
   const onProgress = makeProgressNotifier(request, extra);
   if (name === "studio_flow_tasks") {
     if (Object.keys(args).length) throw new Error("No task parameters expected.");
@@ -47826,6 +47734,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
     return { structuredContent: status, content: [{ type: "text", text: "Craft Flow update \xB7 " + status.state }] };
   }
   activeCalls++;
+  let finishCall;
+  const callDone = new Promise((resolve) => {
+    finishCall = resolve;
+  });
+  activeCallPromises.add(callDone);
   try {
     if (requiresWritableHardlinkStorage(name, args)) {
       const targetProjId = typeof args?.projectId === "string" && args.projectId.trim() || typeof args?.project?.id === "string" && args.project.id.trim() || null;
@@ -48511,7 +48424,6 @@ ${summarizeProjectMarkdown(committed, manifest)}` }],
       };
     }
     if (name === "manage_ingredients") {
-      let list = loadIngredients();
       const action = args.action || "list";
       const validActions = /* @__PURE__ */ new Set(["list", "add", "toggle", "update", "remove", "clear_active"]);
       if (!validActions.has(action)) {
@@ -48520,8 +48432,12 @@ ${summarizeProjectMarkdown(committed, manifest)}` }],
           content: [{ type: "text", text: `\u672A\u77E5\u7684 manage_ingredients action\uFF1A\u300C${action}\u300D\u3002\u652F\u6301\uFF1Alist / add / toggle / update / remove / clear_active\u3002` }]
         };
       }
-      if (action === "add") {
+      let list;
+      if (action === "list") {
+        list = loadIngredients();
+      } else if (action === "add") {
         let absPath = "";
+        let createdFromDataUrl = false;
         if (args.imagePath) {
           absPath = import_node_path32.default.resolve(expandHome2(args.imagePath));
           if (!import_node_fs31.default.existsSync(absPath)) throw new Error(`\u53C2\u8003\u56FE\u4E0D\u5B58\u5728\uFF1A${args.imagePath}`);
@@ -48533,43 +48449,56 @@ ${summarizeProjectMarkdown(committed, manifest)}` }],
           const ext = dec.mimeType.includes("jpeg") ? ".jpg" : dec.mimeType.includes("webp") ? ".webp" : ".png";
           absPath = import_node_path32.default.join(ingDir, `${sanitizeSlug(args.name || "ref")}_${Date.now().toString(36)}${ext}`);
           import_node_fs31.default.writeFileSync(absPath, dec.buffer);
+          createdFromDataUrl = true;
         } else {
           throw new Error("\u8BF7\u63D0\u4F9B imagePath \u6216 dataUrl\u3002");
         }
-        const dims = readImageDimensions(absPath);
-        const item = {
-          id: `ing_${Date.now().toString(36)}_${import_node_crypto22.default.randomBytes(2).toString("hex")}`,
-          name: args.name?.trim() || import_node_path32.default.basename(absPath, import_node_path32.default.extname(absPath)),
-          role: args.role || "character",
-          notes: args.notes || "",
-          path: absPath,
-          width: dims.width,
-          height: dims.height,
-          active: args.active !== false,
-          createdAt: (/* @__PURE__ */ new Date()).toISOString()
-        };
-        list = [item, ...list].slice(0, 60);
-        saveIngredients(list);
-      } else if (action === "toggle" || action === "update") {
-        const target = list.find((i) => args.id && i.id === args.id || args.name && i.name === args.name);
-        if (!target) throw new Error("\u627E\u4E0D\u5230\u6307\u5B9A\u53C2\u8003\u7D20\u6750\u3002");
-        if (action === "toggle") {
-          target.active = typeof args.active === "boolean" ? args.active : !target.active;
-        } else if (typeof args.active === "boolean") {
-          target.active = args.active;
+        try {
+          const dims = readImageDimensions(absPath);
+          const item = {
+            id: `ing_${Date.now().toString(36)}_${import_node_crypto22.default.randomBytes(2).toString("hex")}`,
+            name: args.name?.trim() || import_node_path32.default.basename(absPath, import_node_path32.default.extname(absPath)),
+            role: args.role || "character",
+            notes: args.notes || "",
+            path: absPath,
+            width: dims.width,
+            height: dims.height,
+            active: args.active !== false,
+            createdAt: (/* @__PURE__ */ new Date()).toISOString()
+          };
+          list = mutateIngredients((current) => [item, ...current].slice(0, 60));
+        } catch (err) {
+          if (createdFromDataUrl && absPath) {
+            try {
+              import_node_fs31.default.unlinkSync(absPath);
+            } catch {
+            }
+          }
+          throw err;
         }
-        if (args.role) target.role = args.role;
-        if (typeof args.notes === "string") target.notes = args.notes;
-        if (action === "update" && typeof args.name === "string" && args.name.trim()) target.name = args.name.trim();
-        saveIngredients(list);
-      } else if (action === "remove") {
-        list = list.filter((i) => i.id !== args.id);
-        saveIngredients(list);
-      } else if (action === "clear_active") {
-        list.forEach((i) => {
-          i.active = false;
+      } else if (action === "toggle" || action === "update") {
+        list = mutateIngredients((current) => {
+          const target = current.find((i) => args.id && i.id === args.id || args.name && i.name === args.name);
+          if (!target) throw new Error("\u627E\u4E0D\u5230\u6307\u5B9A\u53C2\u8003\u7D20\u6750\u3002");
+          if (action === "toggle") {
+            target.active = typeof args.active === "boolean" ? args.active : !target.active;
+          } else if (typeof args.active === "boolean") {
+            target.active = args.active;
+          }
+          if (args.role) target.role = args.role;
+          if (typeof args.notes === "string") target.notes = args.notes;
+          if (action === "update" && typeof args.name === "string" && args.name.trim()) target.name = args.name.trim();
+          return current;
         });
-        saveIngredients(list);
+      } else if (action === "remove") {
+        list = mutateIngredients((current) => current.filter((i) => i.id !== args.id));
+      } else if (action === "clear_active") {
+        list = mutateIngredients((current) => {
+          current.forEach((i) => {
+            i.active = false;
+          });
+          return current;
+        });
       }
       const activeCount = list.filter((i) => i.active).length;
       return {
@@ -48975,10 +48904,11 @@ ${committed2.blueprint.items.map((it) => `- [${it.id}] ${it.name} (${it.category
         const state = await studioMusic(args, signal);
         if (args.action === "confirmSend" && args.background === true && state.pendingId) {
           const expires = Date.now() + 30 * 6e4;
-          trackMusic(musicMonitor, async (target) => {
+          const started = trackMusic(musicMonitor, async (target) => {
             assertStudioStorageReady(target.projectId);
             return studioMusic(target);
           }, { projectId: args.projectId, pendingId: state.pendingId }, expires);
+          if (started) activeMusicTarget = { projectId: args.projectId, id: state.pendingId };
         }
         if (state.pendingId) state.backgroundUntil = musicMonitor.until(args.projectId, state.pendingId);
         return { content: [{ type: "text", text: state.audio ? "\u5DF2\u6536\u53D6\u914D\u4E50\u3002" : "OK" }], structuredContent: state };
@@ -50467,11 +50397,13 @@ ${committed2.blueprint.items.map((it) => `- [${it.id}] ${it.name} (${it.category
           extra?.signal?.throwIfAborted();
           if (!page.canTrack || page.recovery?.otherProject !== false || page.recovery.uncertain || page.linkId !== linkId || page.expires !== expires || page.recovery.mode !== mode)
             throw new Error("\u65E0\u6CD5\u5C06\u8FD9\u6B21\u68C0\u67E5\u8F6C\u5230\u540E\u53F0\uFF0C\u8BF7\u5728\u539F\u5DE5\u7A0B\u6838\u5BF9\u3002");
-          result = { running: trackOriginal(mediaMonitor, desktopFlow, { projectId, linkId, mode, expires }, async (file, kind) => {
+          const startedMedia = trackOriginal(mediaMonitor, desktopFlow, { projectId, linkId, mode, expires }, async (file, kind) => {
             assertStudioStorageReady(projectId);
             if (!loadProject(projectId)) throw new Error("\u539F\u5DE5\u7A0B\u4E0D\u5B58\u5728\u3002");
             return save(file, kind);
-          }) };
+          });
+          if (startedMedia) activeMediaTarget = { projectId, id: linkId };
+          result = { running: startedMedia };
         } else if (String(args.action).startsWith("browser")) result = await flowBrowser.app(args, save);
         else if (desktopFolders && folderActions.includes(args.action))
           result = { downloads: await desktopFolders.change(args.action, signal2) };
@@ -50532,12 +50464,43 @@ ${committed2.blueprint.items.map((it) => `- [${it.id}] ${it.name} (${it.category
     };
   } finally {
     activeCalls--;
+    activeCallPromises.delete(callDone);
+    finishCall();
   }
 });
 async function main() {
   ensureDir(DATA_DIR);
   const transport = new StdioServerTransport();
   await server.connect(transport);
+  const gracefulShutdown = async (sig2) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    shutdownAbortController.abort(new Error(`Server shutting down (${sig2})`));
+    const forceTimer = setTimeout(() => process.exit(0), 2e3);
+    forceTimer.unref?.();
+    const tasksToDrain = [...activeCallPromises];
+    if (activeMediaTarget) {
+      tasksToDrain.push(mediaMonitor.take(activeMediaTarget.projectId, activeMediaTarget.id).catch(() => {
+      }));
+      activeMediaTarget = null;
+    }
+    if (activeMusicTarget) {
+      tasksToDrain.push(musicMonitor.take(activeMusicTarget.projectId, activeMusicTarget.id).catch(() => {
+      }));
+      activeMusicTarget = null;
+    }
+    tasksToDrain.push(server.close().catch(() => {
+    }));
+    await Promise.allSettled(tasksToDrain);
+    clearTimeout(forceTimer);
+    process.exit(0);
+  };
+  process.once("SIGINT", () => {
+    void gracefulShutdown("SIGINT");
+  });
+  process.once("SIGTERM", () => {
+    void gracefulShutdown("SIGTERM");
+  });
 }
 main().catch((err) => {
   console.error("[craft-flow] fatal error:", err);

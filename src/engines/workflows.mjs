@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFile, execFileSync } from "node:child_process";
 import { buildMinimalScriptEnv, getRuntimeHealth } from "./runtime-env.mjs";
+import { inspectIsoBmffStructure } from "./media-verify.mjs";
 
 export const USER_WORKFLOWS_DIR = path.join(os.homedir(), ".craft-flow", "workflows");
 
@@ -1150,10 +1151,25 @@ function assertExternalL1AllowedPath(rawPath, { allowedInputPaths, allowedDirs, 
 
 function enforceExternalL1InputBoundaries(pack, resolvedArgs, allowedInputPaths, allowedDirs) {
   if (pack.source === "builtin") return;
-  const pathFields = ["imagePath", "startImagePath", "endImagePath", "bgmPath", "voicePath"];
+  const pathFields = ["imagePath", "startImagePath", "endImagePath", "sourceVideoPath", "bgmPath", "voicePath"];
   for (const f of pathFields) {
     if (resolvedArgs[f]) {
       assertExternalL1AllowedPath(resolvedArgs[f], { allowedInputPaths, allowedDirs, fieldName: f });
+    }
+  }
+  if (Array.isArray(resolvedArgs.ingredients)) {
+    for (let i = 0; i < resolvedArgs.ingredients.length; i++) {
+      const ing = resolvedArgs.ingredients[i];
+      if (!ing || typeof ing !== "object" || Array.isArray(ing) || typeof ing.path !== "string" || !ing.path.trim()) {
+        throw new Error(
+          `安全拦截：外部声明式工作流参数 ingredients[${i}].path 无效（必须为包含非空字符串 path 字段的对象）。`
+        );
+      }
+      assertExternalL1AllowedPath(ing.path, {
+        allowedInputPaths,
+        allowedDirs,
+        fieldName: `ingredients[${i}].path`,
+      });
     }
   }
   if (Array.isArray(resolvedArgs.clips)) {
@@ -1672,188 +1688,8 @@ export async function executeFlowPack({
     } else if (expectedKind === "video") {
       // Strictly validate real container structure, video track samples (even without ffprobe/ffmpeg),
       // AND verify at least 1 real decodable video frame via ffmpeg when available!
-      const isAscii4 = (b, off) => {
-        for (let k = 0; k < 4; k++) {
-          const c = b[off + k];
-          if (c < 0x20 || c > 0x7e) return false;
-        }
-        return true;
-      };
-      const parseIsoChildren = (containerBuf, start, end, budget) => {
-        const kids = [];
-        let p = start;
-        while (p + 8 <= end) {
-          if (budget && ++budget.count > budget.max) return null;
-          let sz = containerBuf.readUInt32BE(p);
-          if (!isAscii4(containerBuf, p + 4)) return null;
-          const type = containerBuf.toString("ascii", p + 4, p + 8);
-          let hdr = 8;
-          if (sz === 1) {
-            if (p + 16 > end) return null;
-            sz = containerBuf.readUInt32BE(p + 8) * 4294967296 + containerBuf.readUInt32BE(p + 12);
-            hdr = 16;
-          } else if (sz === 0) {
-            sz = end - p;
-          }
-          if (sz < hdr || p + sz > end) return null;
-          kids.push({ type, start: p + hdr, end: p + sz });
-          p += sz;
-        }
-        return p === end ? kids : null;
-      };
-      const inspectMoovForVideo = (moovBuf, budget) => {
-        const moovKids = parseIsoChildren(moovBuf, 0, moovBuf.length, budget);
-        if (!moovKids) return { hasVideoTrack: false, sampleCount: 0, videoTrackIds: new Set() };
-        let hasVideoTrack = false;
-        let sampleCount = 0;
-        const videoTrackIds = new Set();
-        for (const trak of moovKids) {
-          if (trak.type !== "trak") continue;
-          const trakKids = parseIsoChildren(moovBuf, trak.start, trak.end, budget);
-          if (!trakKids) continue;
-          const mdia = trakKids.find((k) => k.type === "mdia");
-          if (!mdia) continue;
-          const mdiaKids = parseIsoChildren(moovBuf, mdia.start, mdia.end, budget);
-          if (!mdiaKids) continue;
-          const hdlr = mdiaKids.find((k) => k.type === "hdlr");
-          if (!hdlr || hdlr.end - hdlr.start < 12) continue;
-          const handlerType = moovBuf.toString("ascii", hdlr.start + 8, hdlr.start + 12);
-          if (handlerType !== "vide") continue;
-          const minf = mdiaKids.find((k) => k.type === "minf");
-          if (!minf) continue;
-          const minfKids = parseIsoChildren(moovBuf, minf.start, minf.end, budget);
-          const stbl = minfKids?.find((k) => k.type === "stbl");
-          if (!stbl) continue;
-          const stblKids = parseIsoChildren(moovBuf, stbl.start, stbl.end, budget);
-          if (!stblKids) continue;
-          const stsd = stblKids.find((k) => k.type === "stsd");
-          if (!stsd || stsd.end - stsd.start < 16) continue;
-          hasVideoTrack = true;
-          const tkhd = trakKids.find((k) => k.type === "tkhd");
-          if (tkhd && tkhd.end - tkhd.start >= 16) {
-            const ver = moovBuf[tkhd.start];
-            const idOff = ver === 1 ? tkhd.start + 20 : tkhd.start + 12;
-            if (idOff + 4 <= tkhd.end) {
-              videoTrackIds.add(moovBuf.readUInt32BE(idOff));
-            }
-          }
-          const stsz = stblKids.find((k) => k.type === "stsz");
-          if (stsz && stsz.end - stsz.start >= 12) {
-            sampleCount += moovBuf.readUInt32BE(stsz.start + 8);
-          }
-          const stz2 = stblKids.find((k) => k.type === "stz2");
-          if (stz2 && stz2.end - stz2.start >= 12) {
-            sampleCount += moovBuf.readUInt32BE(stz2.start + 8);
-          }
-        }
-        return { hasVideoTrack, sampleCount, videoTrackIds };
-      };
-      const inspectMoofTrackSamples = (moofBuf, budget) => {
-        const out = [];
-        const moofKids = parseIsoChildren(moofBuf, 0, moofBuf.length, budget);
-        if (!moofKids) return null;
-        for (const traf of moofKids) {
-          if (traf.type !== "traf") continue;
-          const trafKids = parseIsoChildren(moofBuf, traf.start, traf.end, budget);
-          if (!trafKids) return null;
-          const tfhd = trafKids.find((k) => k.type === "tfhd");
-          if (!tfhd || tfhd.end - tfhd.start < 8) continue;
-          const trackId = moofBuf.readUInt32BE(tfhd.start + 4);
-          let samples = 0;
-          for (const trun of trafKids) {
-            if (trun.type === "trun" && trun.end - trun.start >= 8) {
-              samples += moofBuf.readUInt32BE(trun.start + 4);
-            }
-          }
-          if (samples > 0) out.push({ trackId, samples });
-        }
-        return out;
-      };
-
       if (ext === ".mp4" || ext === ".m4v" || ext === ".mov") {
-        let hasFtyp = false;
-        let hasMoov = false;
-        let hasVideoTrack = false;
-        let videoSampleCount = 0;
-        const videoTrackIds = new Set();
-        const moofTrackSamples = [];
-        let hasNonEmptyMdat = false;
-        let validBoxes = false;
-        const boxBudget = { count: 0, max: 200_000 };
-        if (st.size >= 24) {
-          const vfd = fs.openSync(filePath, "r");
-          const hdr16 = Buffer.alloc(16);
-          try {
-            let off = 0;
-            validBoxes = true;
-            while (off + 8 <= st.size && boxBudget.count < boxBudget.max) {
-              const nRead = fs.readSync(vfd, hdr16, 0, Math.min(16, st.size - off), off);
-              if (nRead < 8 || !isAscii4(hdr16, 4)) {
-                validBoxes = false;
-                break;
-              }
-              let boxSize = hdr16.readUInt32BE(0);
-              const boxType = hdr16.toString("ascii", 4, 8);
-              let headerLen = 8;
-              if (boxSize === 1) {
-                if (nRead < 16) {
-                  validBoxes = false;
-                  break;
-                }
-                boxSize = hdr16.readUInt32BE(8) * 4294967296 + hdr16.readUInt32BE(12);
-                headerLen = 16;
-              } else if (boxSize === 0) {
-                boxSize = st.size - off;
-              }
-              if (boxSize < headerLen || off + boxSize > st.size) {
-                validBoxes = false;
-                break;
-              }
-              boxBudget.count++;
-              if (boxType === "ftyp" && boxSize >= 16) hasFtyp = true;
-              else if (boxType === "mdat" && boxSize > headerLen) hasNonEmptyMdat = true;
-              else if (boxType === "moov") {
-                hasMoov = true;
-                const payloadLen = boxSize - headerLen;
-                if (payloadLen > 0 && payloadLen <= 16 * 1024 * 1024) {
-                  const moovBuf = Buffer.alloc(payloadLen);
-                  fs.readSync(vfd, moovBuf, 0, payloadLen, off + headerLen);
-                  const info = inspectMoovForVideo(moovBuf, boxBudget);
-                  if (info.hasVideoTrack) hasVideoTrack = true;
-                  videoSampleCount += info.sampleCount;
-                  for (const tid of info.videoTrackIds) videoTrackIds.add(tid);
-                }
-              } else if (boxType === "moof") {
-                const payloadLen = boxSize - headerLen;
-                if (payloadLen > 0 && payloadLen <= 8 * 1024 * 1024) {
-                  const moofBuf = Buffer.alloc(payloadLen);
-                  fs.readSync(vfd, moofBuf, 0, payloadLen, off + headerLen);
-                  const trafEntries = inspectMoofTrackSamples(moofBuf, boxBudget);
-                  if (!trafEntries) {
-                    validBoxes = false;
-                    break;
-                  }
-                  for (const entry of trafEntries) moofTrackSamples.push(entry);
-                }
-              }
-              off += boxSize;
-            }
-            if (off !== st.size) validBoxes = false;
-          } finally {
-            fs.closeSync(vfd);
-          }
-        }
-        const hasVideoMoofSamples = moofTrackSamples.some(
-          (entry) => entry.samples > 0 && (videoTrackIds.size === 0 || videoTrackIds.has(entry.trackId))
-        );
-        // Require valid box stream + ftyp + moov with real video track + ACTUAL video track samples (rejects 0-frame video track even with audio!)
-        valid =
-          validBoxes &&
-          hasFtyp &&
-          hasMoov &&
-          hasVideoTrack &&
-          hasNonEmptyMdat &&
-          (videoSampleCount > 0 || hasVideoMoofSamples);
+        valid = inspectIsoBmffStructure(filePath).ok;
       } else if (ext === ".webm") {
         // Parse EBML Tracks to discover Video TrackNumbers (TrackType=1), then verify at least one Cluster SimpleBlock/Block targets a Video TrackNumber!
         const hasEbml = buf.length >= 32 && buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3;
