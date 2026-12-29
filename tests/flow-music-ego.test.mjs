@@ -339,10 +339,16 @@ test("runEgoMusicSession handles inspect, draft, confirmSend, find, reviewExisti
   const driver = createMusicEgo({
     getBinary: () => "/Users/test/.local/bin/ego-browser",
     execScript: async (script) => {
-      const m = /^const __q = (.*);$/m.exec(script);
-      assert.ok(m, "expected __q payload");
-      const q = JSON.parse(m[1]);
-      return runEgoMusicSession(q, mock.env);
+      // Exercise the actual stdin program with an isolated TaskSpace. Calling
+      // runEgoMusicSession directly would miss accidental module dependencies.
+      const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+      const run = new AsyncFunction("listTaskSpaces", "useTaskSpace", "claimTaskSpace", "setTimeout", "console", script);
+      const { listTaskSpaces, useTaskSpace, claimTaskSpace } = mock.env;
+      const lines = [];
+      await run(listTaskSpaces, useTaskSpace, claimTaskSpace, fn => fn(), {log: line => lines.push(line)});
+      assert.equal(lines.length, 1);
+      assert.ok(lines[0].startsWith("__CF_JSON__:"));
+      return JSON.parse(lines[0].slice("__CF_JSON__:".length));
     },
   });
 
