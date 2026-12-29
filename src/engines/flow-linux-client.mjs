@@ -63,7 +63,63 @@ export function parseXdgUserDirs(configHome, home) {
   return "";
 }
 
-export function defaultLinuxDownloads({ home = os.homedir(), configHome = process.env.XDG_CONFIG_HOME || path.join(home, ".config") } = {}) {
+export const FLATPAK_BROWSER_IDS = ["com.google.Chrome", "org.chromium.Chromium", "com.microsoft.Edge"];
+export const FLATPAK_EXPORT_RE = /(?:^|\/)flatpak\/exports\/bin\/(com\.google\.Chrome|org\.chromium\.Chromium|com\.microsoft\.Edge)$/;
+
+export function isSnapChromium(browserBin, {
+  realpath = fs.realpathSync,
+  stat = fs.statSync,
+  readFile = fs.readFileSync,
+} = {}) {
+  if (!browserBin || typeof browserBin !== "string") return false;
+  if (browserBin.startsWith("/snap/")) return true;
+  try {
+    const real = realpath(browserBin);
+    if (real.startsWith("/snap/") || real === "/usr/bin/snap") return true;
+  } catch {}
+  // Ubuntu's transitional /usr/bin/chromium-browser package is a small shell wrapper invoking Snap Chromium.
+  if (path.basename(browserBin) === "chromium-browser") {
+    try {
+      const st = stat(browserBin);
+      if (st.isFile() && st.size > 0 && st.size <= 8192) {
+        const script = readFile(browserBin, "utf8");
+        if (script.startsWith("#!") && /\/snap\/bin\/chromium|\bsnap\s+run\s+chromium\b/.test(script)) return true;
+      }
+    } catch {}
+  }
+  return false;
+}
+
+export function flatpakBrowserId(browserBin) {
+  if (!browserBin || typeof browserBin !== "string") return null;
+  return FLATPAK_EXPORT_RE.exec(browserBin)?.[1] || null;
+}
+
+export function detectLinuxBrowserSandbox(browserBin, options = {}) {
+  if (!browserBin || typeof browserBin !== "string") {
+    return { sandbox: "none", browserId: null };
+  }
+  if (isSnapChromium(browserBin, options)) {
+    return { sandbox: "snap", browserId: "chromium" };
+  }
+  const flatpakId = flatpakBrowserId(browserBin);
+  if (flatpakId) {
+    return { sandbox: "flatpak", browserId: flatpakId };
+  }
+  return { sandbox: "none", browserId: null };
+}
+
+export function inspectLinuxDownloads({
+  home = os.homedir(),
+  configHome = process.env.XDG_CONFIG_HOME || path.join(home, ".config"),
+  browserBin = null,
+  exists = null,
+  lstat = fs.lstatSync,
+  realpath = fs.realpathSync,
+  stat = fs.statSync,
+  readFile = fs.readFileSync,
+} = {}) {
+  let baseDirectory = "";
   const xdgBin = findExecutable("xdg-user-dir");
   if (xdgBin) {
     try {
@@ -73,11 +129,50 @@ export function defaultLinuxDownloads({ home = os.homedir(), configHome = proces
         stdio: ["ignore", "pipe", "ignore"],
         env: { ...dialogEnv(), HOME: home, XDG_CONFIG_HOME: configHome },
       }).trim();
-      const cleaned = normalizeLinuxDir(out);
-      if (cleaned) return cleaned;
+      baseDirectory = normalizeLinuxDir(out);
     } catch {}
   }
-  return parseXdgUserDirs(configHome, home) || normalizeLinuxDir(path.posix.join(home, "Downloads"));
+  if (!baseDirectory) {
+    baseDirectory = parseXdgUserDirs(configHome, home) || normalizeLinuxDir(path.posix.join(home, "Downloads"));
+  }
+
+  const { sandbox, browserId } = detectLinuxBrowserSandbox(browserBin, { realpath, stat, readFile });
+  const candidates = [];
+  const pushCandidate = (raw) => {
+    const cleaned = normalizeLinuxDir(raw);
+    if (cleaned && !candidates.includes(cleaned)) candidates.push(cleaned);
+  };
+  if (sandbox === "snap" && home && path.isAbsolute(home)) {
+    pushCandidate(path.posix.join(home, "snap", "chromium", "common", "Downloads"));
+    pushCandidate(path.posix.join(home, ".snap", "data", "chromium", "common", "Downloads"));
+  } else if (sandbox === "flatpak" && browserId && home && path.isAbsolute(home)) {
+    pushCandidate(path.posix.join(home, ".var", "app", browserId, "Downloads"));
+  }
+  pushCandidate(baseDirectory);
+
+  const isRealDirectory = exists ?? ((dir) => {
+    try {
+      const st = lstat(dir);
+      return !st.isSymbolicLink() && st.isDirectory();
+    } catch {
+      return false;
+    }
+  });
+  const existingSandboxDir = sandbox !== "none"
+    ? candidates.find((dir) => dir !== baseDirectory && isRealDirectory(dir))
+    : null;
+  const directory = existingSandboxDir || baseDirectory;
+  const note = sandbox === "snap"
+    ? `Snap Chromium is sandboxed. If downloads are not detected in ${directory}, check ${path.posix.join(home, "snap", "chromium", "common", "Downloads")} or choose your browser download folder manually.`
+    : sandbox === "flatpak"
+      ? `Flatpak browser (${browserId}) is sandboxed. If downloads are not detected in ${directory}, check ${path.posix.join(home, ".var", "app", browserId, "Downloads")} or choose your browser download folder manually.`
+      : "";
+
+  return { directory, baseDirectory, sandbox, browserId, candidates, note };
+}
+
+export function defaultLinuxDownloads(options = {}) {
+  return inspectLinuxDownloads(options).directory;
 }
 
 export function preferredLinuxDialogOrder(

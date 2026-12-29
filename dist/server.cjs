@@ -31480,7 +31480,60 @@ function parseXdgUserDirs(configHome, home3) {
   }
   return "";
 }
-function defaultLinuxDownloads({ home: home3 = import_node_os6.default.homedir(), configHome = process.env.XDG_CONFIG_HOME || import_node_path9.default.join(home3, ".config") } = {}) {
+var FLATPAK_BROWSER_IDS = ["com.google.Chrome", "org.chromium.Chromium", "com.microsoft.Edge"];
+var FLATPAK_EXPORT_RE = /(?:^|\/)flatpak\/exports\/bin\/(com\.google\.Chrome|org\.chromium\.Chromium|com\.microsoft\.Edge)$/;
+function isSnapChromium(browserBin, {
+  realpath = import_node_fs9.default.realpathSync,
+  stat = import_node_fs9.default.statSync,
+  readFile = import_node_fs9.default.readFileSync
+} = {}) {
+  if (!browserBin || typeof browserBin !== "string") return false;
+  if (browserBin.startsWith("/snap/")) return true;
+  try {
+    const real = realpath(browserBin);
+    if (real.startsWith("/snap/") || real === "/usr/bin/snap") return true;
+  } catch {
+  }
+  if (import_node_path9.default.basename(browserBin) === "chromium-browser") {
+    try {
+      const st = stat(browserBin);
+      if (st.isFile() && st.size > 0 && st.size <= 8192) {
+        const script = readFile(browserBin, "utf8");
+        if (script.startsWith("#!") && /\/snap\/bin\/chromium|\bsnap\s+run\s+chromium\b/.test(script)) return true;
+      }
+    } catch {
+    }
+  }
+  return false;
+}
+function flatpakBrowserId(browserBin) {
+  if (!browserBin || typeof browserBin !== "string") return null;
+  return FLATPAK_EXPORT_RE.exec(browserBin)?.[1] || null;
+}
+function detectLinuxBrowserSandbox(browserBin, options2 = {}) {
+  if (!browserBin || typeof browserBin !== "string") {
+    return { sandbox: "none", browserId: null };
+  }
+  if (isSnapChromium(browserBin, options2)) {
+    return { sandbox: "snap", browserId: "chromium" };
+  }
+  const flatpakId = flatpakBrowserId(browserBin);
+  if (flatpakId) {
+    return { sandbox: "flatpak", browserId: flatpakId };
+  }
+  return { sandbox: "none", browserId: null };
+}
+function inspectLinuxDownloads({
+  home: home3 = import_node_os6.default.homedir(),
+  configHome = process.env.XDG_CONFIG_HOME || import_node_path9.default.join(home3, ".config"),
+  browserBin = null,
+  exists = null,
+  lstat = import_node_fs9.default.lstatSync,
+  realpath = import_node_fs9.default.realpathSync,
+  stat = import_node_fs9.default.statSync,
+  readFile = import_node_fs9.default.readFileSync
+} = {}) {
+  let baseDirectory = "";
   const xdgBin = findExecutable("xdg-user-dir");
   if (xdgBin) {
     try {
@@ -31490,12 +31543,41 @@ function defaultLinuxDownloads({ home: home3 = import_node_os6.default.homedir()
         stdio: ["ignore", "pipe", "ignore"],
         env: { ...dialogEnv(), HOME: home3, XDG_CONFIG_HOME: configHome }
       }).trim();
-      const cleaned = normalizeLinuxDir(out);
-      if (cleaned) return cleaned;
+      baseDirectory = normalizeLinuxDir(out);
     } catch {
     }
   }
-  return parseXdgUserDirs(configHome, home3) || normalizeLinuxDir(import_node_path9.default.posix.join(home3, "Downloads"));
+  if (!baseDirectory) {
+    baseDirectory = parseXdgUserDirs(configHome, home3) || normalizeLinuxDir(import_node_path9.default.posix.join(home3, "Downloads"));
+  }
+  const { sandbox, browserId } = detectLinuxBrowserSandbox(browserBin, { realpath, stat, readFile });
+  const candidates = [];
+  const pushCandidate = (raw) => {
+    const cleaned = normalizeLinuxDir(raw);
+    if (cleaned && !candidates.includes(cleaned)) candidates.push(cleaned);
+  };
+  if (sandbox === "snap" && home3 && import_node_path9.default.isAbsolute(home3)) {
+    pushCandidate(import_node_path9.default.posix.join(home3, "snap", "chromium", "common", "Downloads"));
+    pushCandidate(import_node_path9.default.posix.join(home3, ".snap", "data", "chromium", "common", "Downloads"));
+  } else if (sandbox === "flatpak" && browserId && home3 && import_node_path9.default.isAbsolute(home3)) {
+    pushCandidate(import_node_path9.default.posix.join(home3, ".var", "app", browserId, "Downloads"));
+  }
+  pushCandidate(baseDirectory);
+  const isRealDirectory = exists ?? ((dir) => {
+    try {
+      const st = lstat(dir);
+      return !st.isSymbolicLink() && st.isDirectory();
+    } catch {
+      return false;
+    }
+  });
+  const existingSandboxDir = sandbox !== "none" ? candidates.find((dir) => dir !== baseDirectory && isRealDirectory(dir)) : null;
+  const directory = existingSandboxDir || baseDirectory;
+  const note = sandbox === "snap" ? `Snap Chromium is sandboxed. If downloads are not detected in ${directory}, check ${import_node_path9.default.posix.join(home3, "snap", "chromium", "common", "Downloads")} or choose your browser download folder manually.` : sandbox === "flatpak" ? `Flatpak browser (${browserId}) is sandboxed. If downloads are not detected in ${directory}, check ${import_node_path9.default.posix.join(home3, ".var", "app", browserId, "Downloads")} or choose your browser download folder manually.` : "";
+  return { directory, baseDirectory, sandbox, browserId, candidates, note };
+}
+function defaultLinuxDownloads(options2 = {}) {
+  return inspectLinuxDownloads(options2).directory;
 }
 function preferredLinuxDialogOrder(desktopEnv = `${process.env.XDG_CURRENT_DESKTOP || ""}:${process.env.DESKTOP_SESSION || ""}`) {
   const low = String(desktopEnv || "").toLowerCase();
@@ -35912,36 +35994,6 @@ var FLOW_HOME = "https://flow.google.com/";
 var FLOW_MUSIC_STUDIO = "https://www.flowmusic.app/session";
 var LOCAL_WS_RE = /^ws:\/\/(?:127\.0\.0\.1|localhost):([1-9]\d{0,4})(\/devtools\/browser\/[\w-]+)$/i;
 var PORT_RE = /^([1-9]\d{0,4})$/;
-var FLATPAK_BROWSER_IDS = ["com.google.Chrome", "org.chromium.Chromium", "com.microsoft.Edge"];
-var FLATPAK_EXPORT_RE = /(?:^|\/)flatpak\/exports\/bin\/(com\.google\.Chrome|org\.chromium\.Chromium|com\.microsoft\.Edge)$/;
-function isSnapChromium(browserBin, {
-  realpath = import_node_fs15.default.realpathSync,
-  stat = import_node_fs15.default.statSync,
-  readFile = import_node_fs15.default.readFileSync
-} = {}) {
-  if (!browserBin || typeof browserBin !== "string") return false;
-  if (browserBin.startsWith("/snap/")) return true;
-  try {
-    const real = realpath(browserBin);
-    if (real.startsWith("/snap/") || real === "/usr/bin/snap") return true;
-  } catch {
-  }
-  if (import_node_path15.default.basename(browserBin) === "chromium-browser") {
-    try {
-      const st = stat(browserBin);
-      if (st.isFile() && st.size > 0 && st.size <= 8192) {
-        const script = readFile(browserBin, "utf8");
-        if (script.startsWith("#!") && /\/snap\/bin\/chromium|\bsnap\s+run\s+chromium\b/.test(script)) return true;
-      }
-    } catch {
-    }
-  }
-  return false;
-}
-function flatpakBrowserId(browserBin) {
-  if (!browserBin || typeof browserBin !== "string") return null;
-  return FLATPAK_EXPORT_RE.exec(browserBin)?.[1] || null;
-}
 function snapChromiumCommonDir(home3, { exists = import_node_fs15.default.existsSync } = {}) {
   const standard = import_node_path15.default.join(home3, "snap", "chromium", "common");
   const hidden = import_node_path15.default.join(home3, ".snap", "data", "chromium", "common");
@@ -36575,7 +36627,7 @@ function createCdpFlowDriver({
     if (!settings) await launch(url === FLOW_HOME ? FLOW_HOME : canonical(url));
   }
   async function downloadsDirectory() {
-    const raw = folders?.resolve() ?? defaultDownloads();
+    const raw = folders?.resolve() ?? (defaultDownloads === defaultLinuxDownloads ? defaultDownloads({ home: home3, browserBin: getBrowserBin() }) : defaultDownloads());
     if (typeof raw !== "string" || /[\x00-\x1f\x7f]/.test(raw)) fail("ORIGINAL");
     const cleaned = raw.replace(/\/+$/, "");
     if (!cleaned || !cleaned.startsWith("/") || cleaned.length > 4096 || !import_node_path15.default.posix.isAbsolute(cleaned) || import_node_path15.default.posix.normalize(cleaned) !== cleaned || import_node_path15.default.posix.parse(cleaned).root === cleaned) {
@@ -36597,11 +36649,58 @@ function createCdpFlowDriver({
       transport: "cdp"
     };
   }
+  async function probeTabActivity(conn, tab, signal) {
+    try {
+      const state = await evalScript(
+        conn,
+        tab.id,
+        `(() => ({
+          visibilityState: typeof document === "object" && document ? document.visibilityState : "unknown",
+          hasFocus: typeof document === "object" && document && typeof document.hasFocus === "function"
+            ? Boolean(document.hasFocus())
+            : false,
+        }))()`,
+        signal,
+        2500
+      );
+      return {
+        focused: Boolean(state?.hasFocus),
+        visible: state?.visibilityState === "visible",
+        visibilityState: state?.visibilityState || "unknown"
+      };
+    } catch {
+      signal?.throwIfAborted();
+      return { focused: false, visible: false, visibilityState: "unknown" };
+    }
+  }
   async function run(payload, signal) {
     const op = payload?.op;
     if (op === "support") return { mac: await support(signal) };
     if (op === "background") return { done: true };
-    if (op === "wakeQueue") return { raised: false, deferred: false };
+    if (op === "wakeQueue") {
+      const conn2 = await attachExisting(signal);
+      if (!conn2) return { raised: false, deferred: false };
+      const tabs2 = await listTabs(conn2, signal).catch(() => {
+        signal?.throwIfAborted();
+        return [];
+      });
+      const requestedId = payload.target?.tabId ?? payload.target?.doc ?? payload.ref?.tabId ?? payload.ref?.doc;
+      let tab2 = requestedId ? tabs2.find((t) => t.id === requestedId) : null;
+      if (!tab2 && payload.ref?.url) {
+        const wanted = canonical(payload.ref.url);
+        const urlMatches = wanted ? tabs2.filter((t) => canonical(t.url) === wanted) : [];
+        if (urlMatches.length === 1) tab2 = urlMatches[0];
+      }
+      if (!tab2 && !requestedId) {
+        const projectTabs = tabs2.filter((t) => PROJECT_URL_RE.test(t.url));
+        if (projectTabs.length === 1) tab2 = projectTabs[0];
+      }
+      if (!tab2 || !tab2.url.startsWith(FLOW_HOME)) return { raised: false, deferred: false };
+      const state = await probeTabActivity(conn2, tab2, signal);
+      const hidden = state.visibilityState === "hidden";
+      const raised = state.focused && !hidden;
+      return { raised, deferred: hidden };
+    }
     if (op === "window") {
       const tab2 = await launch(!payload.url || payload.url === FLOW_HOME ? FLOW_HOME : canonical(payload.url), signal);
       return {
@@ -36659,13 +36758,36 @@ function createCdpFlowDriver({
       const tabs2 = await listTabs(conn, signal);
       const candidates = tabs2.filter((t) => PROJECT_URL_RE.test(t.url) || includeHome && HOME_URL_RE.test(t.url));
       if (!candidates.length) fail(includeHome ? "HOME" : "CONNECT");
-      if (candidates.length > 1) {
+      let tab2 = candidates.length === 1 ? candidates[0] : null;
+      if (!tab2 && candidates.length > 1) {
+        const explicitId = payload.target?.tabId ?? payload.target?.doc ?? payload.ref?.tabId ?? payload.ref?.doc;
+        const rawExplicitUrl = payload.url || payload.ref?.url;
+        const explicitUrl = canonical(rawExplicitUrl);
+        if (explicitId) {
+          const idMatches = candidates.filter((t) => t.id === explicitId);
+          if (idMatches.length === 1) tab2 = idMatches[0];
+        } else if (rawExplicitUrl) {
+          const urlMatches = explicitUrl ? candidates.filter((t) => canonical(t.url) === explicitUrl) : [];
+          if (urlMatches.length === 1) tab2 = urlMatches[0];
+        } else {
+          const states = await Promise.all(
+            candidates.map(async (c) => ({ tab: c, ...await probeTabActivity(conn, c, signal) }))
+          );
+          const focused = states.filter((s) => s.focused);
+          if (focused.length === 1) {
+            tab2 = focused[0].tab;
+          } else if (focused.length === 0) {
+            const visible = states.filter((s) => s.visible);
+            if (visible.length === 1) tab2 = visible[0].tab;
+          }
+        }
+      }
+      if (!tab2) {
         failDetailed(
           includeHome ? "HOME" : "CONNECT",
           includeHome ? "\u68C0\u6D4B\u5230\u591A\u4E2A Google Flow \u6807\u7B7E\u9875\u3002\u8BF7\u53EA\u4FDD\u7559\u4E00\u4E2A Flow \u7A97\u53E3\u6216\u9996\u9875\u6807\u7B7E\u9875\uFF0C\u518D\u70B9\u300C\u4F7F\u7528\u5F53\u524D Flow \u7A97\u53E3\u300D\u3002" : "\u68C0\u6D4B\u5230\u591A\u4E2A Google Flow \u9879\u76EE\u6807\u7B7E\u9875\u3002\u8BF7\u53EA\u4FDD\u7559\u4E00\u4E2A Flow \u9879\u76EE\u6807\u7B7E\u9875\uFF0C\u518D\u70B9\u300C\u8FDE\u63A5\u5F53\u524D\u9879\u76EE\u300D\u3002"
         );
       }
-      const tab2 = candidates[0];
       if (includeHome) {
         return { target: { pid: 1, window: "linux-cdp", tabId: tab2.id, browser: "chrome-cdp", transport: "cdp" } };
       }

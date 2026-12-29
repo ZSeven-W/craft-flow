@@ -1699,3 +1699,130 @@ test("createCdpFlowDriver.submit rechecks hover and requires a matching page gua
     }
   }
 });
+
+test("createCdpFlowDriver resolves multi-tab connect/useWindow by explicit URL or unique focus and rejects genuine ambiguity", async () => {
+  const urlA = PROJECT_URL;
+  const urlB = PROJECT_URL.replace("11111111", "22222222");
+  const tabs = [
+    { targetId: "t1", type: "page", url: urlA, title: "Google Flow - A" },
+    { targetId: "t2", type: "page", url: urlB, title: "Google Flow - B" },
+  ];
+  const activity = new Map([
+    ["t1", { visibilityState: "hidden", hasFocus: false }],
+    ["t2", { visibilityState: "visible", hasFocus: true }],
+  ]);
+  const sessionToTab = new Map();
+  let seq = 0;
+
+  const { FakeWebSocket } = createFakeWsClass((req) => {
+    if (req.method === "Target.getTargets") return { targetInfos: tabs };
+    if (req.method === "Target.attachToTarget") {
+      const sid = `s-${++seq}`;
+      sessionToTab.set(sid, req.params.targetId);
+      return { sessionId: sid };
+    }
+    if (req.method === "Target.detachFromTarget") return {};
+    if (req.method === "Runtime.evaluate") {
+      const expr = req.params.expression || "";
+      const tid = sessionToTab.get(req.sessionId);
+      if (expr.includes("visibilityState")) return { result: { value: activity.get(tid) } };
+      return {
+        result: {
+          value: {
+            url: tid === "t1" ? urlA : urlB,
+            layout: "classic",
+            title: tid === "t1" ? "Project A" : "Project B",
+            items: [],
+            pending: 0,
+          },
+        },
+      };
+    }
+    throw new Error("unexpected: " + req.method);
+  });
+
+  const driver = createCdpFlowDriver({
+    dataDir: os.tmpdir(),
+    getBrowserBin: () => "/usr/bin/google-chrome-stable",
+    detectTargets: () => [{ wsUrl: "ws://127.0.0.1:9222/devtools/browser/multi2", port: 9222 }],
+    WebSocketImpl: FakeWebSocket,
+  });
+
+  try {
+    // Explicit URL uniquely resolves Project A even though Project B is focused
+    const byUrl = await driver.run({ op: "connect", url: urlA });
+    assert.equal(byUrl.ref.tabId, "t1");
+    assert.equal(byUrl.ref.title, "Project A");
+
+    // Non-matching explicit URL must NOT silently fall back to focused tab B
+    await assert.rejects(
+      driver.run({ op: "connect", url: PROJECT_URL.replace("11111111", "99999999") }),
+      (err) => err.macCode === "CONNECT" && /多个 Google Flow/.test(err.message)
+    );
+
+    // Non-canonical / malformed explicit URL must also fail closed instead of probing focus
+    await assert.rejects(
+      driver.run({ op: "connect", url: "not-a-valid-flow-url" }),
+      (err) => err.macCode === "CONNECT" && /多个 Google Flow/.test(err.message)
+    );
+
+    // Without explicit URL, uniquely focused tab resolves cleanly
+    const byFocus = await driver.run({ op: "useWindow" });
+    assert.equal(byFocus.target.tabId, "t2");
+
+    // Two focused tabs genuinely conflict -> explicit ambiguity error
+    activity.set("t1", { visibilityState: "visible", hasFocus: true });
+    await assert.rejects(
+      driver.run({ op: "connect" }),
+      (err) => err.macCode === "CONNECT" && /多个 Google Flow/.test(err.message)
+    );
+
+    // Zero focused and zero visible tabs -> explicit ambiguity error
+    activity.set("t1", { visibilityState: "hidden", hasFocus: false });
+    activity.set("t2", { visibilityState: "hidden", hasFocus: false });
+    await assert.rejects(
+      driver.run({ op: "useWindow" }),
+      (err) => err.macCode === "HOME" && /多个 Google Flow/.test(err.message)
+    );
+  } finally {
+    driver.close();
+  }
+});
+
+test("createCdpFlowDriver wakeQueue probes visibility non-disruptively and never steals focus or clicks", async () => {
+  const calls = [];
+  let state = { visibilityState: "hidden", hasFocus: false };
+  const { FakeWebSocket } = createFakeWsClass((req) => {
+    calls.push(req.method);
+    if (req.method === "Target.getTargets") {
+      return { targetInfos: [{ targetId: "t1", type: "page", url: PROJECT_URL, title: "Flow" }] };
+    }
+    if (req.method === "Target.attachToTarget") return { sessionId: "s1" };
+    if (req.method === "Target.detachFromTarget") return {};
+    if (req.method === "Runtime.evaluate") return { result: { value: state } };
+    throw new Error("unexpected method in wakeQueue: " + req.method);
+  });
+
+  const driver = createCdpFlowDriver({
+    dataDir: os.tmpdir(),
+    getBrowserBin: () => "/usr/bin/google-chrome-stable",
+    detectTargets: () => [{ wsUrl: "ws://127.0.0.1:9222/devtools/browser/wake", port: 9222 }],
+    WebSocketImpl: FakeWebSocket,
+  });
+
+  try {
+    assert.deepEqual(await driver.run({ op: "wakeQueue", ref: { tabId: "t1", url: PROJECT_URL } }), {
+      raised: false,
+      deferred: true,
+    });
+    state = { visibilityState: "visible", hasFocus: true };
+    assert.deepEqual(await driver.run({ op: "wakeQueue", ref: { tabId: "t1", url: PROJECT_URL } }), {
+      raised: true,
+      deferred: false,
+    });
+    assert.equal(calls.includes("Target.activateTarget"), false);
+    assert.equal(calls.includes("Input.dispatchMouseEvent"), false);
+  } finally {
+    driver.close();
+  }
+});
