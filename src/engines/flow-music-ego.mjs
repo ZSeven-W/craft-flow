@@ -83,6 +83,9 @@ export async function runEgoMusicSession(q, env) {
   const MUSIC_HOST = "https://www.flowmusic.app/";
   const PROFILE_LABEL_RE = /^(?:Profile|个人资料|個人資料)$/i;
   const SEND_LABEL_RE = /^(?:Send message|发送消息|傳送訊息)$/i;
+  const SETTINGS_LABEL_RE = /^(?:Settings menu|设置菜单|設定選單)$/i;
+  const PRODUCER_LABEL_RE = /^(?:Producer settings|制作人设置|製作人設定)$/i;
+  const CLOSE_LABEL_RE = /^(?:Close|关闭|關閉)$/i;
 
   function isValidMusicUrl(url) {
     return typeof url === "string" && MUSIC_SESSION_RE.test(url) && (!url.includes("?") || url.endsWith("?t=true"));
@@ -309,6 +312,50 @@ export async function runEgoMusicSession(q, env) {
     return { timeout: Math.max(50, Math.floor(ms)) };
   }
 
+  async function sendCdpEscapeFor(targetPage) {
+    await targetPage.cdp(
+      "Input.dispatchKeyEvent",
+      { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 },
+      cdpTimeout(5_000)
+    );
+    await targetPage.cdp(
+      "Input.dispatchKeyEvent",
+      { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 },
+      cdpTimeout(5_000)
+    );
+  }
+
+  async function collectDomIdsBySelector(page, rootId, selector, limit, timeoutMs, remainingMs, attrFilter) {
+    const budget = (cap) => {
+      const lim = cap || timeoutMs;
+      return typeof remainingMs === "function" ? Math.min(lim, remainingMs()) : lim;
+    };
+    const res = await page.cdp(
+      "DOM.querySelectorAll",
+      { nodeId: rootId, selector },
+      cdpTimeout(budget(timeoutMs))
+    );
+    const nodeIds = Array.isArray(res?.nodeIds) ? (limit < 0 ? res.nodeIds.slice(limit) : res.nodeIds.slice(0, limit)) : [];
+    const found = [];
+    for (const nodeId of new Set(nodeIds)) {
+      const desc = await page.cdp(
+        "DOM.describeNode",
+        { nodeId, depth: 0 },
+        cdpTimeout(budget(Math.min(3_000, timeoutMs)))
+      ).catch(() => null);
+      const node = desc?.node;
+      const backendId = node?.backendNodeId;
+      if (!Number.isInteger(backendId) || backendId <= 0 || !Array.isArray(node?.attributes)) continue;
+      for (let i = 0; i + 1 < node.attributes.length; i += 2) {
+        if (node.attributes[i] !== "id") continue;
+        const val = String(node.attributes[i + 1] || "");
+        if (attrFilter(val)) found.push([backendId, val]);
+        break;
+      }
+    }
+    return found;
+  }
+
   async function collectMusicDomMarkers(page, timeoutMs, includeSongs, remainingMs) {
     const songDomIds = new Map();
     const announcerDomIds = new Set();
@@ -316,38 +363,57 @@ export async function runEgoMusicSession(q, env) {
       const limit = cap || timeoutMs;
       return typeof remainingMs === "function" ? Math.min(limit, remainingMs()) : limit;
     };
-    try {
-      const docRes = await page.cdp("DOM.getDocument", { depth: 0 }, cdpTimeout(budget(timeoutMs)));
-      const rootId = docRes?.root?.nodeId;
-      if (!rootId) return { songDomIds, announcerDomIds };
-      const [songRes, announcerRes] = await Promise.all([
-        includeSongs
-          ? page.cdp("DOM.querySelectorAll", { nodeId: rootId, selector: '[id^="song-"]' }, cdpTimeout(budget(timeoutMs)))
-          : Promise.resolve({ nodeIds: [] }),
-        page.cdp("DOM.querySelectorAll", { nodeId: rootId, selector: "#__next-route-announcer__" }, cdpTimeout(budget(timeoutMs))),
-      ]);
-      const songNodeIds = includeSongs && Array.isArray(songRes?.nodeIds) ? songRes.nodeIds.slice(-200) : [];
-      const announcerNodeIds = Array.isArray(announcerRes?.nodeIds) ? announcerRes.nodeIds.slice(0, 10) : [];
-      for (const nodeId of new Set([...announcerNodeIds, ...songNodeIds])) {
-        const desc = await page.cdp(
-          "DOM.describeNode",
-          { nodeId, depth: 0 },
-          cdpTimeout(budget(Math.min(3_000, timeoutMs)))
-        ).catch(() => null);
-        const node = desc?.node;
-        const backendId = node?.backendNodeId;
-        if (!Number.isInteger(backendId) || backendId <= 0 || !Array.isArray(node?.attributes)) continue;
-        for (let i = 0; i + 1 < node.attributes.length; i += 2) {
-          if (node.attributes[i] !== "id") continue;
-          const val = String(node.attributes[i + 1] || "");
-          if (includeSongs && val.startsWith("song-")) songDomIds.set(backendId, val);
-          else if (val === "__next-route-announcer__") announcerDomIds.add(backendId);
-          break;
-        }
+    let rootId = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const docRes = await page.cdp("DOM.getDocument", { depth: 0 }, cdpTimeout(budget(timeoutMs)));
+        rootId = docRes?.root?.nodeId || null;
+        if (rootId) break;
+      } catch (err) {
+        if (err?.beforeSendPreflight) throw err;
+        if (attempt === 0) await sleep(50);
       }
-    } catch (err) {
-      if (err?.beforeSendPreflight) throw err;
     }
+    if (!rootId) return { songDomIds, announcerDomIds };
+
+    // Isolate #__next-route-announcer__ discovery (with 1 retry) so a failure in
+    // [id^="song-"] can never leave the route announcer exposed as an AXAlert.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const hits = await collectDomIdsBySelector(
+          page,
+          rootId,
+          "#__next-route-announcer__",
+          10,
+          timeoutMs,
+          remainingMs,
+          (val) => val === "__next-route-announcer__"
+        );
+        for (const [backendId] of hits) announcerDomIds.add(backendId);
+        break;
+      } catch (err) {
+        if (err?.beforeSendPreflight) throw err;
+        if (attempt === 0) await sleep(50);
+      }
+    }
+
+    if (includeSongs) {
+      try {
+        const hits = await collectDomIdsBySelector(
+          page,
+          rootId,
+          '[id^="song-"]',
+          -200,
+          timeoutMs,
+          remainingMs,
+          (val) => val.startsWith("song-")
+        );
+        for (const [backendId, val] of hits) songDomIds.set(backendId, val);
+      } catch (err) {
+        if (err?.beforeSendPreflight) throw err;
+      }
+    }
+
     return { songDomIds, announcerDomIds };
   }
 
@@ -456,6 +522,8 @@ export async function runEgoMusicSession(q, env) {
   let dlPromise = null;
   let downloadClicked = false;
   let downloadFailed = false;
+  let openedPanel = false;
+  let currentPage = null;
 
   try {
     const spaces = await listTaskSpaces();
@@ -542,6 +610,7 @@ export async function runEgoMusicSession(q, env) {
     if (!docId) reject(q.ref ? "CHANGED" : "CONNECT");
     const page = tab.page || (tab.label ? task.page(tab.label) : null);
     if (!page) reject(q.ref ? "CHANGED" : "CONNECT");
+    currentPage = page;
 
     const ref = { pid: refPid, window: refWindow, doc: docId, url: tab.url };
     let doc = null;
@@ -549,7 +618,7 @@ export async function runEgoMusicSession(q, env) {
 
     async function refresh(opts) {
       const timeoutMs = opts?.timeoutMs ?? 12_000;
-      const includeSongs = opts?.includeSongs ?? true;
+      const includeSongs = opts?.includeSongs ?? (q.op === "find" || q.op === "download");
       const remainingMs = opts?.remainingMs ?? null;
       const budget = (cap) => (typeof remainingMs === "function" ? Math.min(cap, remainingMs()) : cap);
 
@@ -697,6 +766,8 @@ export async function runEgoMusicSession(q, env) {
       if (expandMenu) await sleep(60);
       await resolveClickPoint(page, fresh, ref.url, pt);
       await dispatchClick(pt, false, mp3);
+      if (SETTINGS_LABEL_RE.test(fresh.name) || PRODUCER_LABEL_RE.test(fresh.name)) openedPanel = true;
+      else if (CLOSE_LABEL_RE.test(fresh.name)) openedPanel = false;
       return true;
     }
 
@@ -704,17 +775,30 @@ export async function runEgoMusicSession(q, env) {
       return clickControl(assertLiveTarget(node), true, false);
     }
 
-    async function cancelMenu() {
-      await page.cdp(
-        "Input.dispatchKeyEvent",
-        { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 },
-        cdpTimeout(5_000)
-      );
-      await page.cdp(
-        "Input.dispatchKeyEvent",
-        { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 },
-        cdpTimeout(5_000)
-      );
+    async function sendEscape(menu) {
+      const fresh = menu ? live(menu) : null;
+      if (Number.isInteger(fresh?.backendDOMNodeId)) {
+        await page.cdp("DOM.focus", { backendNodeId: fresh.backendDOMNodeId }, cdpTimeout(2_000)).catch(() => {});
+      }
+      if (typeof page.keyboard?.press === "function") {
+        await page.keyboard.press("Escape");
+      } else {
+        await sendCdpEscapeFor(page);
+      }
+    }
+
+    async function cancelMenu(menu) {
+      await sendEscape(menu);
+      await sleep(120);
+      await refresh({ includeSongs: false });
+      const stillOpen = menu ? live(menu) : null;
+      if (stillOpen) {
+        if (Number.isInteger(stillOpen.backendDOMNodeId)) {
+          await page.cdp("DOM.focus", { backendNodeId: stillOpen.backendDOMNodeId }, cdpTimeout(2_000)).catch(() => {});
+        }
+        await sendCdpEscapeFor(page);
+      }
+      openedPanel = false;
       return true;
     }
 
@@ -794,6 +878,16 @@ export async function runEgoMusicSession(q, env) {
 
     return sessionResult;
   } catch (err) {
+    if (openedPanel && !attempted && !downloadClicked && currentPage) {
+      try {
+        if (typeof currentPage.keyboard?.press === "function") {
+          await currentPage.keyboard.press("Escape");
+        } else {
+          await sendCdpEscapeFor(currentPage);
+        }
+      } catch {}
+      openedPanel = false;
+    }
     if (attempted) return { error: "UNCERTAIN" };
     if (err?.detailed && err?.code) {
       return { error: err.code, message: err.message, detailed: true, preflight: err.preflight !== false };
