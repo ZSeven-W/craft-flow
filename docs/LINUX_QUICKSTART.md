@@ -63,7 +63,7 @@ sudo apt install zenity ffmpeg python3-pil xdg-user-dirs
 - **Privacy · 隐私** — Local Chrome DevTools Protocol (CDP) access allows browser control. Prefer the dedicated profile. To connect your regular Chrome, review `chrome://inspect/#remote-debugging` and approve only expected prompts. Never expose the debugging port to the network. 本机调试允许控制浏览器，建议使用独立个人资料。若连接常用 Chrome，只批准预期的请求，勿对外开放调试端口。
 - **Multiple tabs · 多个标签页** — If Craft Flow cannot identify one project, keep only the intended Flow project open and reconnect. 若多个标签页使插件无法确认目标，请只保留要使用的 Flow 项目页，再重新连接。
 - **Downloads · 下载** — Version 0.5.10 also checks Snap and Flatpak download locations, including per-user Flatpak installations. Use **Choose folder** to match the actual browser location. Check the original project and the download folder before submitting again. 0.5.10 会检查 Snap 和 Flatpak 的下载位置，包括按用户安装的 Flatpak 浏览器。请用「选择文件夹」对齐实际下载目录。若未取回，先核对原项目和原件，避免重复生成。
-- **Captions · 字幕** — For Chinese, Japanese or Korean captions in Naked-Eye 3D, install a font with the required characters, such as Noto Sans CJK. 「破框裸眼 3D」的中日韩字幕若显示为方框，请安装 Noto Sans CJK 等包含相应字形的字体。
+- **Captions · 字幕** — Naked-Eye 3D uses system fonts. For Chinese, Japanese or Korean captions, install `fonts-noto-cjk` on Ubuntu or `noto-fonts-cjk` on Arch. The ZIP includes no fonts. 「破框裸眼 3D」使用系统字体，安装包不内置字体。如果中日韩字幕显示为方框，Ubuntu 可安装 `fonts-noto-cjk`，Arch 可安装 `noto-fonts-cjk`。
 - **Diagnostics · 自检** — Run `bash ~/.gemini/config/plugins/craft-flow/verify-linux.sh`. Add `--cdp` for a read-only tab check. 执行自检脚本可核对环境，加 `--cdp` 可只读检查已连接的浏览器标签页。
 
 ## From source · 从源码安装
