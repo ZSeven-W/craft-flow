@@ -104,19 +104,24 @@ export function watchFlowOriginal(title, output, {signal, mode = "video", tile =
   return watchOriginal(matches, output, {signal, mode, directory, timeout});
 }
 
-// Only arm this when the caller can identify one exact, untruncated track title
-// and the requested download format. The caller still verifies the audio bytes.
-export function watchMusicOriginal(title, output, {signal, format = "mp3", directory = path.join(os.homedir(), "Downloads"), timeout = 60_000} = {}) {
-  signal?.throwIfAborted();
+// Match only one exact, untruncated track title and the requested download format.
+export function musicDownloadName(title, format = "mp3") {
   if ((format !== "mp3" && format !== "wav") || !validMusicTitle(title)) {
     throw new Error(musicUnavailable);
   }
   const expected = title.normalize("NFC");
-  function matches(name) {
+  return name => {
     if (typeof name !== "string" || !name.endsWith("." + format)) return false;
     const stem = name.slice(0, -4).normalize("NFC");
     return stem === expected || (stem.startsWith(expected) && /^ \([1-9]\d{0,5}\)$/.test(stem.slice(expected.length)));
-  }
+  };
+}
+
+// Only arm this when the caller can identify one exact, untruncated track title
+// and the requested download format. The caller still verifies the audio bytes.
+export function watchMusicOriginal(title, output, {signal, format = "mp3", directory = path.join(os.homedir(), "Downloads"), timeout = 60_000} = {}) {
+  signal?.throwIfAborted();
+  const matches = musicDownloadName(title, format);
   return watchOriginal(matches, output, {signal, mode:"music", directory, timeout});
 }
 

@@ -100,9 +100,11 @@ import { OriginalDownloadError } from "./engines/flow-download.mjs";
 import { createWindowsFlowDriver } from "./engines/flow-windows.mjs";
 import { createCdpFlowDriver } from "./engines/flow-cdp-driver.mjs";
 import { createMusicCdp } from "./engines/flow-music-cdp.mjs";
+import { createMusicMac } from "./engines/flow-music-mac.mjs";
+import { createMusicEgo } from "./engines/flow-music-ego.mjs";
 import { createBrowserBackendStore, createBrowserMultiplexer } from "./engines/flow-browser-backend.mjs";
 import { createEdgeFlowDriver } from "./engines/flow-edge-driver.mjs";
-import { createEgoFlowDriver } from "./engines/flow-ego-driver.mjs";
+import { createEgoFlowDriver, findEgoBrowser } from "./engines/flow-ego-driver.mjs";
 import { accountBook } from "./engines/flow-account-book.mjs";
 import { macProjectBookmark } from "./engines/flow-mac-start.mjs";
 import { flowTasks, flowSetup } from "./engines/flow-tasks.mjs";
@@ -212,31 +214,6 @@ const tasks=flowTasks({directory:DATA_DIR,write:atomicWriteJson,receipt:desktopR
   mediaMonitor,musicMonitor,projects:listAllProjectIds,load:loadProject});
 const linuxFolders = process.platform==="linux" ? linuxDownloads(DATA_DIR, atomicWriteJson) : null;
 const linuxFlow = linuxFolders ? createCdpFlowDriver({ dataDir: DATA_DIR, folders: linuxFolders }) : null;
-const requestMusic = createFlowMusic({
-  directory: DATA_DIR,
-  driver: linuxFlow ? createMusicCdp({ cdp: linuxFlow }) : undefined,
-  verifyProject: musicProject,
-  downloads: checkDesktopDownloads,
-  preflight: checkDesktopDownloads,
-  save(projectId, result, title, musicJobId) {
-    const project = musicProject(projectId);
-    const found = project.audioTracks?.find(track => track.musicJobId === musicJobId);
-    if (found) return { audio: found, project };
-    const saved=storeAudioTrack(project, result, { kind: "music", title, imported: true, musicJobId });
-    tasks.record(projectId,"music","saved");
-    return saved;
-  },
-});
-async function studioMusic(args,signal){
-  try{
-    const result=await requestMusic(args,signal);
-    tasks.note({...args,mode:"music"},result);
-    return result;
-  }catch(error){
-    if(["confirmSend","collect","collectExisting"].includes(args.action))tasks.failure({...args,mode:"music"},error);
-    throw error;
-  }
-}
 const flowStudio = createFlowStudio(DATA_DIR);
 const windowsFolders=process.platform==="win32" ? windowsDownloads(DATA_DIR,atomicWriteJson) : null;
 const windowsFlow=windowsFolders ? createWindowsFlowDriver({folders:windowsFolders}) : null;
@@ -261,6 +238,8 @@ const edgeTransport = browserBackendStore ? createEdgeFlowDriver({ dataDir: DATA
 const egoTransport = browserBackendStore ? createEgoFlowDriver() : null;
 const desktopDriver = browserBackendStore ? createBrowserMultiplexer({
   store: browserBackendStore,
+  onSwitch: () => requestMusic?.reset?.(),
+  switchBlocked: () => musicMonitor.busy(),
   drivers: {
     chrome: chromeDriver,
     edge: createMacFlow({
@@ -289,6 +268,53 @@ const desktopFlow={...desktopDriver,async request(args,options){
     throw error;
   }
 }};
+const macMusicDriver = browserBackendStore ? createMusicMac() : null;
+const egoMusicDriver = browserBackendStore ? createMusicEgo() : null;
+async function resolveMacMusicBackend(signal) {
+  if (!browserBackendStore) return "chrome";
+  const current = desktopDriver.getBackend();
+  if (
+    current === "chrome" &&
+    !browserBackendStore.hasExplicit() &&
+    !desktopDriver.active() &&
+    !getRuntimeHealth().chromePath &&
+    findEgoBrowser()
+  ) {
+    await desktopDriver.statuses(signal);
+    return desktopDriver.getBackend();
+  }
+  return current;
+}
+const requestMusic = createFlowMusic({
+  directory: DATA_DIR,
+  driver: linuxFlow
+    ? createMusicCdp({ cdp: linuxFlow })
+    : browserBackendStore
+      ? async (req, signal, arm) => ((await resolveMacMusicBackend(signal)) === "ego-lite" ? egoMusicDriver : macMusicDriver)(req, signal, arm)
+      : undefined,
+  directDownload: browserBackendStore ? async (signal) => (await resolveMacMusicBackend(signal)) === "ego-lite" : false,
+  verifyProject: musicProject,
+  downloads: checkDesktopDownloads,
+  preflight: checkDesktopDownloads,
+  save(projectId, result, title, musicJobId) {
+    const project = musicProject(projectId);
+    const found = project.audioTracks?.find(track => track.musicJobId === musicJobId);
+    if (found) return { audio: found, project };
+    const saved=storeAudioTrack(project, result, { kind: "music", title, imported: true, musicJobId });
+    tasks.record(projectId,"music","saved");
+    return saved;
+  },
+});
+async function studioMusic(args,signal){
+  try{
+    const result=await requestMusic(args,signal);
+    tasks.note({...args,mode:"music"},result);
+    return result;
+  }catch(error){
+    if(["confirmSend","collect","collectExisting"].includes(args.action))tasks.failure({...args,mode:"music"},error);
+    throw error;
+  }
+}
 const checkSetup=signal=>flowSetup({platform:process.platform,support:desktopFlow.support,
   downloads:checkDesktopDownloads,health:getRuntimeHealth,video:canImportFlowVideo},signal);
 const flowBrowser = createFlowBrowser();
@@ -5249,7 +5275,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
         return { content: [{ type: "text", text: state.audio ? "已收取配乐。" : "OK" }], structuredContent: state };
       }
       const result = args.action === "open"
-        ? await openFlowMusic(linuxFlow ? url => linuxFlow.openMusic(url) : undefined)
+        ? (linuxFlow
+          ? await openFlowMusic(url => linuxFlow.openMusic(url, signal))
+          : browserBackendStore && (await resolveMacMusicBackend(signal)) === "ego-lite"
+            ? await openFlowMusic(url => egoMusicDriver.openMusic(url, signal), { browser: "ego-lite" })
+            : await openFlowMusic())
         : await importFlowMusic(args, signal, (buffer, fileName) => {
         const format = inspectMusic(buffer);
         const project = resolveOrCreateProject(args.projectId, "audio", "Audio 音轨工坊");

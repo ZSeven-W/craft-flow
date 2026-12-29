@@ -106,7 +106,7 @@ To create new images or videos with **Google Flow credits**, sign in to Flow in 
 
 Use [Antigravity App 2.34.0 or later](https://antigravity.google/docs/mcp-apps/), a supported browser and an [eligible Google Flow account](https://support.google.com/flow/answer/16353333?hl=en). Google requires a verified age of at least 18 and a supported region. Some features require a subscription. The IDE and CLI alone do not display the interactive panel.
 
-**Browser support** · Windows supports Chrome or Microsoft Edge for both Flow and Flow Music. Bring a regular window to the front. Edge needs no Chrome install. On Mac, Chrome is the default. [Experimental Edge and Ego-lite options](docs/FLOW_QUICKSTART.md) require separate tools and apply to images and videos only. Linux connects to Chrome, Chromium or Edge via local browser debugging.
+**Browser support** · Windows supports Chrome or Microsoft Edge for both Flow and Flow Music. Bring a regular window to the front. Edge needs no Chrome install. On Mac, Chrome is the default; [experimental Ego-lite support](docs/FLOW_QUICKSTART.md) (`ego-browser`, Craft Flow workspace) supports both Flow and Flow Music, while experimental Edge (`agent-browser`) applies to images and videos only. Linux connects to Chrome, Chromium or Edge via local browser debugging.
 
 | Platform | Installer | Before you start |
 | --- | --- | --- |

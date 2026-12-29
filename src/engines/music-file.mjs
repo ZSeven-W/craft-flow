@@ -30,12 +30,18 @@ async function openLinuxMusic(url) {
 
 export async function openFlowMusic(open = process.platform === "win32" ? openWindowsMusic
   : process.platform === "linux" ? openLinuxMusic
-  : url => openBrowser(url, {macChrome:true})) {
+  : url => openBrowser(url, {macChrome:true}), { browser } = {}) {
   try {
     await open(FLOW_MUSIC_URL);
     return { opened: true };
   } catch {
-    throw new Error((process.platform === "win32" ? "请在 Chrome 或 Edge 打开 " : process.platform === "linux" ? "请在 Chrome、Chromium 或 Edge 打开 " : process.platform === "darwin" ? "请在常用 Chrome 打开 " : "请在浏览器打开 ") + FLOW_MUSIC_URL);
+    const hint = browser === "ego-lite"
+      ? "请在 Ego-lite 的 Craft Flow 工作区打开 "
+      : process.platform === "win32" ? "请在 Chrome 或 Edge 打开 "
+      : process.platform === "linux" ? "请在 Chrome、Chromium 或 Edge 打开 "
+      : process.platform === "darwin" ? "请在常用 Chrome 打开 "
+      : "请在浏览器打开 ";
+    throw new Error(hint + FLOW_MUSIC_URL);
   }
 }
 

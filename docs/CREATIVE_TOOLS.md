@@ -17,7 +17,7 @@
 
 ## Score a clip with Lyria 4 · Mac 0.5.9 and Windows 0.5.9 preview
 
-**This section applies to Mac 0.5.9 and Windows 0.5.9 preview. Flow Music works experimentally with Chrome on Mac and with Chrome or Edge on Windows.** Select **Audio** in the sidebar and choose a source in **Audio Studio**.
+**This section applies to Mac 0.5.9 and Windows 0.5.9 preview. Flow Music works experimentally with Chrome or Ego-lite (Craft Flow workspace) on Mac and with Chrome or Edge on Windows.** Select **Audio** in the sidebar and choose a source in **Audio Studio**.
 
 ### Flow Music without an API key
 

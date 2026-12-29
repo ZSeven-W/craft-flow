@@ -2,6 +2,7 @@ import {validMusicTitle} from "./flow-download.mjs";
 import {execFile} from "node:child_process";
 import {createHash} from "node:crypto";
 import os from "node:os";
+import path from "node:path";
 
 // Keep the decision logic independent of the macOS bridge so it can also run
 // against inert accessibility fixtures. Only this function's code travels in
@@ -645,9 +646,9 @@ async function lookupSong(q, execute, signal, arm) {
   const candidate = promptHash && promptHash === q.promptHash ? track(found.candidate) : null;
   if (q.op === "find") return {candidate};
   if (!candidate || JSON.stringify(candidate) !== JSON.stringify(q.candidate)) fail("RESULT");
-  const reply = await check({op:"download", ref, profile, prompt, candidate});
+  const reply = await check({op:"download", ref, profile, prompt, candidate, ...(q.outputPath ? {outputPath:q.outputPath} : {})});
   if (reply.downloaded !== true) fail("DOWNLOAD");
-  return {downloaded:true};
+  return reply.savedDirect === true ? {downloaded:true, savedDirect:true, filename:reply.filename} : {downloaded:true};
 }
 const models = ["Lyria 4", "Lyria 3.5"];
 const plans = ["MEMBER", "PLUS", "STARTER", "FREE"];
@@ -676,6 +677,13 @@ export function musicDriver(execute, available = true) {
       if (q.op === "download") {
         q.candidate = track(request.candidate);
         if (!q.candidate) fail("RESULT");
+        if (request.outputPath !== undefined) {
+          if (typeof request.outputPath !== "string" || !request.outputPath ||
+              /[\u0000-\u001f\u007f]/.test(request.outputPath) || !path.isAbsolute(request.outputPath)) {
+            fail("DOWNLOAD");
+          }
+          q.outputPath = request.outputPath;
+        }
       }
     }
     if (q.op === "draft" || confirming) {

@@ -1,8 +1,8 @@
 # Craft Flow · Mac 版快速上手
 
-**Mac 浏览器选择**　Google Flow 面板默认使用 Chrome。也可以选择实验性的 Edge（需另装 `agent-browser`）或 Ego-lite（需 `ego-browser`，使用独立的 Craft Flow 工作区）。Edge 可使用独立的浏览器配置或已启用的本机调试连接。请在实际打开的窗口核对账号。切换前完成待取回任务并断开连接，切换后重新查价。Mac 的 Flow Music 仍使用 Chrome。
+**Mac 浏览器选择**　Google Flow 面板默认使用 Chrome。也可以选择实验性的 Ego-lite（需 `ego-browser`，使用独立的 Craft Flow 工作区，支持 Flow 和 Flow Music）或 Edge（需另装 `agent-browser`，仅用于图片和视频）。Edge 可使用独立的浏览器配置或已启用的本机调试连接。请在实际打开的窗口核对账号。切换前完成待取回任务并断开连接，切换后重新查价。
 
-**Mac browser options** · Chrome is the default. The Google Flow panel also offers experimental support for Edge with `agent-browser` and Ego-lite with `ego-browser`. Edge uses a separate profile or an existing local debugging connection. Ego-lite uses a dedicated Craft Flow workspace. Check the signed-in account in that window. Finish pending imports and disconnect before switching, then request a new quote. Flow Music on Mac still requires Chrome.
+**Mac browser options** · Chrome is the default. The Google Flow panel also offers experimental support for Ego-lite with `ego-browser` (dedicated Craft Flow workspace, supports both Flow and Flow Music) and Edge with `agent-browser` (separate profile or existing local debugging connection, images and videos only). Check the signed-in account in that window. Finish pending imports and disconnect before switching, then request a new quote.
 
 **[下载机甲示例素材](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.9/Craft-Flow-Mecha-Sample.zip)**　解压后打开 **工作流 → 破框裸眼 3D → 本地两张图**，把 `01-sky.jpg` 放进背景，`02-mecha.png` 放进透明前景。保持自动优化边缘和高清选项开启，点击运行即可在本机导出海报和 4 秒视频。需 Python 3、Pillow 9.1+ 和带 libx264 的 FFmpeg。此模式不调用生成 API。只有选择「单图拆层 · API」才会请求单独计费的 Nano Banana 3。
 
@@ -98,7 +98,7 @@ macOS 的「辅助功能」允许 Antigravity 控制其他应用。Craft Flow �
 
 ## 给短片配乐 · Mac 0.5.9
 
-**以下 Lyria 4 功能适用于 Mac 0.5.9。通过 Chrome 连接 Flow Music 是实验功能。** 在左侧点 **配音乐** 打开 **音轨工坊**，任选一种方式。
+**以下 Lyria 4 功能适用于 Mac 0.5.9。通过 Chrome 或 Ego-lite（Craft Flow 工作区）连接 Flow Music 是实验功能。** 在左侧点 **配音乐** 打开 **音轨工坊**，任选一种方式。
 
 ### Flow Music · 免 Key
 
@@ -245,7 +245,7 @@ Check your email, project and balance. If the balance is missing, choose **Check
 
 ### Add a soundtrack · Mac 0.5.9
 
-**The Lyria 4 controls below are in the Mac 0.5.9. Flow Music integration in Chrome is experimental.** Select **Audio** to open **Audio Studio**.
+**The Lyria 4 controls below are in the Mac 0.5.9. Flow Music integration in Chrome or Ego-lite (Craft Flow workspace) is experimental.** Select **Audio** to open **Audio Studio**.
 
 #### Flow Music · no API key
 

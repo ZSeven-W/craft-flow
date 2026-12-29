@@ -106,7 +106,7 @@
 
 需要 [Antigravity App 2.34.0 或更新版](https://antigravity.google/docs/mcp-apps/)、支持的浏览器和[可使用 Google Flow 的账号](https://support.google.com/flow/answer/16353333?hl=zh-Hans)。Google 要求年满 18 岁、通过年龄验证且所在地区受支持。部分功能需要订阅。单独使用 IDE 或命令行看不到创作面板。
 
-**浏览器支持**　Windows 上的 Flow 和 Flow Music 均支持 Chrome 或 Microsoft Edge。只装 Edge 就能用，请将普通窗口置前。Mac 默认使用 Chrome，[实验性的 Edge 和 Ego-lite 支持](FLOW_QUICKSTART.md)需另装工具，仅用于图片和视频。Linux 可通过本机调试连接使用 Chrome、Chromium 或 Edge。
+**浏览器支持**　Windows 上的 Flow 和 Flow Music 均支持 Chrome 或 Microsoft Edge。只装 Edge 就能用，请将普通窗口置前。Mac 默认使用 Chrome，[实验性的 Ego-lite](FLOW_QUICKSTART.md)（`ego-browser`，Craft Flow 工作区）支持 Flow 和 Flow Music，实验性的 Edge（`agent-browser`）仅用于图片和视频。Linux 可通过本机调试连接使用 Chrome、Chromium 或 Edge。
 
 | 平台 | 选择安装包 | 使用前请留意 |
 | --- | --- | --- |
