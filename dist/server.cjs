@@ -7549,7 +7549,7 @@ var require_errors2 = __commonJS({
     function endsWithError(value) {
       return typeof value === "string" && value.substring(value.length - DOMExceptionName.Error.length) === DOMExceptionName.Error;
     }
-    function DOMException(messageOrCode, nameOrMessage) {
+    function DOMException2(messageOrCode, nameOrMessage) {
       if (isValidDomExceptionCode(messageOrCode)) {
         this.name = DOMExceptionNames[messageOrCode];
         this.message = nameOrMessage || "";
@@ -7557,10 +7557,10 @@ var require_errors2 = __commonJS({
         this.message = messageOrCode;
         this.name = endsWithError(nameOrMessage) ? nameOrMessage : DOMExceptionName.Error;
       }
-      if (Error.captureStackTrace) Error.captureStackTrace(this, DOMException);
+      if (Error.captureStackTrace) Error.captureStackTrace(this, DOMException2);
     }
-    extendError(DOMException, true);
-    Object.defineProperties(DOMException.prototype, {
+    extendError(DOMException2, true);
+    Object.defineProperties(DOMException2.prototype, {
       code: {
         enumerable: true,
         get: function() {
@@ -7600,7 +7600,7 @@ var require_errors2 = __commonJS({
     var entries = Object.entries(ExceptionCode);
     for (i = 0; i < entries.length; i++) {
       key2 = entries[i][0];
-      DOMException[key2] = entries[i][1];
+      DOMException2[key2] = entries[i][1];
     }
     var key2;
     var i;
@@ -7611,7 +7611,7 @@ var require_errors2 = __commonJS({
       if (Error.captureStackTrace) Error.captureStackTrace(this, ParseError);
     }
     extendError(ParseError);
-    exports2.DOMException = DOMException;
+    exports2.DOMException = DOMException2;
     exports2.DOMExceptionName = DOMExceptionName;
     exports2.ExceptionCode = ExceptionCode;
     exports2.ParseError = ParseError;
@@ -7840,7 +7840,7 @@ var require_dom = __commonJS({
     var NAMESPACE = conventions.NAMESPACE;
     var PDC = Symbol();
     var errors3 = require_errors2();
-    var DOMException = errors3.DOMException;
+    var DOMException2 = errors3.DOMException;
     var DOMExceptionName = errors3.DOMExceptionName;
     var g = require_grammar();
     function checkSymbol(symbol) {
@@ -7872,7 +7872,7 @@ var require_dom = __commonJS({
     }
     function validateQualifiedName(qualifiedName) {
       if (!g.QName_exact.test(qualifiedName)) {
-        throw new DOMException(DOMException.INVALID_CHARACTER_ERR, 'invalid character in qualified name "' + qualifiedName + '"');
+        throw new DOMException2(DOMException2.INVALID_CHARACTER_ERR, 'invalid character in qualified name "' + qualifiedName + '"');
       }
     }
     function validateAndExtract(namespace, qualifiedName) {
@@ -7886,20 +7886,20 @@ var require_dom = __commonJS({
         localName = splitResult[1];
       }
       if (prefix !== null && namespace === null) {
-        throw new DOMException(DOMException.NAMESPACE_ERR, "prefix is non-null and namespace is null");
+        throw new DOMException2(DOMException2.NAMESPACE_ERR, "prefix is non-null and namespace is null");
       }
       if (prefix === "xml" && namespace !== conventions.NAMESPACE.XML) {
-        throw new DOMException(DOMException.NAMESPACE_ERR, 'prefix is "xml" and namespace is not the XML namespace');
+        throw new DOMException2(DOMException2.NAMESPACE_ERR, 'prefix is "xml" and namespace is not the XML namespace');
       }
       if ((prefix === "xmlns" || qualifiedName === "xmlns") && namespace !== conventions.NAMESPACE.XMLNS) {
-        throw new DOMException(
-          DOMException.NAMESPACE_ERR,
+        throw new DOMException2(
+          DOMException2.NAMESPACE_ERR,
           'either qualifiedName or prefix is "xmlns" and namespace is not the XMLNS namespace'
         );
       }
       if (namespace === conventions.NAMESPACE.XMLNS && prefix !== "xmlns" && qualifiedName !== "xmlns") {
-        throw new DOMException(
-          DOMException.NAMESPACE_ERR,
+        throw new DOMException2(
+          DOMException2.NAMESPACE_ERR,
           'namespace is the XMLNS namespace and neither qualifiedName nor prefix is "xmlns"'
         );
       }
@@ -8208,7 +8208,7 @@ var require_dom = __commonJS({
       setNamedItem: function(attr) {
         var el = attr.ownerElement;
         if (el && el !== this._ownerElement) {
-          throw new DOMException(DOMException.INUSE_ATTRIBUTE_ERR);
+          throw new DOMException2(DOMException2.INUSE_ATTRIBUTE_ERR);
         }
         var oldAttr = _nnmIndexFind(this, attr.namespaceURI, attr.localName);
         if (oldAttr === attr) {
@@ -8250,7 +8250,7 @@ var require_dom = __commonJS({
       removeNamedItem: function(localName) {
         var attr = this.getNamedItem(localName);
         if (!attr) {
-          throw new DOMException(DOMException.NOT_FOUND_ERR, localName);
+          throw new DOMException2(DOMException2.NOT_FOUND_ERR, localName);
         }
         _removeNamedNode(this._ownerElement, this, attr);
         return attr;
@@ -8274,7 +8274,7 @@ var require_dom = __commonJS({
       removeNamedItemNS: function(namespaceURI, localName) {
         var attr = this.getNamedItemNS(namespaceURI, localName);
         if (!attr) {
-          throw new DOMException(DOMException.NOT_FOUND_ERR, namespaceURI ? namespaceURI + " : " + localName : localName);
+          throw new DOMException2(DOMException2.NOT_FOUND_ERR, namespaceURI ? namespaceURI + " : " + localName : localName);
         }
         _removeNamedNode(this._ownerElement, this, attr);
         return attr;
@@ -9168,7 +9168,7 @@ var require_dom = __commonJS({
     }
     function _removeChild(parentNode, child) {
       if (parentNode !== child.parentNode) {
-        throw new DOMException(DOMException.NOT_FOUND_ERR, "child's parent is not parent");
+        throw new DOMException2(DOMException2.NOT_FOUND_ERR, "child's parent is not parent");
       }
       var oldPreviousSibling = child.previousSibling;
       var oldNextSibling = child.nextSibling;
@@ -9224,10 +9224,10 @@ var require_dom = __commonJS({
     }
     function assertPreInsertionValidity1to5(parent, node2, child) {
       if (!hasValidParentNodeType(parent)) {
-        throw new DOMException(DOMException.HIERARCHY_REQUEST_ERR, "Unexpected parent node type " + parent.nodeType);
+        throw new DOMException2(DOMException2.HIERARCHY_REQUEST_ERR, "Unexpected parent node type " + parent.nodeType);
       }
       if (child && child.parentNode !== parent) {
-        throw new DOMException(DOMException.NOT_FOUND_ERR, "child not in parent");
+        throw new DOMException2(DOMException2.NOT_FOUND_ERR, "child not in parent");
       }
       if (
         // 4. If `node` is not a DocumentFragment, DocumentType, Element, or CharacterData node, then throw a "HierarchyRequestError" DOMException.
@@ -9237,8 +9237,8 @@ var require_dom = __commonJS({
         // or `node` is a doctype and `parent` is not a document, then throw a "HierarchyRequestError" DOMException.
         isDocTypeNode(node2) && parent.nodeType !== Node.DOCUMENT_NODE
       ) {
-        throw new DOMException(
-          DOMException.HIERARCHY_REQUEST_ERR,
+        throw new DOMException2(
+          DOMException2.HIERARCHY_REQUEST_ERR,
           "Unexpected node type " + node2.nodeType + " for parent node type " + parent.nodeType
         );
       }
@@ -9249,27 +9249,27 @@ var require_dom = __commonJS({
       if (node2.nodeType === Node.DOCUMENT_FRAGMENT_NODE) {
         var nodeChildElements = nodeChildNodes.filter(isElementNode);
         if (nodeChildElements.length > 1 || find(nodeChildNodes, isTextNode)) {
-          throw new DOMException(DOMException.HIERARCHY_REQUEST_ERR, "More than one element or text in fragment");
+          throw new DOMException2(DOMException2.HIERARCHY_REQUEST_ERR, "More than one element or text in fragment");
         }
         if (nodeChildElements.length === 1 && !isElementInsertionPossible(parent, child)) {
-          throw new DOMException(DOMException.HIERARCHY_REQUEST_ERR, "Element in fragment can not be inserted before doctype");
+          throw new DOMException2(DOMException2.HIERARCHY_REQUEST_ERR, "Element in fragment can not be inserted before doctype");
         }
       }
       if (isElementNode(node2)) {
         if (!isElementInsertionPossible(parent, child)) {
-          throw new DOMException(DOMException.HIERARCHY_REQUEST_ERR, "Only one element can be added and only after doctype");
+          throw new DOMException2(DOMException2.HIERARCHY_REQUEST_ERR, "Only one element can be added and only after doctype");
         }
       }
       if (isDocTypeNode(node2)) {
         if (find(parentChildNodes, isDocTypeNode)) {
-          throw new DOMException(DOMException.HIERARCHY_REQUEST_ERR, "Only one doctype is allowed");
+          throw new DOMException2(DOMException2.HIERARCHY_REQUEST_ERR, "Only one doctype is allowed");
         }
         var parentElementChild = find(parentChildNodes, isElementNode);
         if (child && parentChildNodes.indexOf(parentElementChild) < parentChildNodes.indexOf(child)) {
-          throw new DOMException(DOMException.HIERARCHY_REQUEST_ERR, "Doctype can only be inserted before an element");
+          throw new DOMException2(DOMException2.HIERARCHY_REQUEST_ERR, "Doctype can only be inserted before an element");
         }
         if (!child && parentElementChild) {
-          throw new DOMException(DOMException.HIERARCHY_REQUEST_ERR, "Doctype can not be appended since element is present");
+          throw new DOMException2(DOMException2.HIERARCHY_REQUEST_ERR, "Doctype can not be appended since element is present");
         }
       }
     }
@@ -9279,15 +9279,15 @@ var require_dom = __commonJS({
       if (node2.nodeType === Node.DOCUMENT_FRAGMENT_NODE) {
         var nodeChildElements = nodeChildNodes.filter(isElementNode);
         if (nodeChildElements.length > 1 || find(nodeChildNodes, isTextNode)) {
-          throw new DOMException(DOMException.HIERARCHY_REQUEST_ERR, "More than one element or text in fragment");
+          throw new DOMException2(DOMException2.HIERARCHY_REQUEST_ERR, "More than one element or text in fragment");
         }
         if (nodeChildElements.length === 1 && !isElementReplacementPossible(parent, child)) {
-          throw new DOMException(DOMException.HIERARCHY_REQUEST_ERR, "Element in fragment can not be inserted before doctype");
+          throw new DOMException2(DOMException2.HIERARCHY_REQUEST_ERR, "Element in fragment can not be inserted before doctype");
         }
       }
       if (isElementNode(node2)) {
         if (!isElementReplacementPossible(parent, child)) {
-          throw new DOMException(DOMException.HIERARCHY_REQUEST_ERR, "Only one element can be added and only after doctype");
+          throw new DOMException2(DOMException2.HIERARCHY_REQUEST_ERR, "Only one element can be added and only after doctype");
         }
       }
       if (isDocTypeNode(node2)) {
@@ -9295,11 +9295,11 @@ var require_dom = __commonJS({
           return isDocTypeNode(node3) && node3 !== child;
         };
         if (find(parentChildNodes, hasDoctypeChildThatIsNotChild)) {
-          throw new DOMException(DOMException.HIERARCHY_REQUEST_ERR, "Only one doctype is allowed");
+          throw new DOMException2(DOMException2.HIERARCHY_REQUEST_ERR, "Only one doctype is allowed");
         }
         var parentElementChild = find(parentChildNodes, isElementNode);
         if (child && parentChildNodes.indexOf(parentElementChild) < parentChildNodes.indexOf(child)) {
-          throw new DOMException(DOMException.HIERARCHY_REQUEST_ERR, "Doctype can only be inserted before an element");
+          throw new DOMException2(DOMException2.HIERARCHY_REQUEST_ERR, "Doctype can only be inserted before an element");
         }
       }
     }
@@ -9516,7 +9516,7 @@ var require_dom = __commonJS({
        */
       createCDATASection: function(data) {
         if (data.indexOf("]]>") !== -1) {
-          throw new DOMException(DOMException.INVALID_CHARACTER_ERR, 'data contains "]]>"');
+          throw new DOMException2(DOMException2.INVALID_CHARACTER_ERR, 'data contains "]]>"');
         }
         var node2 = new CDATASection(PDC);
         node2.ownerDocument = this;
@@ -9568,7 +9568,7 @@ var require_dom = __commonJS({
        */
       createAttribute: function(name) {
         if (!g.QName_exact.test(name)) {
-          throw new DOMException(DOMException.INVALID_CHARACTER_ERR, 'invalid character in name "' + name + '"');
+          throw new DOMException2(DOMException2.INVALID_CHARACTER_ERR, 'invalid character in name "' + name + '"');
         }
         if (this.type === "html") {
           name = name.toLowerCase();
@@ -9613,10 +9613,10 @@ var require_dom = __commonJS({
        */
       createEntityReference: function(name) {
         if (!g.Name_exact.test(name)) {
-          throw new DOMException(DOMException.INVALID_CHARACTER_ERR, 'not a valid xml name "' + name + '"');
+          throw new DOMException2(DOMException2.INVALID_CHARACTER_ERR, 'not a valid xml name "' + name + '"');
         }
         if (this.type === "html") {
-          throw new DOMException("document is an html document", DOMExceptionName.NotSupportedError);
+          throw new DOMException2("document is an html document", DOMExceptionName.NotSupportedError);
         }
         var node2 = new EntityReference(PDC);
         node2.ownerDocument = this;
@@ -10052,7 +10052,7 @@ var require_dom = __commonJS({
     }
     function addSerializedAttribute(buf, qualifiedName, value, requireWellFormed) {
       if (requireWellFormed && !g.QName_exact.test(qualifiedName)) {
-        throw new DOMException(
+        throw new DOMException2(
           'The attribute name "' + qualifiedName + '" is not a valid XML QName',
           DOMExceptionName.InvalidStateError
         );
@@ -10121,7 +10121,7 @@ var require_dom = __commonJS({
                   }
                 }
                 if (requireWellFormed && !g.QName_exact.test(prefixedNodeName)) {
-                  throw new DOMException(
+                  throw new DOMException2(
                     'The element name "' + prefixedNodeName + '" is not a valid XML QName',
                     DOMExceptionName.InvalidStateError
                   );
@@ -10188,7 +10188,7 @@ var require_dom = __commonJS({
               case DOCUMENT_NODE:
               case DOCUMENT_FRAGMENT_NODE:
                 if (requireWellFormed && n.nodeType === DOCUMENT_NODE && n.documentElement == null) {
-                  throw new DOMException("The Document has no documentElement", DOMExceptionName.InvalidStateError);
+                  throw new DOMException2("The Document has no documentElement", DOMExceptionName.InvalidStateError);
                 }
                 return { ns: namespaces };
               case ATTRIBUTE_NODE:
@@ -10196,7 +10196,7 @@ var require_dom = __commonJS({
                 return null;
               case TEXT_NODE:
                 if (requireWellFormed && g.InvalidChar.test(n.data)) {
-                  throw new DOMException(
+                  throw new DOMException2(
                     "The Text node data contains characters outside the XML Char production",
                     DOMExceptionName.InvalidStateError
                   );
@@ -10205,7 +10205,7 @@ var require_dom = __commonJS({
                 return null;
               case CDATA_SECTION_NODE:
                 if (requireWellFormed && n.data.indexOf("]]>") !== -1) {
-                  throw new DOMException('The CDATASection data contains "]]>"', DOMExceptionName.InvalidStateError);
+                  throw new DOMException2('The CDATASection data contains "]]>"', DOMExceptionName.InvalidStateError);
                 }
                 if (splitCDATASections) {
                   buf.push(g.CDATA_START, n.data.replace(/]]>/g, "]]]]><![CDATA[>"), g.CDATA_END);
@@ -10216,13 +10216,13 @@ var require_dom = __commonJS({
               case COMMENT_NODE:
                 if (requireWellFormed) {
                   if (g.InvalidChar.test(n.data)) {
-                    throw new DOMException(
+                    throw new DOMException2(
                       "The comment node data contains characters outside the XML Char production",
                       DOMExceptionName.InvalidStateError
                     );
                   }
                   if (n.data.indexOf("--") !== -1 || n.data[n.data.length - 1] === "-") {
-                    throw new DOMException(
+                    throw new DOMException2(
                       'The comment node data contains "--" or ends with "-"',
                       DOMExceptionName.InvalidStateError
                     );
@@ -10235,19 +10235,19 @@ var require_dom = __commonJS({
                 var sysid = n.systemId;
                 if (requireWellFormed) {
                   if (!g.Name_exact.test(n.name)) {
-                    throw new DOMException(
+                    throw new DOMException2(
                       'The doctype name "' + n.name + '" is not a valid XML Name',
                       DOMExceptionName.InvalidStateError
                     );
                   }
                   if (pubid && !g.PubidLiteral_match.test(pubid)) {
-                    throw new DOMException("DocumentType publicId is not a valid PubidLiteral", DOMExceptionName.InvalidStateError);
+                    throw new DOMException2("DocumentType publicId is not a valid PubidLiteral", DOMExceptionName.InvalidStateError);
                   }
                   if (sysid && sysid !== "." && !g.SystemLiteral_match.test(sysid)) {
-                    throw new DOMException("DocumentType systemId is not a valid SystemLiteral", DOMExceptionName.InvalidStateError);
+                    throw new DOMException2("DocumentType systemId is not a valid SystemLiteral", DOMExceptionName.InvalidStateError);
                   }
                   if (n.internalSubset && n.internalSubset.indexOf("]>") !== -1) {
-                    throw new DOMException('DocumentType internalSubset contains "]>"', DOMExceptionName.InvalidStateError);
+                    throw new DOMException2('DocumentType internalSubset contains "]>"', DOMExceptionName.InvalidStateError);
                   }
                 }
                 buf.push(g.DOCTYPE_DECL_START, " ", n.name);
@@ -10267,26 +10267,26 @@ var require_dom = __commonJS({
               case PROCESSING_INSTRUCTION_NODE:
                 if (requireWellFormed) {
                   if (!g.NCName_exact.test(n.target) || n.target.toLowerCase() === "xml") {
-                    throw new DOMException(
+                    throw new DOMException2(
                       'The processing instruction target "' + n.target + '" is not a valid XML NCName or is reserved',
                       DOMExceptionName.InvalidStateError
                     );
                   }
                   if (g.InvalidChar.test(n.data)) {
-                    throw new DOMException(
+                    throw new DOMException2(
                       "The ProcessingInstruction data contains characters outside the XML Char production",
                       DOMExceptionName.InvalidStateError
                     );
                   }
                   if (n.data.indexOf("?>") !== -1) {
-                    throw new DOMException('The ProcessingInstruction data contains "?>"', DOMExceptionName.InvalidStateError);
+                    throw new DOMException2('The ProcessingInstruction data contains "?>"', DOMExceptionName.InvalidStateError);
                   }
                 }
                 buf.push("<?", n.target, " ", n.data, "?>");
                 return null;
               case ENTITY_REFERENCE_NODE:
                 if (requireWellFormed && !g.Name_exact.test(n.nodeName)) {
-                  throw new DOMException(
+                  throw new DOMException2(
                     'The entity reference name "' + n.nodeName + '" is not a valid XML Name',
                     DOMExceptionName.InvalidStateError
                   );
@@ -12648,7 +12648,7 @@ var require_sax = __commonJS({
     var hasOwn = conventions.hasOwn;
     var NAMESPACE = conventions.NAMESPACE;
     var ParseError = errors3.ParseError;
-    var DOMException = errors3.DOMException;
+    var DOMException2 = errors3.DOMException;
     var S_TAG = 0;
     var S_ATTR = 1;
     var S_ATTR_SPACE = 2;
@@ -12852,7 +12852,7 @@ var require_sax = __commonJS({
         } catch (e) {
           if (e instanceof ParseError) {
             throw e;
-          } else if (e instanceof DOMException) {
+          } else if (e instanceof DOMException2) {
             return errorHandler.fatalError("Error constructing the DOM: " + e.name + ": " + e.message, e);
           }
           errorHandler.error("element parse error: " + e);
@@ -25766,6 +25766,12 @@ function isMacCltInstalled() {
 }
 var windowsChrome = windows ? [process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.LOCALAPPDATA].filter((dir) => dir && import_node_path2.default.isAbsolute(dir)).map((dir) => import_node_path2.default.join(dir, "Google", "Chrome", "Application", "chrome.exe")) : [];
 var windowsEdge = windows ? [process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.LOCALAPPDATA].filter((dir) => dir && import_node_path2.default.isAbsolute(dir)).map((dir) => import_node_path2.default.join(dir, "Microsoft", "Edge", "Application", "msedge.exe")) : [];
+var flatpakUserBin = import_node_path2.default.join(
+  import_node_path2.default.isAbsolute(process.env.XDG_DATA_HOME || "") ? process.env.XDG_DATA_HOME : import_node_path2.default.join(import_node_os.default.homedir(), ".local", "share"),
+  "flatpak",
+  "exports",
+  "bin"
+);
 var linuxChrome = process.platform === "linux" ? [
   process.env.CRAFT_FLOW_CHROME_PATH,
   "/usr/bin/google-chrome-stable",
@@ -25775,14 +25781,17 @@ var linuxChrome = process.platform === "linux" ? [
   "/usr/bin/chromium-browser",
   "/snap/bin/chromium",
   "/var/lib/flatpak/exports/bin/com.google.Chrome",
-  "/var/lib/flatpak/exports/bin/org.chromium.Chromium"
+  "/var/lib/flatpak/exports/bin/org.chromium.Chromium",
+  import_node_path2.default.join(flatpakUserBin, "com.google.Chrome"),
+  import_node_path2.default.join(flatpakUserBin, "org.chromium.Chromium")
 ].filter(Boolean) : [];
 var linuxEdge = process.platform === "linux" ? [
   process.env.CRAFT_FLOW_EDGE_PATH,
   "/usr/bin/microsoft-edge-stable",
   "/usr/bin/microsoft-edge",
   "/opt/microsoft/msedge/msedge",
-  "/var/lib/flatpak/exports/bin/com.microsoft.Edge"
+  "/var/lib/flatpak/exports/bin/com.microsoft.Edge",
+  import_node_path2.default.join(flatpakUserBin, "com.microsoft.Edge")
 ].filter(Boolean) : [];
 function installedLinuxChrome() {
   return linuxChrome.find((p) => isExecutableFile(p)) || null;
@@ -31348,6 +31357,28 @@ function musicDownloadName(title, format = "mp3") {
     return stem === expected || stem.startsWith(expected) && /^ \([1-9]\d{0,5}\)$/.test(stem.slice(expected.length));
   };
 }
+function readDirectMusicOriginal(file) {
+  try {
+    const info = import_node_fs8.default.lstatSync(file);
+    if (!regular(info) || info.size > MUSIC_LIMIT) throw new Error();
+    const fd = import_node_fs8.default.openSync(file, import_node_fs8.default.constants.O_RDONLY | import_node_fs8.default.constants.O_NOFOLLOW | import_node_fs8.default.constants.O_NONBLOCK);
+    try {
+      if (!sameFile(info, import_node_fs8.default.fstatSync(fd))) throw new Error();
+      const buffer = Buffer.allocUnsafe(info.size);
+      for (let offset = 0; offset < buffer.length; ) {
+        const n = import_node_fs8.default.readSync(fd, buffer, offset, buffer.length - offset, offset);
+        if (!n) throw new Error();
+        offset += n;
+      }
+      if (!sameFile(info, import_node_fs8.default.fstatSync(fd)) || !sameFile(info, import_node_fs8.default.lstatSync(file))) throw new Error();
+      return buffer;
+    } finally {
+      import_node_fs8.default.closeSync(fd);
+    }
+  } catch {
+    throw new Error(musicUnavailable);
+  }
+}
 function watchMusicOriginal(title, output, { signal, format = "mp3", directory = import_node_path8.default.join(import_node_os5.default.homedir(), "Downloads"), timeout = 6e4 } = {}) {
   signal?.throwIfAborted();
   const matches2 = musicDownloadName(title, format);
@@ -31514,6 +31545,17 @@ function flatpakBrowserId(browserBin) {
   return FLATPAK_EXPORT_RE.exec(browserBin)?.[1] || null;
 }
 function detectLinuxBrowserSandbox(browserBin, options2 = {}) {
+  const { home: home3, portFile } = options2;
+  if (home3 && import_node_path9.default.posix.isAbsolute(home3) && portFile && import_node_path9.default.posix.isAbsolute(portFile)) {
+    const profile2 = import_node_path9.default.posix.relative(home3, portFile);
+    if (/^(?:snap|\.snap\/data)\/chromium\/common\//.test(profile2)) {
+      return { sandbox: "snap", browserId: "chromium" };
+    }
+    for (const browserId of FLATPAK_BROWSER_IDS) {
+      if (profile2.startsWith(`.var/app/${browserId}/config/`)) return { sandbox: "flatpak", browserId };
+    }
+    return { sandbox: "none", browserId: null };
+  }
   if (!browserBin || typeof browserBin !== "string") {
     return { sandbox: "none", browserId: null };
   }
@@ -31530,6 +31572,7 @@ function inspectLinuxDownloads({
   home: home3 = import_node_os6.default.homedir(),
   configHome = process.env.XDG_CONFIG_HOME || import_node_path9.default.join(home3, ".config"),
   browserBin = null,
+  portFile = null,
   exists = null,
   lstat = import_node_fs9.default.lstatSync,
   realpath = import_node_fs9.default.realpathSync,
@@ -31553,7 +31596,7 @@ function inspectLinuxDownloads({
   if (!baseDirectory) {
     baseDirectory = parseXdgUserDirs(configHome, home3) || normalizeLinuxDir(import_node_path9.default.posix.join(home3, "Downloads"));
   }
-  const { sandbox, browserId } = detectLinuxBrowserSandbox(browserBin, { realpath, stat, readFile });
+  const { sandbox, browserId } = detectLinuxBrowserSandbox(browserBin, { home: home3, portFile, realpath, stat, readFile });
   const candidates = [];
   const pushCandidate = (raw) => {
     const cleaned = normalizeLinuxDir(raw);
@@ -31569,7 +31612,7 @@ function inspectLinuxDownloads({
   const isRealDirectory = exists ?? ((dir) => {
     try {
       const st = lstat(dir);
-      return !st.isSymbolicLink() && st.isDirectory();
+      return !st.isSymbolicLink() && st.isDirectory() && realpath(dir) === import_node_path9.default.posix.join(realpath(home3), import_node_path9.default.posix.relative(home3, dir));
     } catch {
       return false;
     }
@@ -33575,8 +33618,16 @@ function assertExternalL1AllowedPath(rawPath, { allowedInputPaths, allowedDirs, 
     `\u5B89\u5168\u62E6\u622A\uFF1A\u5916\u90E8\u58F0\u660E\u5F0F\u5DE5\u4F5C\u6D41\u8BD5\u56FE\u5728\u53C2\u6570 ${fieldName} \u4E2D\u8BFB\u53D6\u672A\u6388\u6743\u7684\u672C\u673A\u8DEF\u5F84\uFF08${import_node_path11.default.basename(abs)}\uFF09\u3002\u5916\u90E8 L1 \u5DE5\u4F5C\u6D41\u4EC5\u5141\u8BB8\u8BFB\u53D6\u7528\u6237\u901A\u8FC7\u56FE\u7247\u8F93\u5165\u6846\u663E\u5F0F\u63D0\u4F9B\u7684\u6587\u4EF6\u6216\u672C\u6B21\u5DE5\u7A0B/\u8FD0\u884C\u76EE\u5F55\u5185\u7684\u4EA7\u7269\u3002`
   );
 }
-function enforceExternalL1InputBoundaries(pack, resolvedArgs, allowedInputPaths, allowedDirs) {
+function enforceExternalL1InputBoundaries(pack, action, resolvedArgs, allowedInputPaths, allowedDirs) {
   if (pack.source === "builtin") return;
+  if (action === "video.generate") {
+    if (resolvedArgs.useIngredients === true && !Array.isArray(resolvedArgs.ingredients)) {
+      throw new Error("\u5B89\u5168\u62E6\u622A\uFF1A\u5916\u90E8 video.generate \u4E0D\u5141\u8BB8\u901A\u8FC7 useIngredients \u81EA\u52A8\u8BFB\u53D6\u5168\u5C40\u7D20\u6750\u5E93\uFF0C\u8BF7\u5728 ingredients \u4E2D\u663E\u5F0F\u4F20\u5165\u53C2\u8003\u56FE\u3002");
+    }
+    if (resolvedArgs.ingredients != null && !Array.isArray(resolvedArgs.ingredients)) {
+      throw new Error("\u5B89\u5168\u62E6\u622A\uFF1A\u5916\u90E8 video.generate \u7684 ingredients \u5FC5\u987B\u4E3A\u53C2\u8003\u56FE\u5217\u8868\u3002");
+    }
+  }
   const pathFields = ["imagePath", "startImagePath", "endImagePath", "sourceVideoPath", "bgmPath", "voicePath"];
   for (const f of pathFields) {
     if (resolvedArgs[f]) {
@@ -33918,7 +33969,7 @@ async function executeFlowPack({
           continue;
         }
         const resolvedArgs = resolveTemplates(step.args || {}, scope);
-        enforceExternalL1InputBoundaries(pack, resolvedArgs, allowedInputPaths, allowedDirs);
+        enforceExternalL1InputBoundaries(pack, step.action, resolvedArgs, allowedInputPaths, allowedDirs);
         const handler = primitives[step.action];
         if (!handler) {
           throw new Error(`\u5DE5\u4F5C\u6D41\u6B65\u9AA4 [${stepId}] \u5F15\u7528\u4E86\u672A\u77E5\u5185\u7F6E\u539F\u8BED\uFF1A${step.action}`);
@@ -36162,6 +36213,7 @@ function createCdpFlowDriver({
   const managedSources = new Set(managedPortFiles(dataDir, home3));
   const canonical = (u) => canonicalProject(u);
   let activeConn = null;
+  let activePortFile = null;
   let exitHooked = false;
   let consentTimedOut = false;
   function failDetailed(code, message2) {
@@ -36170,6 +36222,7 @@ function createCdpFlowDriver({
   function dropConn() {
     const old = activeConn;
     activeConn = null;
+    activePortFile = null;
     if (exitHooked) {
       exitHooked = false;
       process.off("exit", dropConn);
@@ -36179,7 +36232,7 @@ function createCdpFlowDriver({
     } catch {
     }
   }
-  function setActiveConn(conn) {
+  function setActiveConn(conn, portFile) {
     if (activeConn && activeConn !== conn) {
       try {
         activeConn.close();
@@ -36187,6 +36240,7 @@ function createCdpFlowDriver({
       }
     }
     activeConn = conn;
+    activePortFile = portFile;
     if (conn && !exitHooked) {
       exitHooked = true;
       process.once("exit", dropConn);
@@ -36222,7 +36276,7 @@ function createCdpFlowDriver({
           signal
         });
         await conn.send("Target.getTargets", {}, { timeoutMs: 5e3, signal });
-        setActiveConn(conn);
+        setActiveConn(conn, target.source);
         return conn;
       } catch (err) {
         try {
@@ -36285,7 +36339,7 @@ function createCdpFlowDriver({
           if (wsUrl) {
             conn = await connect(wsUrl, { WebSocketImpl, connectTimeoutMs: 4e3, signal });
             await conn.send("Target.getTargets", {}, { timeoutMs: 4e3, signal });
-            setActiveConn(conn);
+            setActiveConn(conn, portFile);
             return conn;
           }
         } catch {
@@ -36473,7 +36527,7 @@ function createCdpFlowDriver({
     if (!settings) await launch(url === FLOW_HOME ? FLOW_HOME : canonical(url));
   }
   async function downloadsDirectory() {
-    const raw = folders?.resolve() ?? (defaultDownloads === defaultLinuxDownloads ? defaultDownloads({ home: home3, browserBin: getBrowserBin() }) : defaultDownloads());
+    const raw = folders?.resolve() ?? (defaultDownloads === defaultLinuxDownloads ? defaultDownloads({ home: home3, browserBin: getBrowserBin(), portFile: activePortFile }) : defaultDownloads());
     if (typeof raw !== "string" || /[\x00-\x1f\x7f]/.test(raw)) fail("ORIGINAL");
     const cleaned = raw.replace(/\/+$/, "");
     if (!cleaned || !cleaned.startsWith("/") || cleaned.length > 4096 || !import_node_path15.default.posix.isAbsolute(cleaned) || import_node_path15.default.posix.normalize(cleaned) !== cleaned || import_node_path15.default.posix.parse(cleaned).root === cleaned) {
@@ -36494,6 +36548,15 @@ function createCdpFlowDriver({
       browser: "chrome-cdp",
       transport: "cdp"
     };
+  }
+  function boundTabs(tabs, payload, includeHome = false) {
+    const ids = [payload.target?.tabId, payload.target?.doc, payload.ref?.tabId, payload.ref?.doc].filter((id) => id !== void 0);
+    const urls = [payload.url, payload.ref?.url, payload.target?.url].filter((url) => url !== void 0);
+    const matches2 = tabs.filter((tab) => ids.every((id) => id === tab.id) && urls.every((url) => {
+      const wanted = canonical(url);
+      return wanted ? canonical(tab.url) === wanted : includeHome && HOME_URL_RE.test(tab.url) && tab.url === url;
+    }));
+    return { matches: matches2, bound: Boolean(ids.length || urls.length) };
   }
   async function probeTabActivity(conn, tab, signal) {
     try {
@@ -36530,21 +36593,12 @@ function createCdpFlowDriver({
         signal?.throwIfAborted();
         return [];
       });
-      const requestedId = payload.target?.tabId ?? payload.target?.doc ?? payload.ref?.tabId ?? payload.ref?.doc;
-      let tab2 = requestedId ? tabs2.find((t) => t.id === requestedId) : null;
-      if (!tab2 && payload.ref?.url) {
-        const wanted = canonical(payload.ref.url);
-        const urlMatches = wanted ? tabs2.filter((t) => canonical(t.url) === wanted) : [];
-        if (urlMatches.length === 1) tab2 = urlMatches[0];
-      }
-      if (!tab2 && !requestedId) {
-        const projectTabs = tabs2.filter((t) => PROJECT_URL_RE.test(t.url));
-        if (projectTabs.length === 1) tab2 = projectTabs[0];
-      }
-      if (!tab2 || !tab2.url.startsWith(FLOW_HOME)) return { raised: false, deferred: false };
+      const { matches: matches2 } = boundTabs(tabs2.filter((t) => PROJECT_URL_RE.test(t.url)), payload);
+      if (matches2.length !== 1) return { raised: false, deferred: false };
+      const tab2 = matches2[0];
       const state = await probeTabActivity(conn2, tab2, signal);
       const hidden = state.visibilityState === "hidden";
-      const raised = state.focused && !hidden;
+      const raised = state.focused && state.visible;
       return { raised, deferred: hidden };
     }
     if (op === "window") {
@@ -36604,30 +36658,19 @@ function createCdpFlowDriver({
       const tabs2 = await listTabs(conn, signal);
       const candidates = tabs2.filter((t) => PROJECT_URL_RE.test(t.url) || includeHome && HOME_URL_RE.test(t.url));
       if (!candidates.length) fail(includeHome ? "HOME" : "CONNECT");
-      let tab2 = candidates.length === 1 ? candidates[0] : null;
-      if (!tab2 && candidates.length > 1) {
-        const explicitId = payload.target?.tabId ?? payload.target?.doc ?? payload.ref?.tabId ?? payload.ref?.doc;
-        const rawExplicitUrl = payload.url || payload.ref?.url;
-        const explicitUrl = canonical(rawExplicitUrl);
-        if (explicitId) {
-          const idMatches = candidates.filter((t) => t.id === explicitId);
-          if (idMatches.length === 1) tab2 = idMatches[0];
-        } else if (rawExplicitUrl) {
-          const urlMatches = explicitUrl ? candidates.filter((t) => canonical(t.url) === explicitUrl) : [];
-          if (urlMatches.length === 1) tab2 = urlMatches[0];
-        } else {
-          const states = await Promise.all(
-            candidates.map(async (c) => ({ tab: c, ...await probeTabActivity(conn, c, signal) }))
-          );
+      const { matches: matches2, bound: bound2 } = boundTabs(candidates, payload, includeHome);
+      let tab2 = matches2.length === 1 ? matches2[0] : null;
+      if (!tab2 && !bound2) {
+        const states = await Promise.all(
+          matches2.map(async (c) => ({ tab: c, ...await probeTabActivity(conn, c, signal) }))
+        );
+        if (states.every((s) => s.visible || s.visibilityState === "hidden" && !s.focused)) {
           const focused = states.filter((s) => s.focused);
-          if (focused.length === 1) {
-            tab2 = focused[0].tab;
-          } else if (focused.length === 0) {
-            const visible = states.filter((s) => s.visible);
-            if (visible.length === 1) tab2 = visible[0].tab;
-          }
+          const preferred = focused.length ? focused : states.filter((s) => s.visible);
+          if (preferred.length === 1) tab2 = preferred[0].tab;
         }
       }
+      if (!matches2.length) fail(includeHome ? "HOME" : "CONNECT");
       if (!tab2) {
         failDetailed(
           includeHome ? "HOME" : "CONNECT",
@@ -40418,11 +40461,19 @@ function musicSession(q, ui) {
     if (!remounted && key2(ready.input) !== key2(before.input) || !senderRemounted && key2(ready.sender) !== key2(before.sender) || ready.placeholder !== before.placeholder) stop("CHANGED");
     guard();
     if (confirming) {
+      let recheckSend = function() {
+        const rows = page();
+        skipDuplicate(rows);
+        const current = editor(rows, false);
+        if (key2(current.sender) !== key2(ready.sender) || key2(current.input) !== key2(ready.input)) stop("CHANGED");
+        consent();
+        return current.input;
+      };
       if (attr(ready.sender, "AXRole") !== "AXButton" || !send.test(name(ready.sender)) || attr(ready.sender, "AXEnabled") !== true || attr(ready.input, "AXValue") !== q.prompt) stop("INPUT");
       consent();
       let accepted = false;
       try {
-        accepted = yield ui.press(ready.sender);
+        accepted = yield ui.press(ready.sender, recheckSend);
       } catch (_) {
         stop("UNCERTAIN");
       }
@@ -41857,15 +41908,7 @@ async function runEgoMusicSession(q, env) {
   const MUSIC_DIRTY_QUERY_RE2 = /^https:\/\/www\.flowmusic\.app\/session\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/?\?.+$/i;
   const MUSIC_HOST2 = "https://www.flowmusic.app/";
   const PROFILE_LABEL_RE2 = /^(?:Profile|个人资料|個人資料)$/i;
-  const CHAT_LABEL_RE2 = /^(?:Chat message|聊天消息|聊天訊息)$/i;
   const SEND_LABEL_RE2 = /^(?:Send message|发送消息|傳送訊息)$/i;
-  const REPEAT_LABEL_RE2 = /^Make another with your last prompt$/i;
-  const ADD_LABEL_RE2 = /^(?:Add audio or image|添加音频或图片|新增音訊或圖片)$/i;
-  const VOICE_LABEL_RE2 = /^(?:Voice mode|语音模式|語音模式)$/i;
-  const REMOVE_ATTACH_RE2 = /^(?:Remove (?:attachment|audio|image|file)|移除(?:附件|音频|图片|文件))/i;
-  const GRANT_LABEL_RE2 = /^(?:Grant access|授予访问权限|授予存取權)$/i;
-  const PENDING_BTN_RE2 = /^(?:Stop (?:generating|generation|response|streaming)|Cancel (?:generation|upload)|Generating[.…]*|Sending[.…]*|停止生成|取消生成|生成中[.…]*|发送中[.…]*)$/i;
-  const PROFILE_HREF_RE2 = /^https:\/\/www\.flowmusic\.app\/([a-z0-9_][a-z0-9_.-]{0,63})\/?$/i;
   function isValidMusicUrl2(url) {
     return typeof url === "string" && MUSIC_SESSION_RE2.test(url) && (!url.includes("?") || url.endsWith("?t=true"));
   }
@@ -42090,83 +42133,60 @@ async function runEgoMusicSession(q, env) {
     }
     return { songDomIds, announcerDomIds };
   }
-  async function resolveClickPoint2(page, backendNodeId, timeoutMs, sendGuard) {
-    const stepTimeout = () => {
-      if (typeof sendGuard?.remainingMs === "function") {
-        return Math.min(timeoutMs, sendGuard.remainingMs());
-      }
-      return timeoutMs;
-    };
-    const resolved = await page.cdp("DOM.resolveNode", { backendNodeId }, cdpTimeout(stepTimeout()));
-    const objectId = resolved?.object?.objectId;
-    if (!objectId) return null;
-    const guardCheck = sendGuard ? `
-        if (typeof location === "object" && location && location.href !== ${JSON.stringify(sendGuard.url)}) {
-          return { mismatch: "CHANGED" };
-        }
-        if (typeof document === "object" && document && typeof document.querySelectorAll === "function") {
-          const expectedPrompt = ${JSON.stringify(sendGuard.prompt)};
-          const chatLabelRe = /^(?:Chat message|\u804A\u5929\u6D88\u606F|\u804A\u5929\u8A0A\u606F)$/i;
-          const allAreas = Array.from(document.querySelectorAll("textarea")).filter(
-            (el) => el && el.isConnected && el.getAttribute?.("aria-hidden") !== "true"
-          );
-          const editableAreas = allAreas.filter((el) => !el.disabled && !el.readOnly);
-          const areas = editableAreas.length ? editableAreas : allAreas;
-          let field = null;
-          if (areas.length === 1) {
-            field = areas[0];
-          } else if (areas.length > 1) {
-            const labeled = areas.filter((el) => chatLabelRe.test(String(el.getAttribute?.("aria-label") || el.getAttribute?.("placeholder") || "")));
-            if (labeled.length === 1) field = labeled[0];
-            else {
-              const form = this.closest?.("form");
-              const inForm = form ? areas.filter((el) => form.contains(el)) : [];
-              if (inForm.length === 1) field = inForm[0];
-            }
-          }
-          if (field) {
-            if (field.disabled || field.readOnly || String(field.value || "") !== expectedPrompt) {
-              return { mismatch: "INPUT" };
-            }
-          } else if (areas.length > 1) {
-            return { mismatch: "INPUT" };
-          } else {
-            const editables = Array.from(document.querySelectorAll('[contenteditable="true"]')).filter(
-              (el) => el && el.isConnected && el.getAttribute?.("aria-hidden") !== "true"
-            );
-            if (editables.length === 1 && String(editables[0].textContent || "") !== expectedPrompt) {
-              return { mismatch: "INPUT" };
-            }
-          }
-        }
-      ` : "";
+  async function resolveClickPoint2(page, node2, url, expected, input, budget = () => 5e3) {
+    const objects = [];
+    const stepTimeout = () => cdpTimeout(Math.min(5e3, budget()));
+    async function resolve(element) {
+      const backendNodeId = element?.backendDOMNodeId;
+      if (!Number.isInteger(backendNodeId)) reject3("CHANGED");
+      const resolved = await page.cdp("DOM.resolveNode", { backendNodeId }, stepTimeout());
+      const objectId = resolved?.object?.objectId;
+      if (!objectId) reject3("CHANGED");
+      objects.push(objectId);
+      return objectId;
+    }
     try {
+      const objectId = await resolve(node2);
+      const args = [{ value: url }, { value: expected || null }];
+      if (input) args.push({ objectId: await resolve(input) }, { value: q.prompt });
       const reply2 = await page.cdp(
         "Runtime.callFunctionOn",
         {
           objectId,
-          functionDeclaration: `function() {
-            if (!this || !this.isConnected || this.disabled || this.getAttribute?.("aria-disabled") === "true") return null;
-            ${guardCheck}
-            this.scrollIntoView?.({ block: "center", inline: "center" });
-            const r = this.getBoundingClientRect?.();
+          arguments: args,
+          functionDeclaration: `function(url, expected, input, prompt) {
+            if (location.href !== url || !this.isConnected || this.disabled ||
+                this.getAttribute("aria-disabled") === "true") return null;
+            if (input) {
+              const text = input.isContentEditable ? input.textContent : input.value;
+              if (!input.isConnected || input.disabled || input.readOnly || text !== prompt)
+                return { mismatch: "INPUT" };
+            }
+            if (!expected) this.scrollIntoView({ block: "center", inline: "center" });
+            const r = this.getBoundingClientRect();
             if (!r || r.width <= 0 || r.height <= 0) return null;
-            return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+            const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);
+            if (expected && (x !== expected.x || y !== expected.y)) return null;
+            const target = document.elementFromPoint(x, y);
+            if (!target || !this.contains(target)) return null;
+            return {x, y};
           }`,
           returnByValue: true
         },
-        cdpTimeout(stepTimeout())
+        stepTimeout()
       );
       const val = reply2?.result?.value;
-      if (val && typeof val === "object" && typeof val.mismatch === "string") return val;
-      if (!val || !Number.isFinite(val.x) || !Number.isFinite(val.y)) return null;
+      if (val?.mismatch === "INPUT") reject3("INPUT");
+      if (!Number.isFinite(val?.x) || !Number.isFinite(val?.y) || expected && (expected.x !== val.x || expected.y !== val.y)) reject3("CHANGED");
       return val;
     } finally {
-      await page.cdp("Runtime.releaseObject", { objectId }, cdpTimeout(2e3)).catch(() => {
-      });
+      for (const objectId of objects) {
+        page.cdp("Runtime.releaseObject", { objectId }, cdpTimeout(2e3)).catch(() => {
+        });
+      }
     }
   }
-  async function setTextareaDraft2(page, backendNodeId, text) {
+  async function setTextareaDraft2(page, backendNodeId, text, url) {
     const resolved = await page.cdp("DOM.resolveNode", { backendNodeId }, cdpTimeout(5e3));
     const objectId = resolved?.object?.objectId;
     if (!objectId) return false;
@@ -42175,10 +42195,10 @@ async function runEgoMusicSession(q, env) {
         "Runtime.callFunctionOn",
         {
           objectId,
-          arguments: [{ value: text }],
-          functionDeclaration: `function(nextValue) {
+          arguments: [{ value: text }, { value: url }],
+          functionDeclaration: `function(nextValue, url) {
             const el = this;
-            if (!el || !el.isConnected || el.disabled || el.readOnly) return false;
+            if (location.href !== url || !el || !el.isConnected || el.disabled || el.readOnly) return false;
             const tag = (el.tagName || "").toUpperCase();
             if (tag === "TEXTAREA" || tag === "INPUT") {
               if (String(el.value || "") !== "") return false;
@@ -42213,6 +42233,8 @@ async function runEgoMusicSession(q, env) {
   let attempted = false;
   let armed = false;
   let dlPromise = null;
+  let downloadClicked = false;
+  let downloadFailed = false;
   try {
     let assertLiveTarget = function(node2) {
       const fresh = live(node2);
@@ -42225,75 +42247,6 @@ async function runEgoMusicSession(q, env) {
       const remaining = q.expiresAt - now();
       if (remaining <= 0) rejectBeforeSend2("EXPIRED");
       return remaining;
-    }, verifyLiveSendState = function(expectedNode) {
-      remainingSendMs();
-      const fresh = live(expectedNode);
-      if (!fresh || fresh.AXEnabled !== true || fresh.name !== expectedNode.name || fresh.AXRole !== "AXButton" || !SEND_LABEL_RE2.test(fresh.name) || fresh.backendDOMNodeId !== expectedNode.backendDOMNodeId) {
-        rejectBeforeSend2("CHANGED");
-      }
-      if (doc?.url !== ref.url) rejectBeforeSend2("CHANGED");
-      if (doc?.AXBusy === true || doc?.AXElementBusy === true) rejectBeforeSend2("PENDING");
-      const rows = [];
-      let count = 0;
-      function walk(e, depth, parent, outer2, trail) {
-        if (++count > 2400 || depth > 54) rejectBeforeSend2("PAGE");
-        const role = e.AXRole;
-        if (!role || role === "AXProgressIndicator" || role === "AXBusyIndicator") {
-          rejectBeforeSend2("PENDING");
-        }
-        if (["AXWebArea", "AXStaticText", "AXImage", "AXTextField", "AXToolbar"].includes(role)) return;
-        if (e.AXElementBusy === true || e.AXBusy === true) rejectBeforeSend2("PENDING");
-        const panel = ["AXDialog", "AXSheet", "AXMenu", "AXPopover", "AXAlert"].includes(role) || role === "AXGroup" && (["AXApplicationDialog", "AXApplicationAlertDialog"].includes(e.AXSubrole) || e.AXModal === true);
-        if (panel) rejectBeforeSend2("MENU");
-        if (["AXLink", "AXButton", "AXPopUpButton", "AXComboBox", "AXTextArea", "AXMenuItem"].includes(role)) {
-          rows.push({ e, role, label: e.name || "", parent, outer: outer2, path: trail });
-          if (role !== "AXMenuItem") return;
-        }
-        const next = trail.concat([e]);
-        for (const c of e.children || []) walk(c, depth + 1, e, parent, next);
-      }
-      for (const c of doc.children || []) walk(c, 0, doc, null, [doc]);
-      const findRows = (roles2, re) => rows.filter((r) => roles2.includes(r.role) && re.test(r.label));
-      const buttons = (re) => findRows(["AXButton", "AXPopUpButton"], re);
-      if (buttons(PENDING_BTN_RE2).length) rejectBeforeSend2("PENDING");
-      const profiles = findRows(["AXLink"], PROFILE_LABEL_RE2);
-      if (profiles.length !== 1) rejectBeforeSend2("CHANGED");
-      const profileMatch = PROFILE_HREF_RE2.exec(profiles[0].e.url || "");
-      if (!profileMatch || profileMatch[1] !== q.profile) rejectBeforeSend2("CHANGED");
-      if (buttons(GRANT_LABEL_RE2).length !== Number(q.grantPending)) rejectBeforeSend2("CHANGED");
-      if (buttons(REPEAT_LABEL_RE2).length) rejectBeforeSend2("INPUT");
-      const chats = findRows(["AXTextArea"], CHAT_LABEL_RE2);
-      if (chats.length !== 1) rejectBeforeSend2("INPUT");
-      const field = chats[0];
-      const input = field.e;
-      if (input.AXEnabled !== true || input.AXValue !== q.prompt) rejectBeforeSend2("INPUT");
-      const sends = buttons(SEND_LABEL_RE2);
-      if (sends.length !== 1 || sends[0].e.id !== fresh.id || sends[0].e.backendDOMNodeId !== fresh.backendDOMNodeId) {
-        rejectBeforeSend2("CHANGED");
-      }
-      const wrapped = field.parent?.AXRole === "AXGroup" && (field.parent.children || []).length === 1 && field.parent.children[0].id === input.id && field.outer?.AXRole === "AXGroup" && (field.outer.children || []).some((e) => e.id === fresh.id);
-      const box = wrapped ? field.outer : field.parent;
-      const outer = wrapped ? field.path[field.path.length - 3] : field.outer;
-      if (box?.AXRole !== "AXGroup") rejectBeforeSend2("ATTACHMENT");
-      if (outer && outer.AXRole === "AXGroup") {
-        const other = (outer.children || []).filter((e) => e.id !== box.id);
-        if (other.length > 1 || other.some((e) => e.AXRole !== "AXButton" || (e.name || ""))) {
-          rejectBeforeSend2("ATTACHMENT");
-        }
-      }
-      const audios = findRows(["AXPopUpButton"], ADD_LABEL_RE2);
-      if (audios.length !== 1) rejectBeforeSend2("ATTACHMENT");
-      const audio = audios[0].e;
-      const speech = findRows(["AXButton"], VOICE_LABEL_RE2);
-      if (speech.length > 1 || audio.AXExpanded !== false || buttons(REMOVE_ATTACH_RE2).length) {
-        rejectBeforeSend2("ATTACHMENT");
-      }
-      const known = [wrapped ? field.parent : input, audio, fresh].concat(speech.map((r) => r.e)).map((e) => e.id);
-      const actual = (box.children || []).map((e) => e.id);
-      if (known.length !== actual.length || known.some((k) => actual.filter((n) => n === k).length !== 1) || (input.children || []).some((e) => e.AXRole !== "AXStaticText")) {
-        rejectBeforeSend2("ATTACHMENT");
-      }
-      return fresh;
     }, isMp3MenuTarget = function(fresh) {
       const labels2 = (fresh.children || []).filter((c) => c.AXRole === "AXStaticText").map((c) => typeof c.AXValue === "string" && c.AXValue || c.AXDescription || c.name || "");
       if (fresh.name !== "MP3" && !labels2.includes("MP3")) return false;
@@ -42303,7 +42256,9 @@ async function runEgoMusicSession(q, env) {
       return true;
     };
     const spaces = await listTaskSpaces();
-    const entry = spaces.find((s) => s && s.name === spaceName);
+    const selected = spaces.filter((s) => s && s.name === spaceName);
+    if (selected.length > 1) reject3("CHANGED");
+    const entry = selected[0];
     if (!entry) {
       if (q.ref) reject3("CHANGED");
       if (hasFlowMusicInOtherSpaces(spaces)) {
@@ -42324,14 +42279,15 @@ async function runEgoMusicSession(q, env) {
       );
     }
     const task = entry.ownership === "user" ? await claimTaskSpace(entry.name || entry.id) : await useTaskSpace(entry.name || entry.id);
-    const spaceId = Number.isInteger(entry.id) ? entry.id : Number.isInteger(task?.spaceId) ? task.spaceId : Number.isInteger(task?.id) ? task.id : 0;
+    const spaceId = Number.isInteger(entry.id) ? entry.id : Number.isInteger(task?.spaceId) ? task.spaceId : Number.isInteger(task?.id) ? task.id : null;
+    if (!Number.isSafeInteger(spaceId) || spaceId < 0 || task?.spaceId != null && task.spaceId !== spaceId) reject3("CHANGED");
     const refPid = spaceId + 1;
     const refWindow = "ego-lite-" + spaceId;
     const tabs = await task.tabs();
     let tab;
     if (q.ref) {
       if (q.ref.window !== refWindow || q.ref.pid !== refPid) reject3("CHANGED");
-      tab = tabs.find((t) => (t.label || t.targetId) === q.ref.doc);
+      tab = tabs.find((t) => (t.targetId || t.label) === q.ref.doc);
       if (!tab || tab.url !== q.ref.url || !isValidMusicUrl2(tab.url)) reject3("CHANGED");
     } else {
       const matches2 = tabs.filter((t) => isValidMusicUrl2(t.url));
@@ -42355,19 +42311,19 @@ async function runEgoMusicSession(q, env) {
         );
       }
       if (matches2.length > 1) {
-        const active = matches2.find((t) => t.active);
-        if (!active) {
+        const active = matches2.filter((t) => t.active);
+        if (active.length !== 1) {
           rejectDetailed2(
             "CONNECT",
             "\u5728 Ego-lite \u7684 Craft Flow \u5DE5\u4F5C\u533A\u68C0\u6D4B\u5230\u591A\u4E2A Flow Music \u5BF9\u8BDD\u6807\u7B7E\u9875\u3002\u8BF7\u9009\u4E2D\u76EE\u6807\u5BF9\u8BDD\u6807\u7B7E\u9875\u6216\u53EA\u4FDD\u7559\u4E00\u4E2A\uFF0C\u518D\u91CD\u65B0\u8FDE\u63A5\u3002"
           );
         }
-        tab = active;
+        tab = active[0];
       } else {
         tab = matches2[0];
       }
     }
-    const docId = tab.label || tab.targetId;
+    const docId = tab.targetId || tab.label;
     if (!docId) reject3(q.ref ? "CHANGED" : "CONNECT");
     const page = tab.page || (tab.label ? task.page(tab.label) : null);
     if (!page) reject3(q.ref ? "CHANGED" : "CONNECT");
@@ -42385,19 +42341,19 @@ async function runEgoMusicSession(q, env) {
       if (!includeSongs) {
         markers = await collectMusicDomMarkers2(page, Math.min(3e3, timeoutMs), false, remainingMs);
         liveTabs = await task.tabs();
-        const current = liveTabs.find((t) => (t.label || t.targetId) === docId);
+        const current = liveTabs.find((t) => (t.targetId || t.label) === docId);
         if (!current || current.url !== ref.url) reject3("CHANGED");
         axRes = await page.cdp("Accessibility.getFullAXTree", {}, cdpTimeout(budget(timeoutMs)));
       } else {
         liveTabs = await task.tabs();
-        const current = liveTabs.find((t) => (t.label || t.targetId) === docId);
+        const current = liveTabs.find((t) => (t.targetId || t.label) === docId);
         if (!current || current.url !== ref.url) reject3("CHANGED");
         [axRes, markers] = await Promise.all([
           page.cdp("Accessibility.getFullAXTree", {}, cdpTimeout(budget(timeoutMs))),
           collectMusicDomMarkers2(page, Math.min(5e3, timeoutMs), true, remainingMs)
         ]);
       }
-      const currentUrl = liveTabs.find((t) => (t.label || t.targetId) === docId)?.url || "";
+      const currentUrl = liveTabs.find((t) => (t.targetId || t.label) === docId)?.url || "";
       const built = buildMusicAxTree2(axRes?.nodes, docId, currentUrl, markers.songDomIds, markers.announcerDomIds);
       if (!doc) {
         doc = built.doc;
@@ -42411,24 +42367,16 @@ async function runEgoMusicSession(q, env) {
     }
     await refresh();
     const live = (node2) => node2 === doc ? doc : index.get(node2.id);
-    async function dispatchClick(pt, isSend) {
+    async function dispatchClick(pt, isSend, isDownload = false) {
+      if (isSend) {
+        remainingSendMs();
+        attempted = true;
+      }
+      if (isDownload) {
+        if (!armed || downloadFailed) reject3("DOWNLOAD");
+        downloadClicked = true;
+      }
       try {
-        if (isSend) {
-          remainingSendMs();
-          attempted = true;
-          await page.cdp(
-            "Input.dispatchMouseEvent",
-            { type: "mousePressed", x: pt.x, y: pt.y, button: "left", buttons: 1, clickCount: 1 },
-            cdpTimeout(5e3)
-          );
-          await page.cdp(
-            "Input.dispatchMouseEvent",
-            { type: "mouseReleased", x: pt.x, y: pt.y, button: "left", buttons: 0, clickCount: 1 },
-            cdpTimeout(5e3)
-          );
-          return;
-        }
-        await page.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: pt.x, y: pt.y }, cdpTimeout(5e3));
         await page.cdp(
           "Input.dispatchMouseEvent",
           { type: "mousePressed", x: pt.x, y: pt.y, button: "left", buttons: 1, clickCount: 1 },
@@ -42439,32 +42387,23 @@ async function runEgoMusicSession(q, env) {
           { type: "mouseReleased", x: pt.x, y: pt.y, button: "left", buttons: 0, clickCount: 1 },
           cdpTimeout(5e3)
         );
-      } catch (err) {
-        if (isSend && !attempted) throw err;
+      } catch {
         reject3(isSend ? "UNCERTAIN" : "CONTROL");
       }
     }
-    async function press(node2) {
+    async function press(node2, recheckSend) {
       const fresh = assertLiveTarget(node2);
       const isSend = SEND_LABEL_RE2.test(fresh.name);
       if (isSend) {
         if (attempted || q.op !== "confirmSend" || q.approvedOnce !== true) {
           rejectBeforeSend2("APPROVAL");
         }
-        verifyLiveSendState(fresh);
+        if (typeof recheckSend !== "function") rejectBeforeSend2("APPROVAL");
         try {
-          const pt2 = await resolveClickPoint2(
-            page,
-            fresh.backendDOMNodeId,
-            Math.min(5e3, remainingSendMs()),
-            { url: ref.url, prompt: q.prompt, remainingMs: remainingSendMs }
-          );
-          remainingSendMs();
-          if (pt2?.mismatch) rejectBeforeSend2(pt2.mismatch);
-          if (!pt2) rejectBeforeSend2("INPUT");
+          const pt = await resolveClickPoint2(page, fresh, ref.url, null, recheckSend(), remainingSendMs);
           await page.cdp(
             "Input.dispatchMouseEvent",
-            { type: "mouseMoved", x: pt2.x, y: pt2.y },
+            { type: "mouseMoved", x: pt.x, y: pt.y },
             cdpTimeout(Math.min(5e3, remainingSendMs()))
           );
           remainingSendMs();
@@ -42473,9 +42412,9 @@ async function runEgoMusicSession(q, env) {
             includeSongs: false,
             remainingMs: remainingSendMs
           });
-          verifyLiveSendState(fresh);
-          remainingSendMs();
-          await dispatchClick(pt2, true);
+          const input = recheckSend();
+          await resolveClickPoint2(page, assertLiveTarget(fresh), ref.url, pt, input, remainingSendMs);
+          await dispatchClick(pt, true);
           return true;
         } catch (err) {
           if (attempted) throw err;
@@ -42489,20 +42428,20 @@ async function runEgoMusicSession(q, env) {
           rejectBeforeSend2("PAGE");
         }
       }
-      if (isMp3MenuTarget(fresh) && !armed) reject3("DOWNLOAD");
-      const pt = await resolveClickPoint2(page, fresh.backendDOMNodeId, 5e3, null);
-      if (!pt) reject3("CONTROL");
-      await dispatchClick(pt, false);
+      const mp3 = isMp3MenuTarget(fresh);
+      if (mp3 && !armed) reject3("DOWNLOAD");
+      return clickControl(fresh, false, mp3);
+    }
+    async function clickControl(fresh, expandMenu, mp3) {
+      const pt = await resolveClickPoint2(page, fresh, ref.url);
+      await page.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: pt.x, y: pt.y }, cdpTimeout(5e3));
+      if (expandMenu) await sleep2(60);
+      await resolveClickPoint2(page, fresh, ref.url, pt);
+      await dispatchClick(pt, false, mp3);
       return true;
     }
     async function expand(node2) {
-      const fresh = assertLiveTarget(node2);
-      const pt = await resolveClickPoint2(page, fresh.backendDOMNodeId, 5e3, null);
-      if (!pt) reject3("DOWNLOAD");
-      await page.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: pt.x, y: pt.y }, cdpTimeout(5e3));
-      await sleep2(60);
-      await dispatchClick(pt, false);
-      return true;
+      return clickControl(assertLiveTarget(node2), true, false);
     }
     async function cancelMenu() {
       await page.cdp(
@@ -42520,7 +42459,7 @@ async function runEgoMusicSession(q, env) {
     async function setDraft(node2, text) {
       const fresh = assertLiveTarget(node2);
       if (fresh.AXRole !== "AXTextArea") reject3("INPUT");
-      return await setTextareaDraft2(page, fresh.backendDOMNodeId, text);
+      return await setTextareaDraft2(page, fresh.backendDOMNodeId, text, ref.url);
     }
     const sessionResult = await runSession(q, {
       async runSteps(steps) {
@@ -42554,8 +42493,12 @@ async function runEgoMusicSession(q, env) {
       setDraft,
       beforeDownload: async () => {
         if (armed || q.op !== "download" || typeof q.outputPath !== "string" || !q.outputPath) reject3("DOWNLOAD");
-        dlPromise = page.waitForEvent("download", { timeout: 6e4 });
+        dlPromise = page.waitForEvent("download", { timeout: 6e4 }).then((dl) => {
+          if (!downloadClicked) reject3("DOWNLOAD");
+          return dl;
+        });
         dlPromise.catch(() => {
+          downloadFailed = true;
         });
         armed = true;
         await refresh();
@@ -42574,25 +42517,14 @@ async function runEgoMusicSession(q, env) {
         }
         reject3("DOWNLOAD");
       }
-      const failure2 = dl && typeof dl.failure === "function" ? await dl.failure().catch(() => null) : null;
-      if (failure2) {
-        try {
-          await dl.delete?.();
-        } catch {
-        }
-        reject3("DOWNLOAD");
-      }
       const filename = String(dl?.suggestedFilename?.() || "");
-      if (!matchesMusicFilename(q.candidate?.title, filename)) {
+      if (!matchesMusicFilename(q.candidate?.title, filename)) reject3("DOWNLOAD");
+      if (typeof dl.failure === "function") {
         try {
-          await dl?.cancel?.();
+          if (await dl.failure()) reject3("DOWNLOAD");
         } catch {
+          reject3("DOWNLOAD");
         }
-        try {
-          await dl?.delete?.();
-        } catch {
-        }
-        reject3("DOWNLOAD");
       }
       await dl.saveAs(q.outputPath);
       return { ...sessionResult, downloaded: true, savedDirect: true, filename };
@@ -42808,12 +42740,13 @@ function createBrowserMultiplexer({ store, drivers, onSwitch, switchBlocked }) {
       }
     }));
     const out = Object.fromEntries(entries);
-    if (!autoSelected && !store.hasExplicit?.() && !active() && out[current] === "chrome") {
+    if (!autoSelected && !store.hasExplicit?.() && !active() && !switchBlocked?.() && out[current] === "chrome") {
       const fallback = ["ego-lite", "edge"].find((name) => out[name] === "ready");
       if (fallback) {
         store.save(fallback);
         current = fallback;
         autoSelected = true;
+        onSwitch?.(fallback);
       }
     }
     return out;
@@ -43410,6 +43343,7 @@ function createFlowMusic({
   }
 } = {}) {
   let connection, approval, selection;
+  let inFlight = false;
   const isDirect = async (signal) => typeof directDownload === "function" ? Boolean(await directDownload(signal)) : Boolean(directDownload);
   function connect(page, projectId, pending) {
     const { profile: profile2, model, credits, plan, grantPending } = page;
@@ -43424,6 +43358,7 @@ function createFlowMusic({
       throw new Error("\u8BF7\u5148\u9009\u62E9\u4E00\u4E2A\u672C\u5730\u5DE5\u7A0B\u3002");
     verifyProject(projectId);
     const release = acquirePackLock(directory, "flow-music");
+    inFlight = true;
     try {
       const file = import_node_path28.default.join(directory, "flow-music-" + digest3(projectId) + ".json");
       const job = readMusicReceipt(file);
@@ -43485,10 +43420,6 @@ function createFlowMusic({
             } catch {
             }
             if (!validName) throw new Error("\u672A\u80FD\u786E\u8BA4\u4E0B\u8F7D\u7ED3\u679C\uFF0C\u8BF7\u68C0\u67E5\u539F\u66F2\uFF0C\u5207\u52FF\u91CD\u590D\u751F\u6210\u3002");
-            const st = import_node_fs26.default.lstatSync(output);
-            if (!st.isFile() || st.nlink !== 1 || st.size <= 0 || st.size > 64 * 1024 * 1024 || typeof process.getuid === "function" && st.uid !== process.getuid()) {
-              throw new Error("\u672A\u80FD\u786E\u8BA4\u4E0B\u8F7D\u7ED3\u679C\uFF0C\u8BF7\u68C0\u67E5\u539F\u66F2\uFF0C\u5207\u52FF\u91CD\u590D\u751F\u6210\u3002");
-            }
           } else {
             const directory2 = await downloads?.(signal);
             await results.download(page, source, candidate, signal, () => {
@@ -43500,7 +43431,7 @@ function createFlowMusic({
             await listener.result;
           }
           signal?.throwIfAborted();
-          const buffer = import_node_fs26.default.readFileSync(output);
+          const buffer = direct ? readDirectMusicOriginal(output) : import_node_fs26.default.readFileSync(output);
           const info = inspectMusic(buffer);
           if (info.ext !== ".mp3" || candidate.durationSec && Math.abs(candidate.durationSec - info.durationSec) > 1.2)
             throw new Error("\u4E0B\u8F7D\u7684\u97F3\u8F68\u4E0E\u5B98\u7F51\u4E0D\u7B26\uFF0C\u672A\u5BFC\u5165\u3002");
@@ -43556,9 +43487,11 @@ function createFlowMusic({
       }
       return { pending: true, pendingId: record2.id };
     } finally {
+      inFlight = false;
       release();
     }
   }
+  request.busy = () => inFlight;
   request.reset = () => {
     connection = approval = selection = null;
   };
@@ -45088,7 +45021,7 @@ var egoTransport = browserBackendStore ? createEgoFlowDriver() : null;
 var desktopDriver = browserBackendStore ? createBrowserMultiplexer({
   store: browserBackendStore,
   onSwitch: () => requestMusic?.reset?.(),
-  switchBlocked: () => musicMonitor.busy(),
+  switchBlocked: () => musicMonitor.busy() || requestMusic.busy(),
   drivers: {
     chrome: chromeDriver,
     edge: createMacFlow({
@@ -45130,8 +45063,8 @@ async function resolveMacMusicBackend(signal) {
 }
 var requestMusic = createFlowMusic({
   directory: DATA_DIR,
-  driver: linuxFlow ? createMusicCdp({ cdp: linuxFlow }) : browserBackendStore ? async (req, signal, arm) => (await resolveMacMusicBackend(signal) === "ego-lite" ? egoMusicDriver : macMusicDriver)(req, signal, arm) : void 0,
-  directDownload: browserBackendStore ? async (signal) => await resolveMacMusicBackend(signal) === "ego-lite" : false,
+  driver: linuxFlow ? createMusicCdp({ cdp: linuxFlow }) : browserBackendStore ? (req, signal, arm) => (desktopDriver.getBackend() === "ego-lite" ? egoMusicDriver : macMusicDriver)(req, signal, arm) : void 0,
+  directDownload: browserBackendStore ? () => desktopDriver.getBackend() === "ego-lite" : false,
   verifyProject: musicProject,
   downloads: checkDesktopDownloads,
   preflight: checkDesktopDownloads,
@@ -45146,6 +45079,7 @@ var requestMusic = createFlowMusic({
 });
 async function studioMusic(args, signal) {
   try {
+    if (browserBackendStore && args.action !== "forget") await resolveMacMusicBackend(signal);
     const result = await requestMusic(args, signal);
     tasks.note({ ...args, mode: "music" }, result);
     return result;
@@ -45248,13 +45182,17 @@ function mutateIndex(mutatorFn) {
     releaseIndexLock();
   }
 }
-function loadIngredients() {
+function loadIngredients({ strict = false } = {}) {
   try {
-    if (import_node_fs31.default.existsSync(INGREDIENTS_FILE)) {
-      const parsed = JSON.parse(import_node_fs31.default.readFileSync(INGREDIENTS_FILE, "utf8"));
-      if (Array.isArray(parsed)) return parsed;
+    const parsed = JSON.parse(import_node_fs31.default.readFileSync(INGREDIENTS_FILE, "utf8"));
+    if (!Array.isArray(parsed) || parsed.some((item) => !item || typeof item !== "object" || Array.isArray(item))) {
+      throw new Error("\u7D20\u6750\u5217\u8868\u683C\u5F0F\u65E0\u6548");
     }
-  } catch {
+    return parsed;
+  } catch (err) {
+    if (strict && err.code !== "ENOENT") {
+      throw new Error(`\u65E0\u6CD5\u8BFB\u53D6\u53C2\u8003\u7D20\u6750\u5E93\uFF08${err.message}\uFF09\uFF0C\u4FDD\u7559\u539F\u6709 ingredients.json\uFF0C\u5DF2\u505C\u6B62\u5199\u5165\u3002`);
+    }
   }
   return [];
 }
@@ -45291,7 +45229,7 @@ function mutateIngredients(mutatorFn) {
     }
   };
   try {
-    const list = loadIngredients();
+    const list = loadIngredients({ strict: true });
     const result = mutatorFn(list);
     const next = Array.isArray(result) ? result : list;
     assertOwned();
@@ -47506,25 +47444,50 @@ function buildWorkflowPrimitives() {
     "video.generate": async ({ args, project, signal }) => {
       const pDir = projectDir(project.id);
       ensureDir(pDir);
-      const stamp = Date.now().toString(36);
+      const stamp = `${Date.now().toString(36)}_${import_node_crypto22.default.randomBytes(6).toString("hex")}`;
       const outPath = import_node_path33.default.join(pDir, `wf_vid_${stamp}.mp4`);
       const reqProvider = args.provider || "kinetic";
-      const reqOp = args.operation === "extend" || args.operation === "edit" ? args.operation : "generate";
+      const reqOp = args.operation ?? "generate";
+      if (!["generate", "extend", "edit"].includes(reqOp)) {
+        throw new Error("video.generate operation \u5FC5\u987B\u4E3A generate\u3001extend \u6216 edit\u3002");
+      }
+      if (!["kinetic", "omni", "veo", "auto", "sora"].includes(reqProvider)) {
+        throw new Error("video.generate provider \u5FC5\u987B\u4E3A kinetic\u3001omni\u3001veo \u6216 auto\u3002");
+      }
+      if (args.prompt != null && typeof args.prompt !== "string") {
+        throw new Error("video.generate prompt \u5FC5\u987B\u4E3A\u6587\u672C\u3002");
+      }
       if (reqOp !== "generate" && reqProvider !== "omni") {
         throw new Error(
           `video.generate operation "${reqOp}" requires explicit provider: "omni" (got "${reqProvider}"). Refusing to escalate from local/default provider to paid Omni 1.2 Flash.`
         );
       }
+      if ([args.previousInteractionId, args.sourceVideoPath].some((value) => value != null && typeof value !== "string")) {
+        throw new Error("video.generate previousInteractionId / sourceVideoPath \u5FC5\u987B\u4E3A\u6587\u672C\u3002");
+      }
       const prevInteractionId = typeof args.previousInteractionId === "string" && args.previousInteractionId.trim() ? args.previousInteractionId.trim() : null;
       const resolvedSourceVideo = typeof args.sourceVideoPath === "string" && args.sourceVideoPath.trim() ? import_node_path33.default.resolve(expandHome2(args.sourceVideoPath)) : null;
+      if (reqOp === "generate" && (prevInteractionId || resolvedSourceVideo)) {
+        throw new Error("video.generate \u4F7F\u7528\u5DF2\u6709\u89C6\u9891\u65F6\uFF0C\u8BF7\u660E\u786E\u6307\u5B9A operation \u4E3A extend \u6216 edit\u3002");
+      }
+      if (args.ingredients != null && !Array.isArray(args.ingredients)) {
+        throw new Error("video.generate ingredients \u5FC5\u987B\u4E3A\u53C2\u8003\u56FE\u5217\u8868\u3002");
+      }
       const resolvedIngredients = Array.isArray(args.ingredients) ? args.ingredients.map((ing, i) => {
         if (!ing || typeof ing !== "object" || Array.isArray(ing) || typeof ing.path !== "string" || !ing.path.trim()) {
           throw new Error(`ingredients[${i}] must be an object with a non-empty string path.`);
         }
-        return { ...ing, path: import_node_path33.default.resolve(expandHome2(ing.path.trim())) };
+        const image = import_node_path33.default.resolve(expandHome2(ing.path));
+        if (!import_node_fs31.default.statSync(image, { throwIfNoEntry: false })?.isFile()) {
+          throw new Error(`ingredients[${i}].path \u6307\u5B9A\u7684\u53C2\u8003\u56FE\u4E0D\u5B58\u5728\uFF0C\u5DF2\u505C\u6B62\u751F\u6210\u3002`);
+        }
+        return { ...ing, path: image };
       }) : args.useIngredients === true ? getActiveIngredients(true) : void 0;
       const resolvedResolution = typeof args.resolution === "string" && args.resolution.trim() ? args.resolution.trim() : void 0;
-      const reqDurationSec = Number(args.durationSeconds ?? args.durationSec) || (reqProvider === "kinetic" ? 4 : 5);
+      const reqDurationSec = Number(args.durationSeconds ?? args.durationSec ?? 4);
+      if (!Number.isFinite(reqDurationSec) || reqDurationSec <= 0) {
+        throw new Error("video.generate durationSeconds / durationSec \u5FC5\u987B\u4E3A\u6B63\u6570\u3002");
+      }
       const res = await generateStudioVideo(CONFIG_FILE, {
         project,
         provider: reqProvider,
@@ -47551,7 +47514,7 @@ function buildWorkflowPrimitives() {
         model: res.model,
         ...res.interactionId ? { interactionId: res.interactionId } : {},
         ...res.previousInteractionId || prevInteractionId ? { previousInteractionId: res.previousInteractionId || prevInteractionId } : {},
-        ...res.resolution || resolvedResolution ? { resolution: res.resolution || resolvedResolution } : {},
+        ...res.resolution ? { resolution: res.resolution } : {},
         path: res.outPath,
         durationSec: res.durationSec || reqDurationSec,
         createdAt: (/* @__PURE__ */ new Date()).toISOString()
@@ -48722,23 +48685,25 @@ function requiresWritableHardlinkStorage(name, args) {
 }
 server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
   const { name, arguments: args = {} } = request.params;
+  if (shuttingDown) throw new Error("Craft Flow \u6B63\u5728\u5173\u95ED\uFF0C\u65E0\u6CD5\u63A5\u6536\u65B0\u4EFB\u52A1\u3002");
   const signal = extra?.signal ? typeof AbortSignal.any === "function" ? AbortSignal.any([extra.signal, shutdownAbortController.signal]) : extra.signal : shutdownAbortController.signal;
   const onProgress = makeProgressNotifier(request, extra);
   if (name === "studio_flow_tasks") {
     if (Object.keys(args).length) throw new Error("No task parameters expected.");
     return { structuredContent: tasks.list(), content: [{ type: "text", text: "Local Flow tasks" }] };
   }
-  if (name === "studio_plugin_update") {
-    const status = await updatePlugin(args, signal);
-    return { structuredContent: status, content: [{ type: "text", text: "Craft Flow update \xB7 " + status.state }] };
-  }
-  activeCalls++;
+  const isUpdate = name === "studio_plugin_update";
+  if (!isUpdate) activeCalls++;
   let finishCall;
   const callDone = new Promise((resolve) => {
     finishCall = resolve;
   });
   activeCallPromises.add(callDone);
   try {
+    if (isUpdate) {
+      const status = await updatePlugin(args, signal);
+      return { structuredContent: status, content: [{ type: "text", text: "Craft Flow update \xB7 " + status.state }] };
+    }
     if (requiresWritableHardlinkStorage(name, args)) {
       const targetProjId = typeof args?.projectId === "string" && args.projectId.trim() || typeof args?.project?.id === "string" && args.project.id.trim() || null;
       assertStudioStorageReady(targetProjId);
@@ -49437,25 +49402,33 @@ ${summarizeProjectMarkdown(committed, manifest)}` }],
       } else if (action === "add") {
         let absPath = "";
         let createdFromDataUrl = false;
-        if (args.imagePath) {
-          absPath = import_node_path33.default.resolve(expandHome2(args.imagePath));
-          if (!import_node_fs31.default.existsSync(absPath)) throw new Error(`\u53C2\u8003\u56FE\u4E0D\u5B58\u5728\uFF1A${args.imagePath}`);
-        } else if (args.dataUrl) {
-          const dec = decodeDataUrl(args.dataUrl);
-          if (!dec) throw new Error("\u65E0\u6548\u7684\u56FE\u7247 dataUrl");
-          const ingDir = import_node_path33.default.join(DATA_DIR, "ingredients");
-          ensureDir(ingDir);
-          const ext = dec.mimeType.includes("jpeg") ? ".jpg" : dec.mimeType.includes("webp") ? ".webp" : ".png";
-          absPath = import_node_path33.default.join(ingDir, `${sanitizeSlug(args.name || "ref")}_${Date.now().toString(36)}${ext}`);
-          import_node_fs31.default.writeFileSync(absPath, dec.buffer);
-          createdFromDataUrl = true;
-        } else {
-          throw new Error("\u8BF7\u63D0\u4F9B imagePath \u6216 dataUrl\u3002");
-        }
         try {
+          if (args.imagePath) {
+            absPath = import_node_path33.default.resolve(expandHome2(args.imagePath));
+            if (!import_node_fs31.default.statSync(absPath, { throwIfNoEntry: false })?.isFile() || !isSupportedImage(absPath)) {
+              throw new Error(`\u53C2\u8003\u56FE\u4E0D\u5B58\u5728\u6216\u683C\u5F0F\u4E0D\u652F\u6301\uFF1A${args.imagePath}`);
+            }
+          } else if (args.dataUrl) {
+            const dec = decodeDataUrl(args.dataUrl);
+            const format = dec?.buffer && detectVerifiedImageSignature(dec.buffer, dec.mimeType);
+            if (!format) throw new Error("\u65E0\u6548\u6216\u8FC7\u5927\u7684\u56FE\u7247 dataUrl");
+            const ingDir = import_node_path33.default.join(DATA_DIR, "ingredients");
+            ensureDir(ingDir);
+            absPath = import_node_path33.default.join(ingDir, `${sanitizeSlug(args.name || "ref")}_${import_node_crypto22.default.randomUUID()}${format.ext}`);
+            const fd = import_node_fs31.default.openSync(absPath, "wx", 384);
+            createdFromDataUrl = true;
+            try {
+              import_node_fs31.default.writeFileSync(fd, dec.buffer);
+            } finally {
+              import_node_fs31.default.closeSync(fd);
+            }
+          } else {
+            throw new Error("\u8BF7\u63D0\u4F9B imagePath \u6216 dataUrl\u3002");
+          }
           const dims = readImageDimensions(absPath);
+          if (createdFromDataUrl && (!dims.width || !dims.height)) throw new Error("\u65E0\u6CD5\u8BFB\u53D6\u53C2\u8003\u56FE\u5C3A\u5BF8\u3002");
           const item = {
-            id: `ing_${Date.now().toString(36)}_${import_node_crypto22.default.randomBytes(2).toString("hex")}`,
+            id: `ing_${Date.now().toString(36)}_${import_node_crypto22.default.randomBytes(8).toString("hex")}`,
             name: args.name?.trim() || import_node_path33.default.basename(absPath, import_node_path33.default.extname(absPath)),
             role: args.role || "character",
             notes: args.notes || "",
@@ -49477,7 +49450,7 @@ ${summarizeProjectMarkdown(committed, manifest)}` }],
         }
       } else if (action === "toggle" || action === "update") {
         list = mutateIngredients((current) => {
-          const target = current.find((i) => args.id && i.id === args.id || args.name && i.name === args.name);
+          const target = current.find((i) => args.id ? i.id === args.id : args.name && i.name === args.name);
           if (!target) throw new Error("\u627E\u4E0D\u5230\u6307\u5B9A\u53C2\u8003\u7D20\u6750\u3002");
           if (action === "toggle") {
             target.active = typeof args.active === "boolean" ? args.active : !target.active;
@@ -51462,7 +51435,7 @@ ${committed2.blueprint.items.map((it) => `- [${it.id}] ${it.name} (${it.category
       } } : {}
     };
   } finally {
-    activeCalls--;
+    if (!isUpdate) activeCalls--;
     activeCallPromises.delete(callDone);
     finishCall();
   }
@@ -51474,9 +51447,8 @@ async function main() {
   const gracefulShutdown = async (sig2) => {
     if (shuttingDown) return;
     shuttingDown = true;
-    shutdownAbortController.abort(new Error(`Server shutting down (${sig2})`));
+    shutdownAbortController.abort(new DOMException(`Server shutting down (${sig2})`, "AbortError"));
     const forceTimer = setTimeout(() => process.exit(0), 2e3);
-    forceTimer.unref?.();
     const tasksToDrain = [...activeCallPromises];
     if (activeMediaTarget) {
       tasksToDrain.push(mediaMonitor.take(activeMediaTarget.projectId, activeMediaTarget.id).catch(() => {
@@ -51491,14 +51463,20 @@ async function main() {
     tasksToDrain.push(server.close().catch(() => {
     }));
     await Promise.allSettled(tasksToDrain);
+    if (process.stdout.writableLength > 0) {
+      await new Promise((resolve) => process.stdout.write("", resolve));
+    }
     clearTimeout(forceTimer);
     process.exit(0);
   };
-  process.once("SIGINT", () => {
+  process.on("SIGINT", () => {
     void gracefulShutdown("SIGINT");
   });
-  process.once("SIGTERM", () => {
+  process.on("SIGTERM", () => {
     void gracefulShutdown("SIGTERM");
+  });
+  process.stdin.once("end", () => {
+    void gracefulShutdown("stdin EOF");
   });
 }
 main().catch((err) => {
