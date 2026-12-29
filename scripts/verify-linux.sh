@@ -44,20 +44,24 @@ if ! NODE_OPTIONS= node -e 'process.exit(typeof globalThis.WebSocket === "functi
 fi
 echo "Node.js + WebSocket OK (${NODE_VER})"
 
+USER_DATA_DIR="${XDG_DATA_HOME:-}"
+[[ "$USER_DATA_DIR" == /* ]] || USER_DATA_DIR="$HOME/.local/share"
+USER_FLATPAK_BIN="$USER_DATA_DIR/flatpak/exports/bin"
 BROWSER_KIND="none"
 for cand in \
   "${CRAFT_FLOW_CHROME_PATH:-}" \
   "/usr/bin/google-chrome-stable" "/usr/bin/google-chrome" "/opt/google/chrome/google-chrome" \
   "/usr/bin/chromium" "/usr/bin/chromium-browser" "/snap/bin/chromium" \
-  "/var/lib/flatpak/exports/bin/com.google.Chrome" "/var/lib/flatpak/exports/bin/org.chromium.Chromium"; do
-  if [[ -n "$cand" && -x "$cand" ]]; then BROWSER_KIND="chrome"; break; fi
+  "/var/lib/flatpak/exports/bin/com.google.Chrome" "/var/lib/flatpak/exports/bin/org.chromium.Chromium" \
+  "$USER_FLATPAK_BIN/com.google.Chrome" "$USER_FLATPAK_BIN/org.chromium.Chromium"; do
+  if [[ -f "$cand" && -x "$cand" ]]; then BROWSER_KIND="chrome"; break; fi
 done
 EDGE_FOUND="no"
 for cand in \
   "${CRAFT_FLOW_EDGE_PATH:-}" \
   "/usr/bin/microsoft-edge-stable" "/usr/bin/microsoft-edge" "/opt/microsoft/msedge/msedge" \
-  "/var/lib/flatpak/exports/bin/com.microsoft.Edge"; do
-  if [[ -n "$cand" && -x "$cand" ]]; then
+  "/var/lib/flatpak/exports/bin/com.microsoft.Edge" "$USER_FLATPAK_BIN/com.microsoft.Edge"; do
+  if [[ -f "$cand" && -x "$cand" ]]; then
     EDGE_FOUND="yes"
     [[ "$BROWSER_KIND" == "none" ]] && BROWSER_KIND="edge"
     break

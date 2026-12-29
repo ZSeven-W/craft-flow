@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { execFileSync } from "node:child_process";
+import { getRuntimeHealth } from "../src/engines/runtime-env.mjs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -202,7 +204,9 @@ test("First-run setupStatus renders Linux CDP and browser hints cleanly", async 
   assert.doesNotMatch(html, /System Settings|AT-SPI2/);
 });
 
-test("inspectLinuxDownloads and defaultLinuxDownloads reconcile Snap and Flatpak sandbox download dirs", (t) => {
+test("inspectLinuxDownloads and defaultLinuxDownloads reconcile Snap and Flatpak sandbox download dirs", {
+  skip: process.platform === "win32",
+}, (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cf-sandbox-dl-"));
   t.after(() => fs.rmSync(tmp, { force: true, recursive: true }));
   const fakeHome = path.join(tmp, "home");
@@ -279,4 +283,87 @@ test("inspectLinuxDownloads and defaultLinuxDownloads reconcile Snap and Flatpak
     });
     assert.equal(fileFlatpak.directory, path.posix.join(fakeHome, "Downloads"));
   }
+});
+
+test("Linux discovers per-user Flatpak Chrome, Chromium and Edge with or without XDG_DATA_HOME", () => {
+  const code = buildSync({ entryPoints: ["src/engines/runtime-env.mjs"], platform: "node", bundle: true, format: "cjs", write: false }).outputFiles[0].text;
+  for (const xdg of ["", "relative", "/home/me/My Data"]) {
+    const exported = (xdg.startsWith("/") ? xdg : "/home/me/.local/share") + "/flatpak/exports/bin/";
+    const installed = new Set([exported + "org.chromium.Chromium", exported + "com.microsoft.Edge"]);
+    const sandbox = {
+      module: { exports: {} }, process: { platform: "linux", env: { XDG_DATA_HOME: xdg } },
+      require: (name) => ({
+        "node:path": path.posix, "node:os": { homedir: () => "/home/me" }, "node:child_process": {},
+        "node:fs": {
+          constants: fs.constants,
+          accessSync(file) { if (!installed.has(file)) throw Error("not installed"); },
+          statSync() { return { isFile: () => true }; },
+        },
+      }[name]),
+    };
+    vm.runInNewContext(code, sandbox);
+    const { installedLinuxChrome, installedLinuxEdge } = sandbox.module.exports;
+    assert.equal(installedLinuxChrome(), exported + "org.chromium.Chromium");
+    assert.equal(installedLinuxEdge(), exported + "com.microsoft.Edge");
+    installed.add(exported + "com.google.Chrome");
+    assert.equal(installedLinuxChrome(), exported + "com.google.Chrome");
+  }
+});
+
+test("Linux uses connected browser's downloads over default browser and rejects symlinked ancestors", {
+  skip: process.platform === "win32",
+}, async t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "cf-flatpak-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const app = path.join(home, ".var/app/com.microsoft.Edge");
+  const downloads = path.join(app, "Downloads");
+  fs.mkdirSync(downloads, { recursive: true });
+  const driver = createCdpFlowDriver({
+    home,
+    getBrowserBin: () => "/usr/bin/google-chrome-stable",
+    detectTargets: () => [{
+      wsUrl: "ws://127.0.0.1:9222/devtools/browser/edge",
+      source: path.join(app, "config/microsoft-edge/DevToolsActivePort"),
+    }],
+    connect: async () => ({ send: async () => ({}), isOpen: () => true, close() {} }),
+  });
+  t.after(() => driver.close());
+  const host = await driver.downloadsDirectory();
+  assert.notEqual(host, downloads);
+  await driver.attachExisting();
+  assert.equal(await driver.downloadsDirectory(), downloads);
+  fs.renameSync(app, app + "-other");
+  fs.symlinkSync(app + "-other", app, "dir");
+  assert.equal(await driver.downloadsDirectory(), host);
+});
+
+test("Naked-Eye 3D selects available Linux CJK fonts before Latin fallbacks for captions and badges", () => {
+  execFileSync(getRuntimeHealth().pythonPath || "python3", ["-B", "-c", `
+import runpy, sys
+from unittest.mock import patch
+pack = runpy.run_path(sys.argv[1])
+latin = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+for cjk in ("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "/usr/share/fonts/noto-cjk/NotoSansCJK-Bold.ttc"):
+    with patch("os.path.exists", side_effect=lambda p: p in (latin, cjk)), patch("PIL.ImageFont.truetype", side_effect=lambda p, size: p):
+        for text in ("破框 3D", "ひらがな", "한국어"):
+            assert pack["load_font"](28, text) == cjk
+        assert pack["load_font"](28, "POP!") == latin
+
+# Both render paths must forward their text to the selector.
+from PIL import Image
+render = pack["render_popout_frame"]
+class Selected(Exception):
+    pass
+def check_text(size, text=""):
+    raise Selected(text)
+bg = Image.new("RGBA", (320, 400))
+with patch.dict(render.__globals__, {"load_font": check_text}):
+    for badge, caption in [("漫画", ""), ("", "破框")]:
+        try:
+            render(320, 400, bg, bg, [], pack["STYLES"]["warm-comic"], 1.2, 5, 26, badge, caption)
+        except Selected as selected:
+            assert str(selected) == badge + caption
+        else:
+            raise AssertionError("No font selected")
+`, "src/workflows/naked-eye-3d/run.py"]);
 });

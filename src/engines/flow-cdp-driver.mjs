@@ -347,6 +347,7 @@ export function createCdpFlowDriver({
   const managedSources = new Set(managedPortFiles(dataDir, home));
   const canonical = (u) => canonicalProject(u);
   let activeConn = null;
+  let activePortFile = null;
   let exitHooked = false;
   let consentTimedOut = false;
 
@@ -357,6 +358,7 @@ export function createCdpFlowDriver({
   function dropConn() {
     const old = activeConn;
     activeConn = null;
+    activePortFile = null;
     if (exitHooked) {
       exitHooked = false;
       process.off("exit", dropConn);
@@ -364,11 +366,12 @@ export function createCdpFlowDriver({
     try { old?.close(); } catch {}
   }
 
-  function setActiveConn(conn) {
+  function setActiveConn(conn, portFile) {
     if (activeConn && activeConn !== conn) {
       try { activeConn.close(); } catch {}
     }
     activeConn = conn;
+    activePortFile = portFile;
     if (conn && !exitHooked) {
       exitHooked = true;
       process.once("exit", dropConn);
@@ -409,7 +412,7 @@ export function createCdpFlowDriver({
           signal,
         });
         await conn.send("Target.getTargets", {}, { timeoutMs: 5_000, signal });
-        setActiveConn(conn);
+        setActiveConn(conn, target.source);
         return conn;
       } catch (err) {
         try { conn?.close(); } catch {}
@@ -469,7 +472,7 @@ export function createCdpFlowDriver({
           if (wsUrl) {
             conn = await connect(wsUrl, { WebSocketImpl, connectTimeoutMs: 4_000, signal });
             await conn.send("Target.getTargets", {}, { timeoutMs: 4_000, signal });
-            setActiveConn(conn);
+            setActiveConn(conn, portFile);
             return conn;
           }
         } catch {
@@ -679,7 +682,7 @@ export function createCdpFlowDriver({
   async function downloadsDirectory() {
     const raw = folders?.resolve() ?? (
       defaultDownloads === defaultLinuxDownloads
-        ? defaultDownloads({ home, browserBin: getBrowserBin() })
+        ? defaultDownloads({ home, browserBin: getBrowserBin(), portFile: activePortFile })
         : defaultDownloads()
     );
     if (typeof raw !== "string" || /[\x00-\x1f\x7f]/.test(raw)) fail("ORIGINAL");
@@ -711,6 +714,19 @@ export function createCdpFlowDriver({
       browser: "chrome-cdp",
       transport: "cdp",
     };
+  }
+
+  // A supplied project or tab is a constraint, even if only one tab remains.
+  // An ambiguous, stale or malformed binding must never fall back to focus.
+  function boundTabs(tabs, payload, includeHome = false) {
+    const ids = [payload.target?.tabId, payload.target?.doc, payload.ref?.tabId, payload.ref?.doc]
+      .filter((id) => id !== undefined);
+    const urls = [payload.url, payload.ref?.url, payload.target?.url].filter((url) => url !== undefined);
+    const matches = tabs.filter((tab) => ids.every((id) => id === tab.id) && urls.every((url) => {
+      const wanted = canonical(url);
+      return wanted ? canonical(tab.url) === wanted : includeHome && HOME_URL_RE.test(tab.url) && tab.url === url;
+    }));
+    return { matches, bound: Boolean(ids.length || urls.length) };
   }
 
   async function probeTabActivity(conn, tab, signal) {
@@ -746,21 +762,12 @@ export function createCdpFlowDriver({
       const conn = await attachExisting(signal);
       if (!conn) return { raised: false, deferred: false };
       const tabs = await listTabs(conn, signal).catch(() => { signal?.throwIfAborted(); return []; });
-      const requestedId = payload.target?.tabId ?? payload.target?.doc ?? payload.ref?.tabId ?? payload.ref?.doc;
-      let tab = requestedId ? tabs.find((t) => t.id === requestedId) : null;
-      if (!tab && payload.ref?.url) {
-        const wanted = canonical(payload.ref.url);
-        const urlMatches = wanted ? tabs.filter((t) => canonical(t.url) === wanted) : [];
-        if (urlMatches.length === 1) tab = urlMatches[0];
-      }
-      if (!tab && !requestedId) {
-        const projectTabs = tabs.filter((t) => PROJECT_URL_RE.test(t.url));
-        if (projectTabs.length === 1) tab = projectTabs[0];
-      }
-      if (!tab || !tab.url.startsWith(FLOW_HOME)) return { raised: false, deferred: false };
+      const { matches } = boundTabs(tabs.filter((t) => PROJECT_URL_RE.test(t.url)), payload);
+      if (matches.length !== 1) return { raised: false, deferred: false };
+      const tab = matches[0];
       const state = await probeTabActivity(conn, tab, signal);
       const hidden = state.visibilityState === "hidden";
-      const raised = state.focused && !hidden;
+      const raised = state.focused && state.visible;
       // Non-disruptive visibility probe: never steal focus or replay clicks/submits.
       return { raised, deferred: hidden };
     }
@@ -826,30 +833,20 @@ export function createCdpFlowDriver({
       const tabs = await listTabs(conn, signal);
       const candidates = tabs.filter((t) => PROJECT_URL_RE.test(t.url) || (includeHome && HOME_URL_RE.test(t.url)));
       if (!candidates.length) fail(includeHome ? "HOME" : "CONNECT");
-      let tab = candidates.length === 1 ? candidates[0] : null;
-      if (!tab && candidates.length > 1) {
-        const explicitId = payload.target?.tabId ?? payload.target?.doc ?? payload.ref?.tabId ?? payload.ref?.doc;
-        const rawExplicitUrl = payload.url || payload.ref?.url;
-        const explicitUrl = canonical(rawExplicitUrl);
-        if (explicitId) {
-          const idMatches = candidates.filter((t) => t.id === explicitId);
-          if (idMatches.length === 1) tab = idMatches[0];
-        } else if (rawExplicitUrl) {
-          const urlMatches = explicitUrl ? candidates.filter((t) => canonical(t.url) === explicitUrl) : [];
-          if (urlMatches.length === 1) tab = urlMatches[0];
-        } else {
-          const states = await Promise.all(
-            candidates.map(async (c) => ({ tab: c, ...(await probeTabActivity(conn, c, signal)) }))
-          );
+      const { matches, bound } = boundTabs(candidates, payload, includeHome);
+      let tab = matches.length === 1 ? matches[0] : null;
+      if (!tab && !bound) {
+        const states = await Promise.all(
+          matches.map(async (c) => ({ tab: c, ...(await probeTabActivity(conn, c, signal)) }))
+        );
+        // A failed probe is not evidence that the other tab was hidden.
+        if (states.every((s) => s.visible || (s.visibilityState === "hidden" && !s.focused))) {
           const focused = states.filter((s) => s.focused);
-          if (focused.length === 1) {
-            tab = focused[0].tab;
-          } else if (focused.length === 0) {
-            const visible = states.filter((s) => s.visible);
-            if (visible.length === 1) tab = visible[0].tab;
-          }
+          const preferred = focused.length ? focused : states.filter((s) => s.visible);
+          if (preferred.length === 1) tab = preferred[0].tab;
         }
       }
+      if (!matches.length) fail(includeHome ? "HOME" : "CONNECT");
       if (!tab) {
         failDetailed(
           includeHome ? "HOME" : "CONNECT",

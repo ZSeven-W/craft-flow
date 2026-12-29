@@ -1757,18 +1757,29 @@ test("createCdpFlowDriver resolves multi-tab connect/useWindow by explicit URL o
     // Non-matching explicit URL must NOT silently fall back to focused tab B
     await assert.rejects(
       driver.run({ op: "connect", url: PROJECT_URL.replace("11111111", "99999999") }),
-      (err) => err.macCode === "CONNECT" && /多个 Google Flow/.test(err.message)
+      (err) => err.macCode === "CONNECT"
     );
 
     // Non-canonical / malformed explicit URL must also fail closed instead of probing focus
     await assert.rejects(
       driver.run({ op: "connect", url: "not-a-valid-flow-url" }),
-      (err) => err.macCode === "CONNECT" && /多个 Google Flow/.test(err.message)
+      (err) => err.macCode === "CONNECT"
     );
+
+    // Even a matching explicit ID cannot override a different project URL.
+    await assert.rejects(driver.run({ op: "connect", target: { tabId: "t1" }, url: urlB }),
+      (err) => err.macCode === "CONNECT");
 
     // Without explicit URL, uniquely focused tab resolves cleanly
     const byFocus = await driver.run({ op: "useWindow" });
     assert.equal(byFocus.target.tabId, "t2");
+
+    // An unresponsive second tab is not proof of a unique visible tab.
+    activity.set("t2", { visibilityState: "visible", hasFocus: false });
+    assert.equal((await driver.run({ op: "connect" })).ref.tabId, "t2");
+    activity.delete("t1");
+    await assert.rejects(driver.run({ op: "connect" }), (err) => err.macCode === "CONNECT");
+    activity.set("t2", { visibilityState: "visible", hasFocus: true });
 
     // Two focused tabs genuinely conflict -> explicit ambiguity error
     activity.set("t1", { visibilityState: "visible", hasFocus: true });
@@ -1784,6 +1795,14 @@ test("createCdpFlowDriver resolves multi-tab connect/useWindow by explicit URL o
       driver.run({ op: "useWindow" }),
       (err) => err.macCode === "HOME" && /多个 Google Flow/.test(err.message)
     );
+
+    // Closing the explicitly selected tab must not switch to the one left.
+    tabs.pop();
+    for (const args of [{ url: urlB }, { url: "bad" }, { ref: { tabId: "t2" } }]) {
+      await assert.rejects(driver.run({ op: "connect", ...args }), (err) => err.macCode === "CONNECT");
+      await assert.rejects(driver.run({ op: "useWindow", ...args }), (err) => err.macCode === "HOME");
+    }
+    assert.equal((await driver.run({ op: "connect", url: urlA + "/" })).ref.tabId, "t1");
   } finally {
     driver.close();
   }
@@ -1811,6 +1830,10 @@ test("createCdpFlowDriver wakeQueue probes visibility non-disruptively and never
   });
 
   try {
+    for (const ref of [{ tabId: "stale", url: PROJECT_URL }, { tabId: "t1", url: PROJECT_URL.replace("11111111", "99999999") }]) {
+      assert.deepEqual(await driver.run({ op: "wakeQueue", ref }), { raised: false, deferred: false });
+    }
+    assert.equal(calls.includes("Target.attachToTarget"), false);
     assert.deepEqual(await driver.run({ op: "wakeQueue", ref: { tabId: "t1", url: PROJECT_URL } }), {
       raised: false,
       deferred: true,

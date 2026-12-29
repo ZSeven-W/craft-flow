@@ -32,6 +32,11 @@ const windowsEdge = windows ? [process.env.ProgramFiles,process.env["ProgramFile
   .filter(dir => dir && path.isAbsolute(dir))
   .map(dir => path.join(dir,"Microsoft","Edge","Application","msedge.exe")) : [];
 
+const flatpakUserBin = path.join(
+  path.isAbsolute(process.env.XDG_DATA_HOME || "") ? process.env.XDG_DATA_HOME : path.join(os.homedir(), ".local", "share"),
+  "flatpak", "exports", "bin"
+);
+
 const linuxChrome = process.platform === "linux" ? [
   process.env.CRAFT_FLOW_CHROME_PATH,
   "/usr/bin/google-chrome-stable",
@@ -42,6 +47,8 @@ const linuxChrome = process.platform === "linux" ? [
   "/snap/bin/chromium",
   "/var/lib/flatpak/exports/bin/com.google.Chrome",
   "/var/lib/flatpak/exports/bin/org.chromium.Chromium",
+  path.join(flatpakUserBin, "com.google.Chrome"),
+  path.join(flatpakUserBin, "org.chromium.Chromium"),
 ].filter(Boolean) : [];
 
 const linuxEdge = process.platform === "linux" ? [
@@ -50,6 +57,7 @@ const linuxEdge = process.platform === "linux" ? [
   "/usr/bin/microsoft-edge",
   "/opt/microsoft/msedge/msedge",
   "/var/lib/flatpak/exports/bin/com.microsoft.Edge",
+  path.join(flatpakUserBin, "com.microsoft.Edge"),
 ].filter(Boolean) : [];
 
 export function installedLinuxChrome() {

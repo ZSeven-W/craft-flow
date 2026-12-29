@@ -27,7 +27,7 @@ function findBrowserBin() {
       const candidate = path.join(dir, name);
       try {
         fs.accessSync(candidate, fs.constants.X_OK);
-        if (fs.statSync(candidate).isFile() && !isSnapChromium(candidate)) return candidate;
+        if (fs.statSync(candidate).isFile() && !isSnapChromium(candidate)) return fs.realpathSync(candidate);
       } catch {}
     }
   }
@@ -104,7 +104,9 @@ test(
         browserBin,
         [
           "--headless=new",
-          "--no-sandbox",
+          ...(process.getuid?.() === 0 ? ["--no-sandbox"] : []),
+          ...(process.platform === "darwin" ? ["--use-mock-keychain"] : []),
+          "--disable-background-networking",
           "--disable-gpu",
           "--disable-dev-shm-usage",
           "--no-first-run",

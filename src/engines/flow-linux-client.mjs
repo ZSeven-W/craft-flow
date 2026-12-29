@@ -96,6 +96,19 @@ export function flatpakBrowserId(browserBin) {
 }
 
 export function detectLinuxBrowserSandbox(browserBin, options = {}) {
+  // A live profile is stronger evidence than the first installed browser.
+  // Never derive a directory or an app ID from an arbitrary debugger URL.
+  const { home, portFile } = options;
+  if (home && path.posix.isAbsolute(home) && portFile && path.posix.isAbsolute(portFile)) {
+    const profile = path.posix.relative(home, portFile);
+    if (/^(?:snap|\.snap\/data)\/chromium\/common\//.test(profile)) {
+      return { sandbox: "snap", browserId: "chromium" };
+    }
+    for (const browserId of FLATPAK_BROWSER_IDS) {
+      if (profile.startsWith(`.var/app/${browserId}/config/`)) return { sandbox: "flatpak", browserId };
+    }
+    return { sandbox: "none", browserId: null };
+  }
   if (!browserBin || typeof browserBin !== "string") {
     return { sandbox: "none", browserId: null };
   }
@@ -113,6 +126,7 @@ export function inspectLinuxDownloads({
   home = os.homedir(),
   configHome = process.env.XDG_CONFIG_HOME || path.join(home, ".config"),
   browserBin = null,
+  portFile = null,
   exists = null,
   lstat = fs.lstatSync,
   realpath = fs.realpathSync,
@@ -136,7 +150,7 @@ export function inspectLinuxDownloads({
     baseDirectory = parseXdgUserDirs(configHome, home) || normalizeLinuxDir(path.posix.join(home, "Downloads"));
   }
 
-  const { sandbox, browserId } = detectLinuxBrowserSandbox(browserBin, { realpath, stat, readFile });
+  const { sandbox, browserId } = detectLinuxBrowserSandbox(browserBin, { home, portFile, realpath, stat, readFile });
   const candidates = [];
   const pushCandidate = (raw) => {
     const cleaned = normalizeLinuxDir(raw);
@@ -153,7 +167,8 @@ export function inspectLinuxDownloads({
   const isRealDirectory = exists ?? ((dir) => {
     try {
       const st = lstat(dir);
-      return !st.isSymbolicLink() && st.isDirectory();
+      return !st.isSymbolicLink() && st.isDirectory() &&
+        realpath(dir) === path.posix.join(realpath(home), path.posix.relative(home, dir));
     } catch {
       return false;
     }

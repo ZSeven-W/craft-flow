@@ -10,6 +10,7 @@ import argparse
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -59,12 +60,32 @@ STYLES = {
 }
 
 
-def load_font(size: int):
+# Latin fonts can open successfully but still render CJK text as missing glyphs.
+_CJK = re.compile(r"[\u2e80-\u312f\u31a0-\u31ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff\uff01-\uffef\U00020000-\U000323af]")
+_CJK_FONTS = [
+    # Debian/Ubuntu, Arch, Fedora, and common alternatives.
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/noto-cjk/NotoSansCJK-Bold.ttc",
+    "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/noto/NotoSansCJK-Bold.ttc",
+    "/usr/share/fonts/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+    "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+    "C:/Windows/Fonts/msyhbd.ttc",
+    "C:/Windows/Fonts/meiryob.ttc",
+    "C:/Windows/Fonts/malgunbd.ttf",
+]
+
+
+def load_font(size: int, text: str = ""):
     candidates = [
         # macOS
         "/System/Library/Fonts/PingFang.ttc",
         "/System/Library/Fonts/STHeiti Medium.ttc",
         "/System/Library/Fonts/Hiragino Sans GB.ttc",
+        *(_CJK_FONTS if _CJK.search(text) else []),
         "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
         "/System/Library/Fonts/Helvetica.ttc",
         # Linux
@@ -311,7 +332,7 @@ def render_popout_frame(
         cap_h = max(34, int(canvas_h * 0.044))
         cap_y0 = fy0 + fh + max(10, int(canvas_h * 0.014))
         draw.rectangle((fx0, cap_y0, fx0 + fw, cap_y0 + cap_h), fill=style["caption_bg"])
-        font = load_font(max(14, int(cap_h * 0.44)))
+        font = load_font(max(14, int(cap_h * 0.44)), caption_text)
         bbox = draw.textbbox((0, 0), caption_text.strip(), font=font)
         tw = bbox[2] - bbox[0]
         th = bbox[3] - bbox[1]
@@ -361,7 +382,7 @@ def render_popout_frame(
     if badge_text.strip():
         txt = badge_text.strip()
         font_sz = max(26, int(min(canvas_w, canvas_h) * 0.052))
-        font = load_font(font_sz)
+        font = load_font(font_sz, txt)
         tmp = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
         td = ImageDraw.Draw(tmp)
         bb = td.textbbox((0, 0), txt, font=font)
