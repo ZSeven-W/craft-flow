@@ -963,7 +963,9 @@ export function buildEgoOpenMusicScript(url, { spaceName = DEFAULT_SPACE_NAME } 
 const __spaceName = ${JSON.stringify(spaceName)};
 async function __openMusic() {
   const spaces = await listTaskSpaces();
-  const entry = spaces.find((s) => s && s.name === __spaceName);
+  const matches = spaces.filter((s) => s && s.name === __spaceName);
+  if (matches.length > 1) return { error: "CONNECT", detailed: true, preflight: true, message: "Ego-lite 中有多个 Craft Flow 工作区，请只保留一个同名工作区后重试。" };
+  const entry = matches[0];
   let task;
   if (!entry) task = await createTaskSpace(__spaceName);
   else if (entry.ownership === "user") task = await claimTaskSpace(entry.name || entry.id);
@@ -971,6 +973,14 @@ async function __openMusic() {
     return { error: "CONNECT", detailed: true, preflight: true, message: "Ego-lite 的 Craft Flow 工作区正由你手动操作。请先完成页面操作并交回工作区，再试一次。" };
   } else task = await useTaskSpace(entry.name || entry.id);
   const tabs = await task.tabs();
+  // Opening twice must never replace a draft or leave two competing sessions.
+  const sessions = tabs.filter(t => typeof t?.url === "string" &&
+    (t.url === __url || t.url === __url + "/" ||
+     (t.url.startsWith(__url + "/") && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}[/]?([?]t=true)?$/i.test(t.url.slice(__url.length + 1)))));
+  if (sessions.length > 1 && sessions.filter(t => t.active).length !== 1) {
+    return { error: "CONNECT", detailed: true, preflight: true, message: "请在 Ego-lite 的 Craft Flow 工作区选中一个音乐对话，再点「连接当前音乐对话」。" };
+  }
+  if (sessions.length) return { opened: true, reused: true };
   const blank = tabs.find((t) => t.url === "about:blank" || t.url === "chrome://newtab/");
   const page = blank ? (blank.page || (blank.label ? task.page(blank.label) : await task.newPage())) : await task.newPage();
   await page.goto(__url);
@@ -1060,7 +1070,7 @@ export function createMusicEgo({
     if (!res?.opened) {
       throwDetailed("CONNECT", "无法在 Ego-lite 的 Craft Flow 工作区打开 Flow Music。", true);
     }
-    return { opened: true };
+    return res.reused === true ? { opened: true, reused: true } : { opened: true };
   }
 
   driver.openMusic = openMusic;

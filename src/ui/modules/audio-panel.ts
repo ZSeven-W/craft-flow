@@ -643,7 +643,10 @@ export function bindAudioEvents(host: PanelHost) {
       disconnectMusic(draft);
       render();
     }
-    try { await callTool("studio_flow_music", { action: "open" }); }
+    try {
+      const result = await callTool("studio_flow_music", { action: "open" });
+      if (current() && result?.reused) toast(t("Flow Music 已在 Ego-lite 的 Craft Flow 工作区打开。选好对话后，点「连接当前音乐对话」。", "Flow Music is already open in the Craft Flow space in Ego-lite. Select your chat and choose Connect current music chat."), "info");
+    }
     catch (err: any) { toast(err?.message || t("无法打开 Flow Music。", "Could not open Flow Music."), "error"); }
   });
   el("btn-aud-import")?.addEventListener("click", () => {

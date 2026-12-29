@@ -32,9 +32,10 @@ export async function openFlowMusic(open = process.platform === "win32" ? openWi
   : process.platform === "linux" ? openLinuxMusic
   : url => openBrowser(url, {macChrome:true}), { browser } = {}) {
   try {
-    await open(FLOW_MUSIC_URL);
-    return { opened: true };
-  } catch {
+    const result = await open(FLOW_MUSIC_URL);
+    return browser === "ego-lite" && result?.reused === true ? { opened: true, reused: true } : { opened: true };
+  } catch (error) {
+    if (error?.name === "AbortError" || (browser === "ego-lite" && error?.detailed === true && error.macCode === "CONNECT")) throw error;
     const hint = browser === "ego-lite"
       ? "请在 Ego-lite 的 Craft Flow 工作区打开 "
       : process.platform === "win32" ? "请在 Chrome 或 Edge 打开 "
