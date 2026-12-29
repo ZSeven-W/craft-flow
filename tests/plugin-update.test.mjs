@@ -532,4 +532,18 @@ test("Linux webRelease skips Mac-only Latest releases and supports non-Latest st
   assert.equal(offerB.switching,true);
   assert.equal((await fB.update({action:"install",id:offerB.id})).state,"installed");
   assert.equal(JSON.parse(fs.readFileSync(fB.manifest,"utf8")).displayName,"Craft Flow (Linux)");
+
+  // (c) >10 newer Mac-only stable entries ahead of a compatible Linux release under API rate limit.
+  const macOnlyNewer=Array.from({length:12},(_,i)=>({
+    row:release("stable","0."+(22-i)+".0").row,
+    latest:i===0
+  }));
+  const fC=setup(t,{linux:true,override:{get:makeWeb(
+    [...macOnlyNewer,{row:linuxStable10.row,latest:false}],
+    new Map(linuxStable10.data)
+  )}});
+  const offerC=await fC.update({action:"stable"});
+  assert.ok(offerC.web && offerC.state==="available");
+  assert.equal(offerC.tag,"v0.10.0");
+  assert.equal(offerC.switching,true);
 });

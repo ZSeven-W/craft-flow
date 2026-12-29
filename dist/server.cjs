@@ -39184,8 +39184,9 @@ async function webRelease(platform, channel, get, signal) {
     rows.push({ tag_name: tag2, draft: false, prerelease: preview, published_at: true });
   }
   requireValid(rows.length, "limit");
-  const candidates = rankReleases(rows, platform, channel).slice(0, 10);
+  const candidates = rankReleases(rows, platform, channel);
   for (const { version: version2, tag: tag2, name, channel: offerChannel } of candidates) {
+    signal?.throwIfAborted();
     const html = (await get(releasesPage + "/expanded_assets/" + tag2, 512 * 1024, signal)).toString("utf8");
     const items = html.split("<li ").slice(1).map((item) => item.split("</li>")[0]);
     const zipUrl = releasesPage + "/download/" + tag2 + "/" + name;
