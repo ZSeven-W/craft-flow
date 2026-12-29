@@ -58,7 +58,7 @@ function fixture(modules) {
         q.updateCalls.push(args.action);
         if(args.action==="check")return {state:"current",channel:"preview",canSwitch:true,platform:"Mac"};
         if(args.action==="stable")return {state:"available",id:"offer",channel:"preview",platform:"Mac",
-          version:"0.5.9",size:null,web:true,switching:true,canSwitch:true};
+          version:"0.5.10",size:null,web:true,switching:true,canSwitch:true};
         return unexpected("Unexpected install");
       }
       if (name==="studio_google_account") return {state:"not_configured"};

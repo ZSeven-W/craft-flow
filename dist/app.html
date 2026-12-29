@@ -4231,7 +4231,8 @@ input[type="range"]::-moz-range-thumb {
         render2();
       }
       try {
-        await callTool2("studio_flow_music", { action: "open" });
+        const result = await callTool2("studio_flow_music", { action: "open" });
+        if (current() && result?.reused) toast(t("Flow Music \u5DF2\u5728 Ego-lite \u7684 Craft Flow \u5DE5\u4F5C\u533A\u6253\u5F00\u3002\u9009\u597D\u5BF9\u8BDD\u540E\uFF0C\u70B9\u300C\u8FDE\u63A5\u5F53\u524D\u97F3\u4E50\u5BF9\u8BDD\u300D\u3002", "Flow Music is already open in the Craft Flow space in Ego-lite. Select your chat and choose Connect current music chat."), "info");
       } catch (err) {
         toast(err?.message || t("\u65E0\u6CD5\u6253\u5F00 Flow Music\u3002", "Could not open Flow Music."), "error");
       }
@@ -34336,7 +34337,7 @@ Overwriting will replace the matching folder in ~/.craft-flow/workflows/.`
 
   // src/ui/app.ts
   var mockBridge = window.__CRAFT_FLOW_MOCK__ || null;
-  var appInfo = { name: "Craft Flow", version: "0.5.9" };
+  var appInfo = { name: "Craft Flow", version: "0.5.10" };
   var mcpApp = mockBridge ? null : new l(appInfo, {});
   var updates = updatePanel(
     appInfo.version,

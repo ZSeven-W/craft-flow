@@ -140,10 +140,12 @@ Call `open_studio({ mode: "audio", projectId })` for the intended project.
   integration is experimental. For an existing song, select the original chat
   and choose **Find existing track**. Confirm the account, title and duration
   of the single match before importing. No new request is needed. Never call the app-only `studio_flow_music` from chat.
-  If the user's music chat is already open in regular Chrome, keep it selected.
-  Otherwise choose **Open Flow Music** to open the studio. Leave any sign-in
-  prompts and optional Google One access to the user. With Mac Accessibility access for
-  Antigravity, keep the selected chat open in an unminimized window. Have
+  Chrome is the default. When Ego-lite is selected, use the Craft Flow
+  workspace in Ego-lite for music too. Only one matching conversation
+  should be selected. Keep the browser unchanged until collection finishes.
+  Choose **Open Flow Music** if the chat is missing. Leave any sign-in
+  prompts and optional Google One access to the user. For Chrome, keep the
+  chat visible with Mac Accessibility access for Antigravity. Have
   the user select Lyria 4 in Producer settings, choose
   **Connect current music chat** and check their profile, model and balance.
   **Prepare draft** only
@@ -151,8 +153,8 @@ Call `open_studio({ mode: "audio", projectId })` for the intended project.
   Never guarantee the cost or song count. The balance can update later.
   Keep the panel open until it confirms background checks. Keep the original
   chat selected and the plugin service running for up to 30 minutes. It tries
-  to download one uniquely matched MP3 and watches the chosen download
-  folder for that file for up to 60 seconds. It fills an empty
+  to download one uniquely matched MP3. Chrome uses the chosen download
+  folder for up to 60 seconds. Ego-lite imports directly. It fills an empty
   timeline music slot or keeps the new track in **Project tracks** without
   replacing existing music. If missing, check the original chat and download
   first. Reconnect in the same project and choose **Check track**. Never

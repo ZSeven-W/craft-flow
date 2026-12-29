@@ -36757,9 +36757,10 @@ async function openLinuxMusic(url) {
 }
 async function openFlowMusic(open2 = process.platform === "win32" ? openWindowsMusic : process.platform === "linux" ? openLinuxMusic : (url) => openBrowser(url, { macChrome: true }), { browser } = {}) {
   try {
-    await open2(FLOW_MUSIC_URL);
-    return { opened: true };
-  } catch {
+    const result = await open2(FLOW_MUSIC_URL);
+    return browser === "ego-lite" && result?.reused === true ? { opened: true, reused: true } : { opened: true };
+  } catch (error2) {
+    if (error2?.name === "AbortError" || browser === "ego-lite" && error2?.detailed === true && error2.macCode === "CONNECT") throw error2;
     const hint = browser === "ego-lite" ? "\u8BF7\u5728 Ego-lite \u7684 Craft Flow \u5DE5\u4F5C\u533A\u6253\u5F00 " : process.platform === "win32" ? "\u8BF7\u5728 Chrome \u6216 Edge \u6253\u5F00 " : process.platform === "linux" ? "\u8BF7\u5728 Chrome\u3001Chromium \u6216 Edge \u6253\u5F00 " : process.platform === "darwin" ? "\u8BF7\u5728\u5E38\u7528 Chrome \u6253\u5F00 " : "\u8BF7\u5728\u6D4F\u89C8\u5668\u6253\u5F00 ";
     throw new Error(hint + FLOW_MUSIC_URL);
   }
@@ -42629,7 +42630,9 @@ function buildEgoOpenMusicScript(url, { spaceName = DEFAULT_SPACE_NAME } = {}) {
 const __spaceName = ${JSON.stringify(spaceName)};
 async function __openMusic() {
   const spaces = await listTaskSpaces();
-  const entry = spaces.find((s) => s && s.name === __spaceName);
+  const matches = spaces.filter((s) => s && s.name === __spaceName);
+  if (matches.length > 1) return { error: "CONNECT", detailed: true, preflight: true, message: "Ego-lite \u4E2D\u6709\u591A\u4E2A Craft Flow \u5DE5\u4F5C\u533A\uFF0C\u8BF7\u53EA\u4FDD\u7559\u4E00\u4E2A\u540C\u540D\u5DE5\u4F5C\u533A\u540E\u91CD\u8BD5\u3002" };
+  const entry = matches[0];
   let task;
   if (!entry) task = await createTaskSpace(__spaceName);
   else if (entry.ownership === "user") task = await claimTaskSpace(entry.name || entry.id);
@@ -42637,6 +42640,14 @@ async function __openMusic() {
     return { error: "CONNECT", detailed: true, preflight: true, message: "Ego-lite \u7684 Craft Flow \u5DE5\u4F5C\u533A\u6B63\u7531\u4F60\u624B\u52A8\u64CD\u4F5C\u3002\u8BF7\u5148\u5B8C\u6210\u9875\u9762\u64CD\u4F5C\u5E76\u4EA4\u56DE\u5DE5\u4F5C\u533A\uFF0C\u518D\u8BD5\u4E00\u6B21\u3002" };
   } else task = await useTaskSpace(entry.name || entry.id);
   const tabs = await task.tabs();
+  // Opening twice must never replace a draft or leave two competing sessions.
+  const sessions = tabs.filter(t => typeof t?.url === "string" &&
+    (t.url === __url || t.url === __url + "/" ||
+     (t.url.startsWith(__url + "/") && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}[/]?([?]t=true)?$/i.test(t.url.slice(__url.length + 1)))));
+  if (sessions.length > 1 && sessions.filter(t => t.active).length !== 1) {
+    return { error: "CONNECT", detailed: true, preflight: true, message: "\u8BF7\u5728 Ego-lite \u7684 Craft Flow \u5DE5\u4F5C\u533A\u9009\u4E2D\u4E00\u4E2A\u97F3\u4E50\u5BF9\u8BDD\uFF0C\u518D\u70B9\u300C\u8FDE\u63A5\u5F53\u524D\u97F3\u4E50\u5BF9\u8BDD\u300D\u3002" };
+  }
+  if (sessions.length) return { opened: true, reused: true };
   const blank = tabs.find((t) => t.url === "about:blank" || t.url === "chrome://newtab/");
   const page = blank ? (blank.page || (blank.label ? task.page(blank.label) : await task.newPage())) : await task.newPage();
   await page.goto(__url);
@@ -42720,7 +42731,7 @@ function createMusicEgo({
     if (!res?.opened) {
       throwDetailed("CONNECT", "\u65E0\u6CD5\u5728 Ego-lite \u7684 Craft Flow \u5DE5\u4F5C\u533A\u6253\u5F00 Flow Music\u3002", true);
     }
-    return { opened: true };
+    return res.reused === true ? { opened: true, reused: true } : { opened: true };
   }
   driver.openMusic = openMusic;
   driver.supportsDirectDownload = true;
@@ -45028,7 +45039,7 @@ var activeMediaTarget = null;
 var activeMusicTarget = null;
 var shutdownAbortController = new AbortController();
 var shuttingDown = false;
-var pluginInfo = { name: "craft-flow", version: "0.5.9" };
+var pluginInfo = { name: "craft-flow", version: "0.5.10" };
 var activeCalls = 0;
 var activeCallPromises = /* @__PURE__ */ new Set();
 var updatePlugin = createUpdater({
