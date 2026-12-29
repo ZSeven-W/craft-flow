@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
-import { getRuntimeHealth } from "../src/engines/runtime-env.mjs";
+import { getRuntimeHealth, isNodeVersionSupported } from "../src/engines/runtime-env.mjs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -73,6 +73,70 @@ test("pickLinuxDownloads invokes kdialog/zenity cleanly and returns null on canc
     },
   });
   assert.equal(cancelled, null);
+
+  const emptyOut = await pickLinuxDownloads(undefined, {
+    startDir: "/home/user/Downloads",
+    order: ["zenity"],
+    findBin: () => "/usr/bin/zenity",
+    run: async () => ({ stdout: "\n" }),
+  });
+  assert.equal(emptyOut, null);
+
+  await assert.rejects(
+    pickLinuxDownloads(undefined, {
+      startDir: "/home/user/Downloads",
+      order: ["zenity", "kdialog"],
+      findBin: () => null,
+    }),
+    (err) => {
+      assert.equal(err.code, "DOWNLOAD_PICKER_MISSING");
+      assert.equal(err.downloadPickerMissing, true);
+      assert.match(err.message, /zenity/);
+      assert.match(err.message, /kdialog/);
+      return true;
+    }
+  );
+
+  await assert.rejects(
+    pickLinuxDownloads(undefined, {
+      startDir: "/home/user/Downloads",
+      order: ["zenity", "kdialog"],
+      findBin: (name) => `/usr/bin/${name}`,
+      run: async () => {
+        const err = new Error("spawn ENOENT");
+        err.code = "ENOENT";
+        throw err;
+      },
+    }),
+    (err) => {
+      assert.equal(err.code, "DOWNLOAD_PICKER_MISSING");
+      assert.equal(err.downloadPickerMissing, true);
+      assert.match(err.message, /zenity/);
+      assert.match(err.message, /kdialog/);
+      return true;
+    }
+  );
+});
+
+test("isNodeVersionSupported requires Node >= 22 and WebSocket on Linux, Node >= 20 elsewhere", () => {
+  assert.equal(isNodeVersionSupported({ platform: "linux", nodeVersion: "20.18.0", hasWebSocket: false }), false);
+  assert.equal(isNodeVersionSupported({ platform: "linux", nodeVersion: "20.18.0", hasWebSocket: true }), false);
+  assert.equal(isNodeVersionSupported({ platform: "linux", nodeVersion: "22.0.0", hasWebSocket: false }), false);
+  assert.equal(isNodeVersionSupported({ platform: "linux", nodeVersion: "22.12.0", hasWebSocket: true }), true);
+  assert.equal(isNodeVersionSupported({ platform: "linux", nodeVersion: "v22.0.0", hasWebSocket: true }), true);
+  assert.equal(isNodeVersionSupported({ platform: "linux", nodeVersion: "v20.19.0", hasWebSocket: true }), false);
+  assert.equal(isNodeVersionSupported({ platform: "linux", nodeVersion: "", hasWebSocket: true }), false);
+  assert.equal(isNodeVersionSupported({ platform: "linux", nodeVersion: null, hasWebSocket: true }), false);
+  assert.equal(isNodeVersionSupported({ platform: "linux", nodeVersion: undefined, hasWebSocket: true }), false);
+  assert.equal(isNodeVersionSupported({ platform: "linux", nodeVersion: "abc", hasWebSocket: true }), false);
+  assert.equal(isNodeVersionSupported({ platform: "linux", nodeVersion: "Infinity", hasWebSocket: true }), false);
+  assert.equal(isNodeVersionSupported({ platform: "linux", nodeVersion: "1e2", hasWebSocket: true }), false);
+  assert.equal(isNodeVersionSupported({ platform: "darwin", nodeVersion: "20.18.0", hasWebSocket: false }), true);
+  assert.equal(isNodeVersionSupported({ platform: "win32", nodeVersion: "20.18.0", hasWebSocket: false }), true);
+  assert.equal(isNodeVersionSupported({ platform: "darwin", nodeVersion: "18.20.0", hasWebSocket: true }), false);
+
+  const health = getRuntimeHealth(true);
+  assert.equal(health.nodeSupported, isNodeVersionSupported());
 });
 
 test("Linux Flow Music opens only the fixed studio URL via CDP driver", async () => {
@@ -134,6 +198,16 @@ test("Linux picks a POSIX download folder, rejects symlinks and unsafe paths, pr
   state.chosen = null;
   assert.deepEqual(await folders.change("linuxPickDownloads"), {custom: true, name: "Descargas"});
 
+  // Missing folder picker error propagates instead of being masked as folderError
+  const missingPickerFolders = linuxDownloads(root, write, {
+    pick: () => pickLinuxDownloads(undefined, { startDir: root, order: ["zenity", "kdialog"], findBin: () => null }),
+    check: dir => fs.lstatSync(dir).isDirectory() && fs.realpathSync.native(dir) === dir,
+  });
+  await assert.rejects(
+    missingPickerFolders.change("linuxPickDownloads"),
+    (err) => err.downloadPickerMissing === true && /zenity/.test(err.message) && /kdialog/.test(err.message)
+  );
+
   // Symlink replacement fails closed
   fs.renameSync(validDir, validDir + "-real");
   fs.symlinkSync(validDir + "-real", validDir, "dir");
@@ -184,6 +258,47 @@ test("Panel renders Linux Downloads, preview badge, and CDP guidance (not macOS 
   assert.match(unavailableHtml, /WebSocket/);
   assert.match(unavailableHtml, /CDP/);
   assert.doesNotMatch(unavailableHtml, /AT-SPI2|flow-ui\.py|System Settings/);
+});
+
+test("Panel chooseDownloads surfaces zenity/kdialog install hint for DOWNLOAD_PICKER_MISSING and generic hint otherwise", async () => {
+  const {outputFiles} = buildSync({entryPoints: ["src/ui/flow-studio.ts"], bundle: true, write: false, format: "cjs"});
+  const button = {dataset: {downloadAction: "linuxPickDownloads"}, isConnected: true, disabled: false, onclick: null};
+  const sandbox = {module: {exports: {}}, window: {clearTimeout}, document: {
+    getElementById: id => id === "flow-draft" ? {} : null,
+    querySelector: () => null,
+    querySelectorAll: name => name === "[data-download-action]" ? [button] : [],
+  }};
+  vm.runInNewContext(outputFiles[0].text, sandbox);
+  let pickError = null;
+  const panel = sandbox.module.exports.flowStudioPanel({
+    canAsk: () => false, redraw() {}, visible: () => true, project: () => "local", escape: v => v,
+    async call(args) {
+      if (args.action === "status") {
+        return {connected: true, direct: true, mac: "ready", desktop: "linux", linkId: "a", downloads: {custom: false}};
+      }
+      if (pickError) throw pickError;
+      return {downloads: {custom: false}};
+    },
+  });
+  await panel.refresh();
+
+  // Case 1: structuredContent.errorCode === "DOWNLOAD_PICKER_MISSING"
+  pickError = {structuredContent: {errorCode: "DOWNLOAD_PICKER_MISSING"}, message: "missing"};
+  panel.bind();
+  button.onclick?.();
+  await new Promise(r => setImmediate(r));
+  const missingHtml = panel.modal("x");
+  assert.match(missingHtml, /zenity/);
+  assert.match(missingHtml, /kdialog/);
+
+  // Case 2: generic error still renders fallback guidance
+  pickError = new Error("some other failure");
+  panel.bind();
+  button.onclick?.();
+  await new Promise(r => setImmediate(r));
+  const genericHtml = panel.modal("x");
+  assert.match(genericHtml, /Could not set the folder|无法设置下载位置/);
+  assert.doesNotMatch(genericHtml, /zenity/);
 });
 
 test("First-run setupStatus renders Linux CDP and browser hints cleanly", async () => {

@@ -227,9 +227,16 @@ export async function pickLinuxDownloads(
       return chosen || null;
     } catch (err) {
       if (err?.name === "AbortError") throw err;
+      if (err?.code === "ENOENT") continue;
       // Non-zero exit from kdialog/zenity indicates user cancelled the dialog.
       if (typeof err?.code === "number") return null;
+      throw err;
     }
   }
-  return null;
+  const err = new Error(
+    "未检测到系统文件夹选择器（zenity 或 kdialog）。请安装 zenity（Ubuntu/GNOME: sudo apt install zenity）或 kdialog（Arch/KDE: sudo pacman -S kdialog）后重试。\nNo native folder picker found (zenity or kdialog). Install zenity (Ubuntu/GNOME: sudo apt install zenity) or kdialog (Arch/KDE: sudo pacman -S kdialog) and try again."
+  );
+  err.code = "DOWNLOAD_PICKER_MISSING";
+  err.downloadPickerMissing = true;
+  throw err;
 }

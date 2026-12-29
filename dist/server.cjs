@@ -25958,6 +25958,17 @@ function refreshRuntimeHealth() {
   macCltInstalledCache = null;
   return getRuntimeHealth(true);
 }
+function isNodeVersionSupported(options2 = {}) {
+  const platform = "platform" in options2 ? options2.platform : process.platform;
+  const nodeVersion = "nodeVersion" in options2 ? options2.nodeVersion : process.versions.node;
+  const hasWebSocket = "hasWebSocket" in options2 ? options2.hasWebSocket : typeof globalThis.WebSocket === "function";
+  const match2 = /^\s*v?(\d+)(?:\.\d+)*(?:[-+].*)?\s*$/i.exec(String(nodeVersion ?? ""));
+  const nodeMajor = match2 ? Number(match2[1]) : 0;
+  if (platform === "linux") {
+    return nodeMajor >= 22 && Boolean(hasWebSocket);
+  }
+  return nodeMajor >= 20;
+}
 function getRuntimeHealth(forceRefresh = false) {
   if (cachedHealth && !forceRefresh) return cachedHealth;
   const py = resolvePython();
@@ -25967,14 +25978,13 @@ function getRuntimeHealth(forceRefresh = false) {
   const edgePath = resolveEdge();
   const agentBrowserPath = resolveCliBinary(process.env.CRAFT_FLOW_AGENT_BROWSER, "agent-browser", ["/opt/homebrew/bin/agent-browser", "/usr/local/bin/agent-browser"]);
   const egoBrowserPath = resolveCliBinary(process.env.CRAFT_FLOW_EGO_BROWSER, "ego-browser", [import_node_path2.default.join(import_node_os.default.homedir(), ".local", "bin", "ego-browser")]);
-  const nodeMajor = Number(String(process.versions.node || "0").split(".")[0]) || 0;
   cachedHealth = {
     platform: process.platform,
     arch: process.arch,
     musicSession: ["darwin", "win32", "linux"].includes(process.platform),
     backgroundMusic: ["darwin", "win32", "linux"].includes(process.platform),
     nodeVersion: process.versions.node,
-    nodeSupported: nodeMajor >= 20,
+    nodeSupported: isNodeVersionSupported(),
     pythonPath: py.path,
     pythonVersion: py.version,
     hasPillow: py.hasPillow,
@@ -31652,12 +31662,19 @@ async function pickLinuxDownloads(signal, {
       let chosen = String(stdout || "").trim();
       if (chosen.length > 1) chosen = chosen.replace(/\/+$/, "");
       return chosen || null;
-    } catch (err) {
-      if (err?.name === "AbortError") throw err;
-      if (typeof err?.code === "number") return null;
+    } catch (err2) {
+      if (err2?.name === "AbortError") throw err2;
+      if (err2?.code === "ENOENT") continue;
+      if (typeof err2?.code === "number") return null;
+      throw err2;
     }
   }
-  return null;
+  const err = new Error(
+    "\u672A\u68C0\u6D4B\u5230\u7CFB\u7EDF\u6587\u4EF6\u5939\u9009\u62E9\u5668\uFF08zenity \u6216 kdialog\uFF09\u3002\u8BF7\u5B89\u88C5 zenity\uFF08Ubuntu/GNOME: sudo apt install zenity\uFF09\u6216 kdialog\uFF08Arch/KDE: sudo pacman -S kdialog\uFF09\u540E\u91CD\u8BD5\u3002\nNo native folder picker found (zenity or kdialog). Install zenity (Ubuntu/GNOME: sudo apt install zenity) or kdialog (Arch/KDE: sudo pacman -S kdialog) and try again."
+  );
+  err.code = "DOWNLOAD_PICKER_MISSING";
+  err.downloadPickerMissing = true;
+  throw err;
 }
 
 // src/engines/flow-mac.mjs
@@ -39555,8 +39572,9 @@ function folderPreference(dataDir, write, platform, paths, validDownloads, { pic
         }
       } else throw folderError();
       return label();
-    } catch {
+    } catch (err) {
       signal?.throwIfAborted();
+      if (err?.downloadPickerMissing) throw err;
       throw folderError();
     } finally {
       choosing = false;

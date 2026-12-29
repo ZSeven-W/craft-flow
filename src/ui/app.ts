@@ -4689,7 +4689,7 @@ function renderModal() {
             <button class="cf-chip" id="btn-refresh-runtime" style="height:22px;padding:0 8px;font-size:10.5px;">${t("重新检测", "Re-check")}</button>
           </div>
           <div class="mono" style="font-size:10.5px;color:var(--cf-text-2);line-height:1.65;">
-            Node.js: <strong>v${esc(rh.nodeVersion)}</strong>${rh.nodeSupported ? "" : t(" (需 ≥20)", " (need ≥20)")} ·
+            Node.js: <strong>v${esc(rh.nodeVersion)}</strong>${rh.nodeSupported ? "" : rh.platform === "linux" ? t(" (需 ≥22 且支持 WebSocket)", " (need ≥22 with WebSocket)") : t(" (需 ≥20)", " (need ≥20)")} ·
             Python/Pillow: <strong>${rh.pillowSupported ? `v${esc(rh.pillowVersion)}` : rh.hasPillow ? `v${esc(rh.pillowVersion)}${t(" (需 ≥9.1)", " (need ≥9.1)")}` : t("缺失", "Missing")}</strong><br/>
             FFmpeg: <strong>${rh.ffmpegPath ? t("已就绪", "Ready") : t("未检测到", "Not found")}</strong> ·
             ${t("Chrome (SVG 栅格)", "Chrome (SVG Raster)")}: <strong>${rh.chromePath ? t("已就绪", "Ready") : t("未检测到", "Not found")}</strong>

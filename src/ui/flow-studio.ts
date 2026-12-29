@@ -856,8 +856,17 @@ export function flowStudioPanel(host: FlowHost) {
     try {
       const result = await host.call({action});
       if (nonce === version && result.downloads) downloads = result.downloads;
-    } catch {
-      if (nonce === version) failure = browserHint("无法设置下载位置。请选择 Chrome 使用的本地文件夹，或恢复默认位置。","Could not set the folder. Choose Chrome’s local download folder or reset to the default.");
+    } catch (err: any) {
+      if (nonce === version) {
+        const missingPicker = err?.structuredContent?.errorCode === "DOWNLOAD_PICKER_MISSING"
+          || String(err?.message || "").includes("[DOWNLOAD_PICKER_MISSING]");
+        failure = missingPicker
+          ? t(
+              "未检测到系统文件夹选择器（zenity 或 kdialog）。请安装 zenity（Ubuntu/GNOME: sudo apt install zenity）或 kdialog（Arch/KDE: sudo pacman -S kdialog）后重试。",
+              "No native folder picker found (zenity or kdialog). Install zenity (Ubuntu/GNOME: sudo apt install zenity) or kdialog (Arch/KDE: sudo pacman -S kdialog) and try again."
+            )
+          : browserHint("无法设置下载位置。请选择 Chrome 使用的本地文件夹，或恢复默认位置。","Could not set the folder. Choose Chrome’s local download folder or reset to the default.");
+      }
     } finally {
       if (nonce === version) {
         pending = "";

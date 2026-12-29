@@ -251,6 +251,18 @@ export function refreshRuntimeHealth() {
   return getRuntimeHealth(true);
 }
 
+export function isNodeVersionSupported(options = {}) {
+  const platform = "platform" in options ? options.platform : process.platform;
+  const nodeVersion = "nodeVersion" in options ? options.nodeVersion : process.versions.node;
+  const hasWebSocket = "hasWebSocket" in options ? options.hasWebSocket : typeof globalThis.WebSocket === "function";
+  const match = /^\s*v?(\d+)(?:\.\d+)*(?:[-+].*)?\s*$/i.exec(String(nodeVersion ?? ""));
+  const nodeMajor = match ? Number(match[1]) : 0;
+  if (platform === "linux") {
+    return nodeMajor >= 22 && Boolean(hasWebSocket);
+  }
+  return nodeMajor >= 20;
+}
+
 export function getRuntimeHealth(forceRefresh = false) {
   if (cachedHealth && !forceRefresh) return cachedHealth;
   const py = resolvePython();
@@ -260,14 +272,13 @@ export function getRuntimeHealth(forceRefresh = false) {
   const edgePath = resolveEdge();
   const agentBrowserPath = resolveCliBinary(process.env.CRAFT_FLOW_AGENT_BROWSER, "agent-browser", ["/opt/homebrew/bin/agent-browser", "/usr/local/bin/agent-browser"]);
   const egoBrowserPath = resolveCliBinary(process.env.CRAFT_FLOW_EGO_BROWSER, "ego-browser", [path.join(os.homedir(), ".local", "bin", "ego-browser")]);
-  const nodeMajor = Number(String(process.versions.node || "0").split(".")[0]) || 0;
 
   cachedHealth = {
     platform: process.platform, arch: process.arch,
     musicSession: ["darwin","win32","linux"].includes(process.platform),
     backgroundMusic: ["darwin","win32","linux"].includes(process.platform),
     nodeVersion: process.versions.node,
-    nodeSupported: nodeMajor >= 20,
+    nodeSupported: isNodeVersionSupported(),
     pythonPath: py.path,
     pythonVersion: py.version,
     hasPillow: py.hasPillow,
