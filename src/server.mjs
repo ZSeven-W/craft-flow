@@ -7167,8 +7167,12 @@ async function main() {
       tasksToDrain.push(musicMonitor.take(activeMusicTarget.projectId, activeMusicTarget.id).catch(() => {}));
       activeMusicTarget = null;
     }
-    tasksToDrain.push(server.close().catch(() => {}));
+    // Closing the MCP transport aborts its request handlers and drops any
+    // pending reply. Let them finish their cancellation or local work and
+    // give the SDK a turn to serialize the final responses before closing.
     await Promise.allSettled(tasksToDrain);
+    await new Promise(resolve => setImmediate(resolve));
+    await server.close().catch(() => {});
     // One-shot MCP clients close stdin while the (large) UI response is still
     // buffered. Wait for all queued bytes before exiting, within the same cap.
     if (process.stdout.writableLength > 0) {

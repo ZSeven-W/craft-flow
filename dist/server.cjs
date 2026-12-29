@@ -51460,9 +51460,10 @@ async function main() {
       }));
       activeMusicTarget = null;
     }
-    tasksToDrain.push(server.close().catch(() => {
-    }));
     await Promise.allSettled(tasksToDrain);
+    await new Promise((resolve) => setImmediate(resolve));
+    await server.close().catch(() => {
+    });
     if (process.stdout.writableLength > 0) {
       await new Promise((resolve) => process.stdout.write("", resolve));
     }

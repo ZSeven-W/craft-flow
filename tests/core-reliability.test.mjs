@@ -347,6 +347,31 @@ test("video.generate fails closed on extend/edit without explicit provider:'omni
   }
 });
 
+test("one-shot MCP clients receive local tool responses even after closing stdin", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "cf-eof-"));
+  try {
+    const requests = [
+      { id: 1, method: "initialize", params: { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "eof-test", version: "1" } } },
+      { method: "notifications/initialized" },
+      { id: 2, method: "tools/call", params: { name: "studio_google_flow", arguments: process.platform === "darwin"
+        ? { action: "macSetBackend", backend: "edge" } : { action: "status" } } },
+    ];
+    const output = execFileSync(process.execPath, [SERVER_CJS], {
+      cwd: ROOT, timeout: 10000, encoding: "utf8",
+      env: { HOME: home, USERPROFILE: home, PATH: process.env.PATH, CRAFT_FLOW_DATA_DIR: path.join(home, "data"),
+        ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}) },
+      input: requests.map(r => JSON.stringify({ jsonrpc: "2.0", ...r }) + "\n").join(""),
+    });
+    const rows = output.trim().split("\n").map(line => JSON.parse(line));
+    assert.ok(rows.find(r => r.id === 1)?.result?.serverInfo);
+    const tool = rows.find(r => r.id === 2)?.result;
+    assert.ok(tool?.structuredContent && !tool.isError, "MCP must return the pending local result before closing stdout");
+    if (process.platform === "darwin") assert.equal(tool.structuredContent.backend, "edge");
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test("bundled video.generate chains Omni clips and drains an interrupted workflow on stdin EOF", { timeout: 30_000 }, async (t) => {
   const ffmpeg = getRuntimeHealth().ffmpegPath;
   if (!ffmpeg) return t.skip("FFmpeg required for the mock video fixture");
