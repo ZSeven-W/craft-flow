@@ -41,7 +41,7 @@ export async function replayMusicPipeline(dir, bytes, clientFor) {
   });
   assert.ok(replaced);
   const client = () => clientFor(outfile,["--data-dir",path.join(dir,"data")],
-    {HOME:dir, USERPROFILE:dir, CF_REPLAY_DIR:dir, GEMINI_API_KEY:"", GOOGLE_API_KEY:"", GOOGLE_APPLICATION_CREDENTIALS:""});
+    {HOME:dir, USERPROFILE:dir, CF_REPLAY_DIR:dir, CRAFT_FLOW_BROWSER:"chrome", GEMINI_API_KEY:"", GOOGLE_API_KEY:"", GOOGLE_APPLICATION_CREDENTIALS:""});
   let c = client();
   const call = async (name, args) => {
     const reply = await c.callTool(name,args);

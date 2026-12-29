@@ -1,0 +1,644 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import {
+  FLOW_MUSIC_STUDIO,
+  buildEgoMusicScript,
+  buildEgoOpenMusicScript,
+  createMusicEgo,
+  runEgoMusicSession,
+} from "../src/engines/flow-music-ego.mjs";
+import { musicSession } from "../src/engines/flow-music-mac.mjs";
+import { createFlowMusic } from "../src/engines/flow-music.mjs";
+import { createBrowserMultiplexer } from "../src/engines/flow-browser-backend.mjs";
+import { openFlowMusic } from "../src/engines/music-file.mjs";
+
+const PROJECT_URL = "https://flow.google.com/project/11111111-2222-3333-4444-555555555555";
+const MUSIC_URL = "https://www.flowmusic.app/session/11111111-2222-3333-4444-555555555555";
+const SONG_ID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+const promptText = "Warm analog marimba in 6/8";
+const sha = (s) => createHash("sha256").update(s).digest("hex");
+
+// Build a valid MPEG-1 Layer III buffer (~1.04s at 44.1 kHz, 128 kbps).
+const mp3Frame = Buffer.alloc(417);
+mp3Frame.set([0xff, 0xfb, 0x90, 0]);
+const validMp3 = Buffer.concat(Array(40).fill(mp3Frame));
+
+function prop(name, value) {
+  return { name, value: { value } };
+}
+function ax(nodeId, role, { name = "", value, backendDOMNodeId, childIds = [], properties = [] } = {}) {
+  return {
+    nodeId,
+    role: { value: role },
+    name: { value: name },
+    ...(value !== undefined ? { value: { value } } : {}),
+    ...(backendDOMNodeId !== undefined ? { backendDOMNodeId } : {}),
+    childIds,
+    properties,
+  };
+}
+
+function createEgoMock({
+  spaceId = 0,
+  ownership = "agent",
+  extraSpaces = [],
+  tabs: initialTabs = null,
+  url = MUSIC_URL,
+  sent = false,
+  downloadFilename = "Paper Boat.mp3",
+  downloadFailure = null,
+  downloadTimeout = false,
+  onSendMove = null,
+  onSendRelease = null,
+  extraAx = null,
+  now = () => 1000,
+} = {}) {
+  const state = {
+    draft: "",
+    panel: null,
+    sent,
+    url,
+    savedTo: null,
+    cancelled: 0,
+    deleted: 0,
+    clickedSend: 0,
+    cdpCalls: [],
+    mouseEvents: [],
+    keyEvents: [],
+    claimedSpaces: [],
+    usedSpaces: [],
+    createdSpaces: [],
+    newPages: 0,
+    navigatedUrls: [],
+  };
+
+  function buildCurrentAx() {
+    const rootKids = ["prof", "prod", "sett", "composer-outer", "announcer"];
+    const list = [
+      ax("root", "RootWebArea", { childIds: rootKids }),
+      ax("prof", "link", { name: "Profile", backendDOMNodeId: 10, properties: [prop("url", "https://www.flowmusic.app/alice")] }),
+      ax("prod", "button", { name: "Producer settings", backendDOMNodeId: 11 }),
+      ax("sett", "button", { name: "Settings menu", backendDOMNodeId: 12 }),
+      ax("composer-outer", "generic", { backendDOMNodeId: 13, childIds: ["composer-box"] }),
+      ax("composer-box", "generic", { backendDOMNodeId: 14, childIds: ["chat", "add-media", "send-btn"] }),
+      ax("chat", "textbox", { name: "Chat message", value: state.draft, backendDOMNodeId: 15 }),
+      ax("add-media", "button", { name: "Add audio or image", backendDOMNodeId: 16, properties: [prop("expanded", false)] }),
+      ax("send-btn", "button", {
+        name: "Send message",
+        backendDOMNodeId: 17,
+        properties: state.draft ? [] : [prop("disabled", true)],
+      }),
+      ax("announcer", "alert", { name: "", backendDOMNodeId: 18 }),
+    ];
+
+    if (state.sent) {
+      rootKids.splice(3, 0, "msg-turn", "song-wrap", "disclaimer");
+      list.push(
+        ax("msg-turn", "generic", { backendDOMNodeId: 30, childIds: ["msg-txt", "msg-copy", "msg-more"] }),
+        ax("msg-txt", "StaticText", { name: promptText, backendDOMNodeId: 31 }),
+        ax("msg-copy", "button", { name: "Copy message", backendDOMNodeId: 32 }),
+        ax("msg-more", "button", { name: "More actions", backendDOMNodeId: 33 }),
+        ax("song-wrap", "generic", { backendDOMNodeId: 40, childIds: ["song-card", "react-btn", "reply-btn"] }),
+        ax("song-card", "generic", { backendDOMNodeId: 41, childIds: ["play-btn"] }),
+        ax("play-btn", "button", { name: "Play Paper Boat", backendDOMNodeId: 42, childIds: ["song-link", "song-dur", "remix-btn", "song-more"] }),
+        ax("song-link", "link", { name: "Paper Boat", backendDOMNodeId: 43, properties: [prop("url", `https://www.flowmusic.app/song/${SONG_ID}`)] }),
+        ax("song-dur", "StaticText", { name: "00:01 • Lyria 4", backendDOMNodeId: 44 }),
+        ax("remix-btn", "button", { name: "Remix Paper Boat", backendDOMNodeId: 45 }),
+        ax("song-more", "button", { name: "More options for Paper Boat", backendDOMNodeId: 46, properties: [prop("expanded", state.panel === "song-menu" || state.panel === "download-sub")] }),
+        ax("react-btn", "button", { name: "React", backendDOMNodeId: 47 }),
+        ax("reply-btn", "button", { name: "Reply to message", backendDOMNodeId: 48 }),
+        ax("disclaimer", "StaticText", { name: "Producer is AI and can make mistakes.", backendDOMNodeId: 49 })
+      );
+    }
+
+    if (state.panel === "settings") {
+      rootKids.push("menu-settings");
+      list.push(
+        ax("menu-settings", "menu", { name: "Settings menu", backendDOMNodeId: 60, childIds: ["m-cred", "m-plan"] }),
+        ax("m-cred", "menuitem", { name: "120 credits", backendDOMNodeId: 61 }),
+        ax("m-plan", "menuitem", { name: "alice PLUS", backendDOMNodeId: 62 })
+      );
+    } else if (state.panel === "producer") {
+      rootKids.push("dlg-prod");
+      list.push(
+        ax("dlg-prod", "dialog", { name: "Producer settings", backendDOMNodeId: 70, childIds: ["m-model", "m-close"] }),
+        ax("m-model", "combobox", { name: "Music model, Lyria 4", backendDOMNodeId: 71 }),
+        ax("m-close", "button", { name: "Close", backendDOMNodeId: 72 })
+      );
+    } else if (state.panel === "song-menu" || state.panel === "download-sub") {
+      rootKids.push("menu-song");
+      const menuKids = ["mi-dl"];
+      if (state.panel === "download-sub") menuKids.push("sub-dl");
+      list.push(
+        ax("menu-song", "menu", { name: "More options for Paper Boat", backendDOMNodeId: 80, childIds: menuKids }),
+        ax("mi-dl", "menuitem", { name: "Download", backendDOMNodeId: 81, properties: [prop("expanded", state.panel === "download-sub")] })
+      );
+      if (state.panel === "download-sub") {
+        list.push(
+          ax("sub-dl", "menu", { name: "Download", backendDOMNodeId: 82, childIds: ["mi-wav", "mi-mp3"] }),
+          ax("mi-wav", "menuitem", { name: "WAV", backendDOMNodeId: 83 }),
+          ax("mi-mp3", "menuitem", { name: "MP3", backendDOMNodeId: 84 })
+        );
+      }
+    }
+
+    if (extraAx) extraAx(list, rootKids, state);
+    return list;
+  }
+
+  const coordsByBackend = new Map([
+    [11, { x: 110, y: 110 }],
+    [12, { x: 120, y: 120 }],
+    [17, { x: 170, y: 170 }],
+    [46, { x: 460, y: 460 }],
+    [72, { x: 720, y: 720 }],
+    [81, { x: 810, y: 810 }],
+    [84, { x: 840, y: 840 }],
+  ]);
+
+  let pendingDownloadResolve = null;
+  let pendingDownloadReject = null;
+
+  const pageObj = {
+    async cdp(method, params, opts) {
+      assert.equal(params && "sessionId" in params, false, "page.cdp must never pass sessionId");
+      if (opts) {
+        assert.equal("timeoutMs" in opts, false, "page.cdp uses timeout, not timeoutMs");
+        assert.ok(typeof opts.timeout === "number" && opts.timeout > 0);
+      }
+      state.cdpCalls.push({ method, params });
+      const p = params || {};
+      if (method === "Accessibility.getFullAXTree") return { nodes: buildCurrentAx() };
+      if (method === "DOM.getDocument") return { root: { nodeId: 1 } };
+      if (method === "DOM.querySelectorAll") return { nodeIds: state.sent ? [410, 180] : [180] };
+      if (method === "DOM.describeNode") {
+        if (p.nodeId === 410) return { node: { backendNodeId: 41, attributes: ["id", `song-${SONG_ID}`] } };
+        return { node: { backendNodeId: 18, attributes: ["id", "__next-route-announcer__"] } };
+      }
+      if (method === "DOM.resolveNode") return { object: { objectId: `obj-${p.backendNodeId}` } };
+      if (method === "Runtime.releaseObject") return {};
+      if (method === "Runtime.callFunctionOn") {
+        const bid = Number(String(p.objectId || "").replace("obj-", ""));
+        if (Array.isArray(p.arguments) && p.arguments.length === 1) {
+          if (bid === 15 && state.draft === "") {
+            state.draft = p.arguments[0].value;
+            return { result: { value: true } };
+          }
+          return { result: { value: false } };
+        }
+        return { result: { value: coordsByBackend.get(bid) || { x: 50, y: 50 } } };
+      }
+      if (method === "Input.dispatchMouseEvent") {
+        state.mouseEvents.push({ type: p.type, x: p.x, y: p.y });
+        if (p.type === "mouseMoved" && p.x === 170) onSendMove?.(state);
+        if (p.type === "mouseReleased") {
+          if (p.x === 120) state.panel = "settings";
+          else if (p.x === 110) state.panel = "producer";
+          else if (p.x === 720) state.panel = null;
+          else if (p.x === 170) {
+            state.clickedSend++;
+            if (onSendRelease) onSendRelease(state);
+            state.sent = true;
+            state.draft = "";
+          } else if (p.x === 460) state.panel = "song-menu";
+          else if (p.x === 810) state.panel = "download-sub";
+          else if (p.x === 840) {
+            state.panel = null;
+            if (pendingDownloadReject && downloadTimeout) {
+              pendingDownloadReject(new Error("waitForEvent download timeout"));
+            } else if (pendingDownloadResolve) {
+              pendingDownloadResolve({
+                suggestedFilename: () => downloadFilename,
+                failure: async () => downloadFailure,
+                cancel: async () => { state.cancelled++; },
+                delete: async () => { state.deleted++; },
+                saveAs: async (outPath) => {
+                  state.savedTo = outPath;
+                  fs.writeFileSync(outPath, validMp3);
+                },
+              });
+            }
+          }
+        }
+        return {};
+      }
+      if (method === "Input.dispatchKeyEvent") {
+        state.keyEvents.push({ type: p.type, key: p.key });
+        if (p.key === "Escape" && p.type === "keyUp") state.panel = null;
+        return {};
+      }
+      throw new Error("unexpected cdp method: " + method);
+    },
+    waitForEvent(event) {
+      assert.equal(event, "download");
+      return new Promise((resolve, reject) => {
+        pendingDownloadResolve = resolve;
+        pendingDownloadReject = reject;
+      });
+    },
+    async goto(targetUrl) {
+      state.navigatedUrls.push(targetUrl);
+    },
+  };
+
+  const tabs = initialTabs || [
+    { label: "p1", targetId: "tgt-1", title: "Google Flow", url: PROJECT_URL, active: true, page: { goto: async (u) => state.navigatedUrls.push(`p1:${u}`) } },
+    { label: "p2", targetId: "tgt-2", title: "Google Flow Music", url: state.url, active: false, page: pageObj },
+  ];
+
+  const task = {
+    spaceId,
+    id: spaceId,
+    name: "Craft Flow",
+    async tabs() {
+      return tabs.map((t) => (t.label === "p2" && !initialTabs ? { ...t, url: state.url } : t));
+    },
+    page(label) {
+      const hit = tabs.find((t) => t.label === label);
+      return hit?.page || pageObj;
+    },
+    async newPage() {
+      state.newPages++;
+      return pageObj;
+    },
+  };
+
+  const spaces = [
+    ...extraSpaces,
+    { id: spaceId, name: "Craft Flow", ownership },
+  ];
+
+  const env = {
+    listTaskSpaces: async () => spaces,
+    useTaskSpace: async (name) => {
+      state.usedSpaces.push(name);
+      return task;
+    },
+    claimTaskSpace: async (name) => {
+      state.claimedSpaces.push(name);
+      return task;
+    },
+    createTaskSpace: async (name) => {
+      state.createdSpaces.push(name);
+      return task;
+    },
+    musicSession,
+    sleep: async () => {},
+    now,
+  };
+
+  return { state, env, task, pageObj };
+}
+
+test("buildEgoMusicScript and buildEgoOpenMusicScript parse cleanly without top-level await IIFE", () => {
+  const s1 = buildEgoMusicScript({ op: "inspect" });
+  const s2 = buildEgoOpenMusicScript(FLOW_MUSIC_STUDIO);
+  for (const src of [s1, s2]) {
+    assert.equal(src.startsWith("await (async"), false);
+    assert.ok(src.includes("__CF_JSON__:"));
+    // Top-level await is allowed in module context; wrap in async function to check syntax cleanly in vm.
+    new (Object.getPrototypeOf(async function () {}).constructor)(src);
+  }
+});
+
+test("runEgoMusicSession handles inspect, draft, confirmSend, find, reviewExisting, and direct download with spaceId 0 and inactive p2", async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cf-ego-music-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const mock = createEgoMock({ spaceId: 0, ownership: "user", now: () => 1000 });
+  const driver = createMusicEgo({
+    getBinary: () => "/Users/test/.local/bin/ego-browser",
+    execScript: async (script) => {
+      const m = /^const __q = (.*);$/m.exec(script);
+      assert.ok(m, "expected __q payload");
+      const q = JSON.parse(m[1]);
+      return runEgoMusicSession(q, mock.env);
+    },
+  });
+
+  const info = await driver({ op: "inspect" });
+  assert.equal(info.profile, "alice");
+  assert.equal(info.model, "Lyria 4");
+  assert.equal(info.credits, 120);
+  assert.equal(info.plan, "PLUS");
+  assert.equal(info.ref.pid, 1); // spaceId 0 -> pid 1
+  assert.equal(info.ref.window, "ego-lite-0");
+  assert.equal(info.ref.doc, "p2");
+  assert.deepEqual(mock.state.claimedSpaces, ["Craft Flow"]);
+  assert.ok(mock.state.keyEvents.some((e) => e.key === "Escape"));
+
+  const drafted = await driver({ ...info, op: "draft", prompt: promptText });
+  assert.equal(drafted.drafted, true);
+  assert.equal(mock.state.draft, promptText);
+
+  const sent = await driver({
+    ...drafted,
+    op: "confirmSend",
+    prompt: promptText,
+    approvedOnce: true,
+    expiresAt: Date.now() + 60_000,
+  });
+  assert.equal(sent.sent, true);
+  assert.equal(mock.state.clickedSend, 1);
+
+  const located = await driver({ op: "locate" });
+  assert.equal(located.profile, "alice");
+
+  const found = await driver({ ...info, op: "find", promptHash: sha(promptText) });
+  assert.deepEqual(found.candidate, { id: SONG_ID, title: "Paper Boat", durationSec: 1 });
+
+  const review = await driver({ ...info, op: "reviewExisting" });
+  assert.deepEqual(review.candidate, { id: SONG_ID, title: "Paper Boat", durationSec: 1 });
+
+  const outPath = path.join(tmp, "out.mp3");
+  const dl = await driver({
+    ...info,
+    op: "download",
+    promptHash: review.promptHash,
+    candidate: review.candidate,
+    outputPath: outPath,
+  });
+  assert.deepEqual(dl, { downloaded: true, savedDirect: true, filename: "Paper Boat.mp3" });
+  assert.equal(mock.state.savedTo, outPath);
+  assert.deepEqual(fs.readFileSync(outPath), validMp3);
+});
+
+test("runEgoMusicSession isolates other TaskSpaces, handles delegated/dirty/multi-tab errors, and accepts ?t=true", async () => {
+  // Other space has Flow Music -> never claims or uses it
+  const otherSpaceMock = createEgoMock({
+    extraSpaces: [{ id: 9, name: "Personal", ownership: "user", recentTabTitles: ["Flow Music - Song"] }],
+    tabs: [{ label: "p1", targetId: "tgt-1", title: "Google Flow", url: PROJECT_URL, active: true }],
+  });
+  const resOther = await runEgoMusicSession({ op: "inspect" }, otherSpaceMock.env);
+  assert.equal(resOther.error, "CONNECT");
+  assert.equal(resOther.detailed, true);
+  assert.match(resOther.message, /其他工作区/);
+  assert.deepEqual(otherSpaceMock.state.claimedSpaces, []);
+  assert.deepEqual(otherSpaceMock.state.usedSpaces, ["Craft Flow"]);
+
+  // Delegated space refused
+  const delegated = createEgoMock({ ownership: "agentDelegatedToUser" });
+  const resDel = await runEgoMusicSession({ op: "inspect" }, delegated.env);
+  assert.equal(resDel.error, "CONNECT");
+  assert.match(resDel.message, /手动操作/);
+
+  // Dirty query rejected
+  const dirty = createEgoMock({ url: `${MUSIC_URL}?gclid=abc` });
+  const resDirty = await runEgoMusicSession({ op: "inspect" }, dirty.env);
+  assert.equal(resDirty.error, "CONNECT");
+  assert.match(resDirty.message, /gclid|额外链接参数/);
+
+  // Exact ?t=true accepted
+  const tagged = createEgoMock({ url: `${MUSIC_URL}?t=true` });
+  const resTagged = await runEgoMusicSession({ op: "inspect" }, tagged.env);
+  assert.equal(resTagged.ref.url, `${MUSIC_URL}?t=true`);
+
+  // Multiple Flow Music tabs: rejects when none active, picks active when one is active
+  const multiNone = createEgoMock({
+    tabs: [
+      { label: "p2", targetId: "t2", title: "M1", url: MUSIC_URL, active: false },
+      { label: "p3", targetId: "t3", title: "M2", url: MUSIC_URL.replace("11111111", "22222222"), active: false },
+    ],
+  });
+  const resMulti = await runEgoMusicSession({ op: "inspect" }, multiNone.env);
+  assert.equal(resMulti.error, "CONNECT");
+  assert.match(resMulti.message, /多个 Flow Music/);
+
+  const multiOne = createEgoMock({
+    tabs: [
+      { label: "p2", targetId: "t2", title: "M1", url: MUSIC_URL, active: false },
+      { label: "p3", targetId: "t3", title: "M2", url: MUSIC_URL.replace("11111111", "22222222"), active: true },
+    ],
+  });
+  const resPick = await runEgoMusicSession({ op: "inspect" }, multiOne.env);
+  assert.equal(resPick.ref.doc, "p3");
+});
+
+test("confirmSend guards hover drift, expiry before send, and post-click UNCERTAIN", async () => {
+  // 1. Draft changed during hover -> beforeSendPreflight, no click
+  const driftMock = createEgoMock({
+    onSendMove: (s) => { s.draft = "tampered"; },
+  });
+  const driverDrift = createMusicEgo({
+    getBinary: () => "/tmp/ego-browser",
+    execScript: async (script) => runEgoMusicSession(JSON.parse(/^const __q = (.*);$/m.exec(script)[1]), driftMock.env),
+  });
+  const info1 = await driverDrift({ op: "inspect" });
+  const draft1 = await driverDrift({ ...info1, op: "draft", prompt: promptText });
+  await assert.rejects(
+    driverDrift({ ...draft1, op: "confirmSend", prompt: promptText, approvedOnce: true, expiresAt: Date.now() + 60_000 }),
+    (err) => err.macCode === "INPUT" && err.beforeSend === true
+  );
+  assert.equal(driftMock.state.clickedSend, 0);
+
+  // 2. Expired right after hover -> EXPIRED before click
+  let clock = 1000;
+  const expMock = createEgoMock({
+    now: () => clock,
+    onSendMove: () => { clock = 5000; },
+  });
+  const info2 = await runEgoMusicSession({ op: "inspect" }, expMock.env);
+  const draft2 = await runEgoMusicSession({ ...info2, op: "draft", prompt: promptText }, expMock.env);
+  const expRes = await runEgoMusicSession(
+    { ...draft2, op: "confirmSend", prompt: promptText, approvedOnce: true, expiresAt: 4000 },
+    expMock.env
+  );
+  assert.equal(expRes.error, "EXPIRED");
+  assert.equal(expRes.preflight, true);
+  assert.equal(expMock.state.clickedSend, 0);
+
+  // 3. Post-click error -> UNCERTAIN
+  const uncMock = createEgoMock({
+    onSendRelease: () => { throw new Error("socket dropped"); },
+  });
+  const driverUnc = createMusicEgo({
+    getBinary: () => "/tmp/ego-browser",
+    execScript: async (script) => runEgoMusicSession(JSON.parse(/^const __q = (.*);$/m.exec(script)[1]), uncMock.env),
+  });
+  const info3 = await driverUnc({ op: "inspect" });
+  const draft3 = await driverUnc({ ...info3, op: "draft", prompt: promptText });
+  await assert.rejects(
+    driverUnc({ ...draft3, op: "confirmSend", prompt: promptText, approvedOnce: true, expiresAt: Date.now() + 60_000 }),
+    (err) => err.macCode === "UNCERTAIN" && err.uncertain === true
+  );
+  assert.equal(uncMock.state.clickedSend, 1);
+});
+
+test("download rejects mismatched filename, download failure, and timeout without calling saveAs", async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cf-ego-dl-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const outPath = path.join(tmp, "bad.mp3");
+
+  const wrongName = createEgoMock({ sent: true, downloadFilename: "Wrong Song.mp3" });
+  const info1 = await runEgoMusicSession({ op: "inspect" }, wrongName.env);
+  const res1 = await runEgoMusicSession(
+    { ...info1, op: "download", prompt: promptText, candidate: { id: SONG_ID, title: "Paper Boat", durationSec: 1 }, outputPath: outPath },
+    wrongName.env
+  );
+  assert.equal(res1.error, "DOWNLOAD");
+  assert.equal(wrongName.state.savedTo, null);
+  assert.equal(wrongName.state.cancelled, 1);
+  assert.equal(wrongName.state.deleted, 1);
+
+  const failed = createEgoMock({ sent: true, downloadFailure: "NETWORK_FAILED" });
+  const info2 = await runEgoMusicSession({ op: "inspect" }, failed.env);
+  const res2 = await runEgoMusicSession(
+    { ...info2, op: "download", prompt: promptText, candidate: { id: SONG_ID, title: "Paper Boat", durationSec: 1 }, outputPath: outPath },
+    failed.env
+  );
+  assert.equal(res2.error, "DOWNLOAD");
+  assert.equal(failed.state.savedTo, null);
+  assert.equal(failed.state.deleted, 1);
+
+  const timedOut = createEgoMock({ sent: true, downloadTimeout: true });
+  const info3 = await runEgoMusicSession({ op: "inspect" }, timedOut.env);
+  const res3 = await runEgoMusicSession(
+    { ...info3, op: "download", prompt: promptText, candidate: { id: SONG_ID, title: "Paper Boat", durationSec: 1 }, outputPath: outPath },
+    timedOut.env
+  );
+  assert.equal(res3.error, "DOWNLOAD");
+  assert.equal(res3.detailed, true);
+  assert.match(res3.message, /60 秒内未收到配乐/);
+});
+
+test("openMusic reuses blank tab, calls task.newPage() when none is blank, and rejects non-studio URLs", async () => {
+  const execCalls = [];
+  const runOpen = async (script, mock) => {
+    execCalls.push(script);
+    const fn = new (Object.getPrototypeOf(async function () {}).constructor)(
+      "listTaskSpaces", "createTaskSpace", "claimTaskSpace", "useTaskSpace",
+      script.replace(/console\.log\([\s\S]*?\);\s*$/, "return __out;")
+    );
+    return fn(mock.env.listTaskSpaces, mock.env.createTaskSpace, mock.env.claimTaskSpace, mock.env.useTaskSpace);
+  };
+
+  // Non-blank only -> calls newPage(), never touches p1
+  const nonBlank = createEgoMock({
+    tabs: [{ label: "p1", targetId: "t1", title: "Google Flow", url: PROJECT_URL, active: true }],
+  });
+  const d1 = createMusicEgo({ getBinary: () => "/tmp/ego-browser", execScript: (s) => runOpen(s, nonBlank) });
+  assert.deepEqual(await d1.openMusic(), { opened: true });
+  assert.equal(nonBlank.state.newPages, 1);
+  assert.deepEqual(nonBlank.state.navigatedUrls, [FLOW_MUSIC_STUDIO]);
+
+  // Blank tab exists -> reuses blank tab
+  let blankNav = null;
+  const withBlank = createEgoMock({
+    tabs: [{ label: "p1", targetId: "t1", title: "New Tab", url: "about:blank", active: true, page: { goto: async (u) => { blankNav = u; } } }],
+  });
+  const d2 = createMusicEgo({ getBinary: () => "/tmp/ego-browser", execScript: (s) => runOpen(s, withBlank) });
+  assert.deepEqual(await d2.openMusic(), { opened: true });
+  assert.equal(withBlank.state.newPages, 0);
+  assert.equal(blankNav, FLOW_MUSIC_STUDIO);
+
+  await assert.rejects(d2.openMusic("https://evil.example/"), /Unexpected music URL/);
+});
+
+test("createFlowMusic directDownload skips preflight/watch, validates savedDirect/filename/bytes, and reset clears state", async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "cf-direct-music-"));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  let preflightCalls = 0;
+  let watchCalls = 0;
+  let replyFilename = "Morning.mp3";
+  let replySavedDirect = true;
+  let writeTampered = false;
+  let saved = [];
+  const page = {
+    ref: { pid: 1, window: "ego-lite-0", doc: "p2", url: MUSIC_URL },
+    profile: "alice",
+    credits: 100,
+    plan: "PLUS",
+    model: "Lyria 4",
+    grantPending: false,
+  };
+  const service = createFlowMusic({
+    directory,
+    verifyProject: () => {},
+    directDownload: async () => true,
+    preflight: async () => { preflightCalls++; },
+    downloads: async () => { preflightCalls++; return directory; },
+    watch: () => { watchCalls++; throw new Error("watch must not be called"); },
+    driver: async (q) => {
+      if (q.op === "locate") return structuredClone(page);
+      if (q.op === "inspect" || q.op === "draft") return { ...structuredClone(page), ...(q.op === "draft" ? { drafted: true } : {}) };
+      if (q.op === "confirmSend") return { sent: true };
+      if (q.op === "find") return { candidate: { id: SONG_ID, title: "Morning", durationSec: 1 } };
+      if (q.op === "download") {
+        assert.ok(path.isAbsolute(q.outputPath));
+        fs.writeFileSync(q.outputPath, writeTampered ? Buffer.from("bad") : validMp3);
+        return { downloaded: true, savedDirect: replySavedDirect, filename: replyFilename };
+      }
+      throw new Error("unexpected op: " + q.op);
+    },
+    save: (projectId, result, title, jobId) => {
+      saved.push({ projectId, title, jobId, durationSec: result.durationSec });
+      return { audio: { title }, project: { id: projectId } };
+    },
+  });
+
+  const c1 = await service({ action: "inspect", projectId: "proj-1" });
+  const d1 = await service({ action: "draft", projectId: "proj-1", connectionId: c1.connectionId, prompt: promptText });
+  service.reset();
+  await assert.rejects(
+    service({ action: "confirmSend", projectId: "proj-1", approvalId: d1.approvalId, prompt: promptText, acceptUnpriced: true }),
+    /失效/
+  );
+
+  const c2 = await service({ action: "inspect", projectId: "proj-1" });
+  const d2 = await service({ action: "draft", projectId: "proj-1", connectionId: c2.connectionId, prompt: promptText });
+  const sent = await service({ action: "confirmSend", projectId: "proj-1", approvalId: d2.approvalId, prompt: promptText, acceptUnpriced: true });
+  assert.equal(preflightCalls, 0);
+
+  replyFilename = "Wrong.mp3";
+  await assert.rejects(service({ action: "collect", projectId: "proj-1", pendingId: sent.pendingId }), /未能确认下载结果/);
+  assert.equal(saved.length, 0);
+
+  replyFilename = "Morning.mp3";
+  replySavedDirect = false;
+  await assert.rejects(service({ action: "collect", projectId: "proj-1", pendingId: sent.pendingId }), /未能确认下载结果/);
+  assert.equal(saved.length, 0);
+
+  replySavedDirect = true;
+  writeTampered = true;
+  await assert.rejects(service({ action: "collect", projectId: "proj-1", pendingId: sent.pendingId }), /完整的 MP3/);
+  assert.equal(saved.length, 0);
+
+  writeTampered = false;
+  const collected = await service({ action: "collect", projectId: "proj-1", pendingId: sent.pendingId });
+  assert.equal(collected.pending, false);
+  assert.equal(saved.length, 1);
+  assert.equal(watchCalls, 0);
+  assert.equal(preflightCalls, 0);
+});
+
+test("createBrowserMultiplexer blocks switching while switchBlocked is true and invokes onSwitch", async () => {
+  const saved = { value: "chrome" };
+  let musicBusy = true;
+  let switchedTo = null;
+  const stub = (name) => ({
+    support: async () => "ready",
+    active: () => false,
+    request: async () => ({ connected: false, from: name }),
+  });
+  const mux = createBrowserMultiplexer({
+    store: { read: () => saved.value, save: (v) => (saved.value = v), hasExplicit: () => true },
+    drivers: { chrome: stub("chrome"), edge: stub("edge"), "ego-lite": stub("ego-lite") },
+    switchBlocked: () => musicBusy,
+    onSwitch: (target) => { switchedTo = target; },
+  });
+  await assert.rejects(() => mux.setBackend("ego-lite"), /待取回任务/);
+  assert.equal(switchedTo, null);
+  musicBusy = false;
+  await mux.setBackend("ego-lite");
+  assert.equal(switchedTo, "ego-lite");
+});
+
+test("openFlowMusic mentions Ego-lite Craft Flow workspace on failure", async () => {
+  await assert.rejects(
+    openFlowMusic(async () => { throw new Error("boom"); }, { browser: "ego-lite" }),
+    /Ego-lite 的 Craft Flow 工作区/
+  );
+});

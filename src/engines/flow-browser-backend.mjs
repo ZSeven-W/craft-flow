@@ -50,7 +50,7 @@ export function createBrowserBackendStore(dataDir, writeJson) {
  * Wraps the three desktop drivers behind the exact same interface as createMacFlow.
  * Switching backends requires no active pending recovery/tracking job.
  */
-export function createBrowserMultiplexer({ store, drivers, onSwitch }) {
+export function createBrowserMultiplexer({ store, drivers, onSwitch, switchBlocked }) {
   let current = store.read();
   let autoSelected = false;
   const getDriver = (name = current) => drivers[name] || drivers.chrome;
@@ -103,7 +103,7 @@ export function createBrowserMultiplexer({ store, drivers, onSwitch }) {
     if (!BROWSER_BACKENDS.includes(next)) throw new Error("请选择可用的浏览器。");
     if (target !== current) {
       // Refuse switching while a different backend has an active link or pending recovery.
-      if (drivers[current]?.switchBlocked?.() ?? drivers[current]?.active()) {
+      if ((drivers[current]?.switchBlocked?.() ?? drivers[current]?.active()) || switchBlocked?.()) {
         throw new Error("请先断开当前浏览器连接并完成待取回任务，再切换浏览器。");
       }
       if (process.env.CRAFT_FLOW_BROWSER) throw new Error("浏览器已由 CRAFT_FLOW_BROWSER 指定。");

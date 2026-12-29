@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
-import {watchMusicOriginal} from "../src/engines/flow-download.mjs";
+import {musicDownloadName, watchMusicOriginal} from "../src/engines/flow-download.mjs";
 
 const title = "Café 小船 (Mix)";
 const bytes = Buffer.from("ID3 fixture bytes");
@@ -115,6 +115,17 @@ test("Music cancellation, abort and timeout release observation before later arr
   fs.writeFileSync(file(), bytes);
   await sleep(700);
   assert.equal(fs.existsSync(output), false);
+});
+
+test("musicDownloadName matches NFC exact and numbered MP3/WAV filenames only", () => {
+  const mp3 = musicDownloadName(title, "mp3");
+  assert.equal(mp3(title + ".mp3"), true);
+  assert.equal(mp3(title.normalize("NFD") + " (2).mp3"), true);
+  assert.equal(mp3(title + ".wav"), false);
+  assert.equal(mp3(title + " (0).mp3"), false);
+  assert.equal(mp3(title + " copy.mp3"), false);
+  assert.throws(() => musicDownloadName("Song.mp3", "mp3"), /配乐/);
+  assert.throws(() => musicDownloadName(title, "flac"), /配乐/);
 });
 
 test("Music matches literal punctuation on both desktop adapters without accepting a prefix", async t=>{

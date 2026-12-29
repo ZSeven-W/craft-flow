@@ -17,7 +17,7 @@
 
 ## 用 Lyria 4 给短片配乐 · Mac 0.5.9 和 Windows 0.5.9 预览版
 
-**本节适用于 Mac 0.5.9 和 Windows 0.5.9 预览版。Flow Music 仍属实验功能，Mac 使用 Chrome，Windows 支持 Chrome 或 Edge。** 点左侧 **配音乐**，在 **音轨工坊** 选择来源。
+**本节适用于 Mac 0.5.9 和 Windows 0.5.9 预览版。Flow Music 仍属实验功能，Mac 支持 Chrome 或 Ego-lite（Craft Flow 工作区），Windows 支持 Chrome 或 Edge。** 点左侧 **配音乐**，在 **音轨工坊** 选择来源。
 
 ### Flow Music · 免 API Key
 
