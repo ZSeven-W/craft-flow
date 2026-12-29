@@ -1149,8 +1149,18 @@ function assertExternalL1AllowedPath(rawPath, { allowedInputPaths, allowedDirs, 
   );
 }
 
-function enforceExternalL1InputBoundaries(pack, resolvedArgs, allowedInputPaths, allowedDirs) {
+function enforceExternalL1InputBoundaries(pack, action, resolvedArgs, allowedInputPaths, allowedDirs) {
   if (pack.source === "builtin") return;
+  if (action === "video.generate") {
+    // The global library lives outside this run's path allowlist. An external pack
+    // must use explicit image inputs or step outputs, never the implicit library.
+    if (resolvedArgs.useIngredients === true && !Array.isArray(resolvedArgs.ingredients)) {
+      throw new Error("安全拦截：外部 video.generate 不允许通过 useIngredients 自动读取全局素材库，请在 ingredients 中显式传入参考图。");
+    }
+    if (resolvedArgs.ingredients != null && !Array.isArray(resolvedArgs.ingredients)) {
+      throw new Error("安全拦截：外部 video.generate 的 ingredients 必须为参考图列表。");
+    }
+  }
   const pathFields = ["imagePath", "startImagePath", "endImagePath", "sourceVideoPath", "bgmPath", "voicePath"];
   for (const f of pathFields) {
     if (resolvedArgs[f]) {
@@ -1527,7 +1537,7 @@ export async function executeFlowPack({
         continue;
       }
       const resolvedArgs = resolveTemplates(step.args || {}, scope);
-      enforceExternalL1InputBoundaries(pack, resolvedArgs, allowedInputPaths, allowedDirs);
+      enforceExternalL1InputBoundaries(pack, step.action, resolvedArgs, allowedInputPaths, allowedDirs);
       const handler = primitives[step.action];
       if (!handler) {
         throw new Error(`工作流步骤 [${stepId}] 引用了未知内置原语：${step.action}`);

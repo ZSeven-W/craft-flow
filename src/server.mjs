@@ -418,13 +418,18 @@ function mutateIndex(mutatorFn) {
   }
 }
 
-function loadIngredients() {
+function loadIngredients({ strict = false } = {}) {
   try {
-    if (fs.existsSync(INGREDIENTS_FILE)) {
-      const parsed = JSON.parse(fs.readFileSync(INGREDIENTS_FILE, "utf8"));
-      if (Array.isArray(parsed)) return parsed;
+    const parsed = JSON.parse(fs.readFileSync(INGREDIENTS_FILE, "utf8"));
+    if (!Array.isArray(parsed) || parsed.some(item => !item || typeof item !== "object" || Array.isArray(item))) {
+      throw new Error("素材列表格式无效");
     }
-  } catch {}
+    return parsed;
+  } catch (err) {
+    if (strict && err.code !== "ENOENT") {
+      throw new Error(`无法读取参考素材库（${err.message}），保留原有 ingredients.json，已停止写入。`);
+    }
+  }
   return [];
 }
 
@@ -464,7 +469,7 @@ function mutateIngredients(mutatorFn) {
     }
   };
   try {
-    const list = loadIngredients();
+    const list = loadIngredients({ strict: true });
     const result = mutatorFn(list);
     const next = Array.isArray(result) ? result : list;
     assertOwned();
@@ -2866,14 +2871,26 @@ function buildWorkflowPrimitives() {
     "video.generate": async ({ args, project, signal }) => {
       const pDir = projectDir(project.id);
       ensureDir(pDir);
-      const stamp = Date.now().toString(36);
+      const stamp = `${Date.now().toString(36)}_${crypto.randomBytes(6).toString("hex")}`;
       const outPath = path.join(pDir, `wf_vid_${stamp}.mp4`);
       const reqProvider = args.provider || "kinetic";
-      const reqOp = args.operation === "extend" || args.operation === "edit" ? args.operation : "generate";
+      const reqOp = args.operation ?? "generate";
+      if (!["generate", "extend", "edit"].includes(reqOp)) {
+        throw new Error("video.generate operation 必须为 generate、extend 或 edit。");
+      }
+      if (!["kinetic", "omni", "veo", "auto", "sora"].includes(reqProvider)) {
+        throw new Error("video.generate provider 必须为 kinetic、omni、veo 或 auto。");
+      }
+      if (args.prompt != null && typeof args.prompt !== "string") {
+        throw new Error("video.generate prompt 必须为文本。");
+      }
       if (reqOp !== "generate" && reqProvider !== "omni") {
         throw new Error(
           `video.generate operation "${reqOp}" requires explicit provider: "omni" (got "${reqProvider}"). Refusing to escalate from local/default provider to paid Omni 1.2 Flash.`
         );
+      }
+      if ([args.previousInteractionId, args.sourceVideoPath].some(value => value != null && typeof value !== "string")) {
+        throw new Error("video.generate previousInteractionId / sourceVideoPath 必须为文本。");
       }
       const prevInteractionId =
         typeof args.previousInteractionId === "string" && args.previousInteractionId.trim()
@@ -2883,19 +2900,32 @@ function buildWorkflowPrimitives() {
         typeof args.sourceVideoPath === "string" && args.sourceVideoPath.trim()
           ? path.resolve(expandHome(args.sourceVideoPath))
           : null;
+      if (reqOp === "generate" && (prevInteractionId || resolvedSourceVideo)) {
+        throw new Error("video.generate 使用已有视频时，请明确指定 operation 为 extend 或 edit。");
+      }
+      if (args.ingredients != null && !Array.isArray(args.ingredients)) {
+        throw new Error("video.generate ingredients 必须为参考图列表。");
+      }
       const resolvedIngredients = Array.isArray(args.ingredients)
         ? args.ingredients.map((ing, i) => {
             if (!ing || typeof ing !== "object" || Array.isArray(ing) || typeof ing.path !== "string" || !ing.path.trim()) {
               throw new Error(`ingredients[${i}] must be an object with a non-empty string path.`);
             }
-            return { ...ing, path: path.resolve(expandHome(ing.path.trim())) };
+            const image = path.resolve(expandHome(ing.path));
+            if (!fs.statSync(image, { throwIfNoEntry: false })?.isFile()) {
+              throw new Error(`ingredients[${i}].path 指定的参考图不存在，已停止生成。`);
+            }
+            return { ...ing, path: image };
           })
         : args.useIngredients === true
           ? getActiveIngredients(true)
           : undefined;
       const resolvedResolution =
         typeof args.resolution === "string" && args.resolution.trim() ? args.resolution.trim() : undefined;
-      const reqDurationSec = Number(args.durationSeconds ?? args.durationSec) || (reqProvider === "kinetic" ? 4 : 5);
+      const reqDurationSec = Number(args.durationSeconds ?? args.durationSec ?? 4);
+      if (!Number.isFinite(reqDurationSec) || reqDurationSec <= 0) {
+        throw new Error("video.generate durationSeconds / durationSec 必须为正数。");
+      }
       const res = await generateStudioVideo(CONFIG_FILE, {
         project,
         provider: reqProvider,
@@ -2924,7 +2954,7 @@ function buildWorkflowPrimitives() {
         ...(res.previousInteractionId || prevInteractionId
           ? { previousInteractionId: res.previousInteractionId || prevInteractionId }
           : {}),
-        ...(res.resolution || resolvedResolution ? { resolution: res.resolution || resolvedResolution } : {}),
+        ...(res.resolution ? { resolution: res.resolution } : {}),
         path: res.outPath,
         durationSec: res.durationSec || reqDurationSec,
         createdAt: new Date().toISOString(),
@@ -4066,6 +4096,7 @@ function requiresWritableHardlinkStorage(name, args) {
 
 server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
   const { name, arguments: args = {} } = request.params;
+  if (shuttingDown) throw new Error("Craft Flow 正在关闭，无法接收新任务。");
   const signal = extra?.signal
     ? (typeof AbortSignal.any === "function"
         ? AbortSignal.any([extra.signal, shutdownAbortController.signal])
@@ -4077,17 +4108,19 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
     if(Object.keys(args).length)throw new Error("No task parameters expected.");
     return {structuredContent:tasks.list(),content:[{type:"text",text:"Local Flow tasks"}]};
   }
-  if (name === "studio_plugin_update") {
-    const status = await updatePlugin(args, signal);
-    return { structuredContent: status, content: [{ type: "text", text: "Craft Flow update · " + status.state }] };
-  }
-  activeCalls++;
+  // Updates must drain on shutdown but never count themselves as a busy studio.
+  const isUpdate = name === "studio_plugin_update";
+  if (!isUpdate) activeCalls++;
   let finishCall;
   const callDone = new Promise((resolve) => {
     finishCall = resolve;
   });
   activeCallPromises.add(callDone);
   try {
+    if (isUpdate) {
+      const status = await updatePlugin(args, signal);
+      return { structuredContent: status, content: [{ type: "text", text: "Craft Flow update · " + status.state }] };
+    }
     // Centralized fail-closed storage preflight (including resolved target project dir!) BEFORE any billable AI call or file write!
     if (requiresWritableHardlinkStorage(name, args)) {
       const targetProjId =
@@ -4848,25 +4881,34 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
       } else if (action === "add") {
         let absPath = "";
         let createdFromDataUrl = false;
-        if (args.imagePath) {
-          absPath = path.resolve(expandHome(args.imagePath));
-          if (!fs.existsSync(absPath)) throw new Error(`参考图不存在：${args.imagePath}`);
-        } else if (args.dataUrl) {
-          const dec = decodeDataUrl(args.dataUrl);
-          if (!dec) throw new Error("无效的图片 dataUrl");
-          const ingDir = path.join(DATA_DIR, "ingredients");
-          ensureDir(ingDir);
-          const ext = dec.mimeType.includes("jpeg") ? ".jpg" : dec.mimeType.includes("webp") ? ".webp" : ".png";
-          absPath = path.join(ingDir, `${sanitizeSlug(args.name || "ref")}_${Date.now().toString(36)}${ext}`);
-          fs.writeFileSync(absPath, dec.buffer);
-          createdFromDataUrl = true;
-        } else {
-          throw new Error("请提供 imagePath 或 dataUrl。");
-        }
         try {
+          if (args.imagePath) {
+            absPath = path.resolve(expandHome(args.imagePath));
+            if (!fs.statSync(absPath, { throwIfNoEntry: false })?.isFile() || !isSupportedImage(absPath)) {
+              throw new Error(`参考图不存在或格式不支持：${args.imagePath}`);
+            }
+          } else if (args.dataUrl) {
+            const dec = decodeDataUrl(args.dataUrl);
+            const format = dec?.buffer && detectVerifiedImageSignature(dec.buffer, dec.mimeType);
+            if (!format) throw new Error("无效或过大的图片 dataUrl");
+            const ingDir = path.join(DATA_DIR, "ingredients");
+            ensureDir(ingDir);
+            // A failing writer may only roll back a file it created itself.
+            absPath = path.join(ingDir, `${sanitizeSlug(args.name || "ref")}_${crypto.randomUUID()}${format.ext}`);
+            const fd = fs.openSync(absPath, "wx", 0o600);
+            createdFromDataUrl = true;
+            try {
+              fs.writeFileSync(fd, dec.buffer);
+            } finally {
+              fs.closeSync(fd);
+            }
+          } else {
+            throw new Error("请提供 imagePath 或 dataUrl。");
+          }
           const dims = readImageDimensions(absPath);
+          if (createdFromDataUrl && (!dims.width || !dims.height)) throw new Error("无法读取参考图尺寸。");
           const item = {
-            id: `ing_${Date.now().toString(36)}_${crypto.randomBytes(2).toString("hex")}`,
+            id: `ing_${Date.now().toString(36)}_${crypto.randomBytes(8).toString("hex")}`,
             name: args.name?.trim() || path.basename(absPath, path.extname(absPath)),
             role: args.role || "character",
             notes: args.notes || "",
@@ -4887,7 +4929,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
         }
       } else if (action === "toggle" || action === "update") {
         list = mutateIngredients((current) => {
-          const target = current.find((i) => (args.id && i.id === args.id) || (args.name && i.name === args.name));
+          const target = current.find((i) => args.id ? i.id === args.id : args.name && i.name === args.name);
           if (!target) throw new Error("找不到指定参考素材。");
           if (action === "toggle") {
             target.active = typeof args.active === "boolean" ? args.active : !target.active;
@@ -7100,7 +7142,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
         ...(err instanceof OriginalDownloadError ? {downloadIssue:err.reason} : {}) } } : {}),
     };
   } finally {
-    activeCalls--;
+    if (!isUpdate) activeCalls--;
     activeCallPromises.delete(callDone);
     finishCall();
   }
@@ -7114,9 +7156,8 @@ async function main() {
   const gracefulShutdown = async (sig) => {
     if (shuttingDown) return;
     shuttingDown = true;
-    shutdownAbortController.abort(new Error(`Server shutting down (${sig})`));
+    shutdownAbortController.abort(new DOMException(`Server shutting down (${sig})`, "AbortError"));
     const forceTimer = setTimeout(() => process.exit(0), 2000);
-    forceTimer.unref?.();
     const tasksToDrain = [...activeCallPromises];
     if (activeMediaTarget) {
       tasksToDrain.push(mediaMonitor.take(activeMediaTarget.projectId, activeMediaTarget.id).catch(() => {}));
@@ -7128,11 +7169,17 @@ async function main() {
     }
     tasksToDrain.push(server.close().catch(() => {}));
     await Promise.allSettled(tasksToDrain);
+    // One-shot MCP clients close stdin while the (large) UI response is still
+    // buffered. Wait for all queued bytes before exiting, within the same cap.
+    if (process.stdout.writableLength > 0) {
+      await new Promise(resolve => process.stdout.write("", resolve));
+    }
     clearTimeout(forceTimer);
     process.exit(0);
   };
-  process.once("SIGINT", () => { void gracefulShutdown("SIGINT"); });
-  process.once("SIGTERM", () => { void gracefulShutdown("SIGTERM"); });
+  process.on("SIGINT", () => { void gracefulShutdown("SIGINT"); });
+  process.on("SIGTERM", () => { void gracefulShutdown("SIGTERM"); });
+  process.stdin.once("end", () => { void gracefulShutdown("stdin EOF"); });
 }
 
 main().catch((err) => {

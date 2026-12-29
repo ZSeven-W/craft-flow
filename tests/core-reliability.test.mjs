@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import http from "node:http";
+import { once } from "node:events";
+import { getRuntimeHealth } from "../src/engines/runtime-env.mjs";
 import { fileURLToPath } from "node:url";
 import { acquirePackLock, executeFlowPack } from "../src/engines/workflows.mjs";
 import { inspectIsoBmffStructure } from "../src/engines/media-verify.mjs";
@@ -11,14 +14,16 @@ import { inspectIsoBmffStructure } from "../src/engines/media-verify.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SERVER_CJS = path.join(ROOT, "dist", "server.cjs");
 
-function createMcpClient(dataDir) {
+function createMcpClient(dataDir, nodeArgs = []) {
   const homeDir = path.dirname(dataDir);
-  const proc = spawn(process.execPath, [SERVER_CJS], {
+  const proc = spawn(process.execPath, [...nodeArgs, SERVER_CJS], {
     cwd: ROOT,
     env: {
       PATH: process.env.PATH,
       HOME: homeDir,
       USERPROFILE: homeDir,
+      NO_PROXY: "127.0.0.1,localhost",
+      ...(process.env.CRAFT_FLOW_FFMPEG ? { CRAFT_FLOW_FFMPEG: process.env.CRAFT_FLOW_FFMPEG } : {}),
       ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
       CRAFT_FLOW_DATA_DIR: dataDir,
     },
@@ -50,6 +55,10 @@ function createMcpClient(dataDir) {
     }
   });
 
+  proc.once("exit", () => {
+    for (const { reject } of pending.values()) reject(new Error("MCP process exited"));
+    pending.clear();
+  });
   const rpc = (method, params = {}) =>
     new Promise((resolve, reject) => {
       const id = nextId++;
@@ -93,7 +102,10 @@ test("ingredients.json mutations acquire pack lock and reject concurrent writers
   const seed = JSON.stringify([{ id: "ing_seed", name: "Seed", role: "character", path: samplePng, active: true }], null, 2);
   fs.writeFileSync(ingFile, seed);
 
-  const client = createMcpClient(dataDir);
+  const fixedTime = path.join(tmpRoot, "fixed-time.cjs");
+  fs.writeFileSync(fixedTime, "const t = Date.now(); Date.now = () => t;");
+  const client = createMcpClient(dataDir, ["--require", fixedTime]);
+  const dataUrl = "data:image/png;base64," + fs.readFileSync(samplePng).toString("base64");
   try {
     await client.init();
 
@@ -124,6 +136,31 @@ test("ingredients.json mutations acquire pack lock and reject concurrent writers
     assert.ok(!r1.isError || r1.structuredContent?.errorCode === "PACK_LOCKED");
     assert.ok(!r2.isError || r2.structuredContent?.errorCode === "PACK_LOCKED");
     assert.ok(names.includes("IngA") || names.includes("IngB"));
+
+    const add = () => client.callTool("manage_ingredients", { action: "add", dataUrl, name: "Same" });
+    const a = (await add()).structuredContent.ingredients[0];
+    const b = (await add()).structuredContent.ingredients[0];
+    assert.notEqual(a.path, b.path, "same-name, same-millisecond uploads must never overwrite each other");
+    const updated = await client.callTool("manage_ingredients", { action: "update", id: a.id, name: b.name, notes: "A" });
+    assert.equal(updated.structuredContent.ingredients.find(i => i.id === a.id).notes, "A");
+    assert.equal(updated.structuredContent.ingredients.find(i => i.id === b.id).notes, "");
+    const dir = path.dirname(a.path);
+    const owned = fs.readdirSync(dir).sort();
+    const relock = acquirePackLock(dataDir, "ingredients");
+    try {
+      for (const action of ["add", "update", "toggle", "remove", "clear_active"]) {
+        const blocked = await client.callTool("manage_ingredients", { action, id: a.id, name: "Same", dataUrl });
+        assert.equal(blocked.structuredContent.errorCode, "PACK_LOCKED");
+      }
+    } finally {
+      relock();
+    }
+    assert.deepEqual(fs.readdirSync(dir).sort(), owned, "rollback must only remove its own upload");
+    assert.deepEqual(fs.readFileSync(a.path), fs.readFileSync(samplePng));
+    fs.writeFileSync(ingFile, "[corrupt");
+    assert.equal((await add()).isError, true);
+    assert.equal(fs.readFileSync(ingFile, "utf8"), "[corrupt", "an unreadable store must not be silently replaced");
+    assert.deepEqual(fs.readdirSync(dir).sort(), owned);
   } finally {
     const code = await client.close();
     if (process.platform !== "win32") {
@@ -213,6 +250,15 @@ test("external L1 packs block unauthorized sourceVideoPath and ingredients[i].pa
       /ingredients\[0\]\.path/
     );
 
+    for (const invalid of [{ useIngredients: true }, { ingredients: "all" }]) {
+      await assert.rejects(() => executeFlowPack({
+        pack: { ...basePack, steps: [{ id: "s1", action: "video.generate", args: invalid }] },
+        rawInputs: {}, dataDir, project: { id: projId, title: "Test" },
+        ingredients: [{ path: secretImg, active: true }],
+        primitives: { "video.generate": async () => assert.fail("must not reach the provider") },
+      }), /useIngredients|ingredients/);
+    }
+
     // 4. Legitimate sourceVideoPath produced inside projectDir by a prior step MUST be allowed
     let seenSourceVideo = null;
     await executeFlowPack({
@@ -250,6 +296,12 @@ test("video.generate fails closed on extend/edit without explicit provider:'omni
     { id: "vid-ext-kinetic", operation: "extend", provider: "kinetic" },
     { id: "vid-edit-default", operation: "edit" },
     { id: "vid-edit-kinetic", operation: "edit", provider: "kinetic" },
+    { id: "vid-edit-auto", operation: "edit", provider: "auto" },
+    { id: "vid-ext-veo", operation: "extend", provider: "veo" },
+    { id: "vid-bad-op", operation: "edti", provider: "omni", expected: /operation.*generate/ },
+    { id: "vid-bad-provider", operation: "generate", provider: "onmi", expected: /provider.*omni/ },
+    { id: "vid-no-op", provider: "omni", extra: { previousInteractionId: "prior" }, expected: /operation.*extend/ },
+    { id: "vid-bad-source", operation: "edit", provider: "omni", extra: { sourceVideoPath: [] }, expected: /sourceVideoPath/ },
   ];
   for (const p of packs) {
     const pDir = path.join(tmpRoot, ".craft-flow", "workflows", p.id);
@@ -268,6 +320,7 @@ test("video.generate fails closed on extend/edit without explicit provider:'omni
             args: {
               operation: p.operation,
               ...(p.provider ? { provider: p.provider } : {}),
+              ...p.extra,
               prompt: "test billing guard",
             },
           },
@@ -283,7 +336,7 @@ test("video.generate fails closed on extend/edit without explicit provider:'omni
       const res = await client.callTool("run_flow_pack", { workflowId: p.id, inputs: {} });
       assert.equal(res.isError, true, `${p.id} must fail closed`);
       const text = res.content?.map((c) => c.text).join("\n") || "";
-      assert.match(text, /requires explicit provider: "omni"/, `${p.id} must explain omni requirement`);
+      assert.match(text, p.expected || /requires explicit provider: "omni"/, `${p.id} must explain omni requirement`);
     }
   } finally {
     const code = await client.close();
@@ -294,95 +347,86 @@ test("video.generate fails closed on extend/edit without explicit provider:'omni
   }
 });
 
-test("video.generate preserves args.durationSec and exposes interactionId for downstream chaining", async () => {
-  const src = fs.readFileSync(path.join(ROOT, "src", "server.mjs"), "utf8");
-  const startMarker = '"video.generate": async ({ args, project, signal }) => {';
-  const endMarker = '\n    "timeline.render": async';
-  const start = src.indexOf(startMarker);
-  const end = src.indexOf(endMarker, start);
-  assert.ok(start > 0 && end > start, "video.generate primitive block must be located cleanly");
-  const handlerSource = src.slice(start, end).replace(/^"video\.generate":\s*/, "").replace(/,\s*$/, "");
-
+test("bundled video.generate chains Omni clips and drains an interrupted workflow on stdin EOF", { timeout: 30_000 }, async (t) => {
+  const ffmpeg = getRuntimeHealth().ffmpegPath;
+  if (!ffmpeg) return t.skip("FFmpeg required for the mock video fixture");
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "cf-vid-chain-"));
+  t.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
   const dataDir = path.join(tmpRoot, "data");
-  const projId = "proj_vid_chain";
-  fs.mkdirSync(path.join(dataDir, "projects", projId), { recursive: true });
-
-  const calls = [];
-  const makeHandler = new Function(
-    "deps",
-    `const { projectDir, ensureDir, CONFIG_FILE, expandHome, path, getActiveIngredients, generateStudioVideo, commitProject } = deps; return (${handlerSource});`
-  );
-  const videoHandler = makeHandler({
-    projectDir: (id) => path.join(dataDir, "projects", id),
-    ensureDir: (d) => fs.mkdirSync(d, { recursive: true }),
-    CONFIG_FILE: path.join(dataDir, "config.json"),
-    expandHome: (p) => p,
-    path,
-    getActiveIngredients: () => [],
-    generateStudioVideo: async (_cfg, opts) => {
-      calls.push(opts);
-      const interactionId = opts.previousInteractionId ? "int_step2" : "int_step1";
-      return {
-        outPath: opts.outPath,
-        provider: opts.provider,
-        operation: opts.operation,
-        model: "gemini-omni-1.2-flash",
-        interactionId,
-        previousInteractionId: opts.previousInteractionId || undefined,
-        durationSec: opts.durationSeconds,
-        resolution: opts.resolution || "1080p",
-      };
-    },
-    commitProject: (_id, mutator) => {
-      const latest = { id: projId, title: "Chain", videoClips: [] };
-      mutator(latest);
-      return latest;
-    },
-  });
-
-  try {
-    const result = await executeFlowPack({
-      pack: {
-        id: "chain-omni",
-        zhName: "Chain Omni",
-        name: "Chain Omni",
-        source: "builtin",
-        runtime: "declarative",
-        valid: true,
-        inputs: [],
-        steps: [
-          {
-            id: "clip1",
-            action: "video.generate",
-            args: { provider: "omni", prompt: "Opening shot", durationSec: 7, resolution: "1080p" },
-          },
-          {
-            id: "clip2",
-            action: "video.generate",
-            args: {
-              provider: "omni",
-              operation: "extend",
-              prompt: "Continue smoothly",
-              previousInteractionId: "{{steps.clip1.interactionId}}",
-              durationSec: 6,
-            },
-          },
-        ],
-      },
-      rawInputs: {},
-      dataDir,
-      project: { id: projId, title: "Chain" },
-      primitives: { "video.generate": videoHandler },
+  const id = "chain-omni";
+  const packDir = path.join(tmpRoot, ".craft-flow", "workflows", id);
+  fs.mkdirSync(dataDir);
+  fs.mkdirSync(packDir, { recursive: true });
+  const reference = path.join(tmpRoot, "reference.png");
+  fs.writeFileSync(reference, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"));
+  const mp4 = path.join(tmpRoot, "sample.mp4");
+  execFileSync(ffmpeg, ["-loglevel", "error", "-f", "lavfi", "-i", "color=s=64x64:d=1", "-c:v", "libx264", "-pix_fmt", "yuv420p", mp4], { timeout: 10_000 });
+  const data = fs.readFileSync(mp4, "base64");
+  fs.writeFileSync(path.join(packDir, "flow.json"), JSON.stringify({
+    id, name: id, version: "1.0.0", runtime: "declarative",
+    inputs: [{ id: "ref", label: "Reference", type: "image", required: true }],
+    steps: [
+      { id: "clip1", action: "video.generate", args: {
+        provider: "omni", prompt: "Opening shot", durationSec: 7, resolution: "1080p",
+        ingredients: [{ path: "{{inputs.ref}}" }],
+      } },
+      { id: "clip2", action: "video.generate", args: {
+        provider: "omni", operation: "extend", prompt: "Continue smoothly",
+        previousInteractionId: "{{steps.clip1.interactionId}}", durationSeconds: 6,
+      } },
+    ],
+  }));
+  const posts = [];
+  let markPending;
+  const pending = new Promise(resolve => { markPending = resolve; });
+  const mock = http.createServer((req, res) => {
+    if (req.url !== "/v1beta/interactions" || req.method !== "POST") return res.writeHead(404).end();
+    const chunks = [];
+    req.on("data", chunk => chunks.push(chunk)).on("end", () => {
+      posts.push(JSON.parse(Buffer.concat(chunks)));
+      if (posts.length === 3) return markPending(); // Hold the second run until the client disconnects.
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({
+        id: "int_" + posts.length, status: "completed",
+        steps: [{ type: "model_output", content: [{ type: "video", mime_type: "video/mp4", data }] }],
+      }));
     });
+  });
+  mock.listen(0, "127.0.0.1");
+  await once(mock, "listening");
+  fs.writeFileSync(path.join(dataDir, "config.json"), JSON.stringify({
+    apiKey: "mock-key", baseUrl: "http://127.0.0.1:" + mock.address().port,
+  }));
+  const client = createMcpClient(dataDir);
+  try {
+    await client.init();
+    const run = () => client.callTool("studio_run_flow_pack", { workflowId: id, inputs: { ref: reference } });
+    const result = await run();
+    assert.ok(!result.isError, result.content[0].text);
+    assert.equal(posts.length, 2);
+    assert.equal(posts[0].input[0].data, fs.readFileSync(reference, "base64"));
+    assert.equal(posts[0].response_format.duration, "7s");
+    assert.equal(posts[0].response_format.resolution, "1080p");
+    assert.equal(posts[1].previous_interaction_id, "int_1");
+    assert.equal(posts[1].response_format.duration, "6s");
+    const clips = result.structuredContent.project.videoClips;
+    assert.deepEqual(clips.map(c => [c.operation, c.interactionId, c.durationSec]), [["generate", "int_1", 7], ["extend", "int_2", 6]]);
+    assert.equal(clips[1].previousInteractionId, "int_1");
 
-    assert.equal(calls.length, 2);
-    assert.equal(calls[0].durationSeconds, 7, "args.durationSec must be forwarded as durationSeconds");
-    assert.equal(calls[1].previousInteractionId, "int_step1", "interactionId must chain into next step");
-    assert.equal(calls[1].durationSeconds, 6);
-    assert.equal(result.durationSec, 6, "executeFlowPack must receive final step durationSec");
+    const interrupted = run().catch(err => err);
+    assert.equal(await Promise.race([pending, interrupted]), undefined);
+    const exit = once(client.proc, "exit", { signal: AbortSignal.timeout(6000) });
+    client.proc.stdin.end();
+    assert.equal((await exit)[0], 0);
+    assert.equal(posts.length, 3, "the interrupted workflow must not submit a second step");
+    const projects = path.join(dataDir, "projects");
+    const ids = fs.readdirSync(projects).filter(name => fs.existsSync(path.join(projects, name, "project.json")));
+    const runs = ids.flatMap(name => JSON.parse(fs.readFileSync(path.join(projects, name, "project.json"))).workflowRuns);
+    assert.deepEqual(runs.map(r => r.status).sort(), ["cancelled_partial", "completed"]);
   } finally {
-    fs.rmSync(tmpRoot, { recursive: true, force: true });
+    mock.closeAllConnections();
+    mock.close();
+    await client.close();
   }
 });
 
