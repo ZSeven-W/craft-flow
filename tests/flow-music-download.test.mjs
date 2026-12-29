@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
-import {musicDownloadName, watchMusicOriginal} from "../src/engines/flow-download.mjs";
+import {musicDownloadName, readDirectMusicOriginal, watchMusicOriginal} from "../src/engines/flow-download.mjs";
 
 const title = "Café 小船 (Mix)";
 const bytes = Buffer.from("ID3 fixture bytes");
@@ -139,4 +139,27 @@ test("Music matches literal punctuation on both desktop adapters without accepti
     await item.result;
     assert.deepEqual(fs.readFileSync(output),bytes);
   }));
+});
+
+test("Music direct saves are bounded, private, stable and never follow links", t => {
+  const {file, output} = fixture(t);
+  const refuse = () => assert.throws(() => readDirectMusicOriginal(output),
+    err => /无法确认/.test(err.message) && !err.message.includes(output));
+  refuse();
+  fs.writeFileSync(file(), bytes);
+  fs.linkSync(file(), output);
+  refuse();
+  fs.unlinkSync(output);
+  if (process.platform !== "win32") {
+    fs.symlinkSync(file(), output);
+    refuse();
+    fs.unlinkSync(output);
+  }
+  fs.writeFileSync(output, bytes);
+  assert.deepEqual(readDirectMusicOriginal(output), bytes);
+  fs.truncateSync(output, 64 * 1024 * 1024 + 1);
+  refuse();
+  fs.truncateSync(output, 0);
+  refuse();
+  assert.deepEqual(fs.readFileSync(file()), bytes);
 });

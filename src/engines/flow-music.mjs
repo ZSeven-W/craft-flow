@@ -4,7 +4,7 @@ import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { acquirePackLock } from "./workflows.mjs";
 import { inspectMusic } from "./music-file.mjs";
-import { musicDownloadName, watchMusicOriginal } from "./flow-download.mjs";
+import { musicDownloadName, readDirectMusicOriginal, watchMusicOriginal } from "./flow-download.mjs";
 import { createMusicWindows } from "./flow-music-windows.mjs";
 import { createMusicMac } from "./flow-music-mac.mjs";
 import { createMusicCdp } from "./flow-music-cdp.mjs";
@@ -53,6 +53,7 @@ export function createFlowMusic({directory, verifyProject, save, mac,
       },
     }} = {}) {
   let connection, approval, selection;
+  let inFlight = false;
   const isDirect = async signal => typeof directDownload === "function" ? Boolean(await directDownload(signal)) : Boolean(directDownload);
   function connect(page, projectId, pending) {
     const {profile, model, credits, plan, grantPending} = page;
@@ -67,6 +68,7 @@ export function createFlowMusic({directory, verifyProject, save, mac,
       throw new Error("请先选择一个本地工程。");
     verifyProject(projectId);
     const release = acquirePackLock(directory, "flow-music");
+    inFlight = true;
     try {
       const file = path.join(directory, "flow-music-" + digest(projectId) + ".json");
       const job = readMusicReceipt(file);
@@ -130,11 +132,6 @@ export function createFlowMusic({directory, verifyProject, save, mac,
             let validName = false;
             try { validName = reply?.savedDirect === true && musicDownloadName(candidate.title, "mp3")(reply.filename); } catch {}
             if (!validName) throw new Error("未能确认下载结果，请检查原曲，切勿重复生成。");
-            const st = fs.lstatSync(output);
-            if (!st.isFile() || st.nlink !== 1 || st.size <= 0 || st.size > 64 * 1024 * 1024 ||
-                (typeof process.getuid === "function" && st.uid !== process.getuid())) {
-              throw new Error("未能确认下载结果，请检查原曲，切勿重复生成。");
-            }
           } else {
             const directory = await downloads?.(signal);
             await results.download(page, source, candidate, signal, () => {
@@ -146,7 +143,7 @@ export function createFlowMusic({directory, verifyProject, save, mac,
             await listener.result;
           }
           signal?.throwIfAborted();
-          const buffer = fs.readFileSync(output);
+          const buffer = direct ? readDirectMusicOriginal(output) : fs.readFileSync(output);
           const info = inspectMusic(buffer);
           if (info.ext !== ".mp3" || (candidate.durationSec &&
               Math.abs(candidate.durationSec-info.durationSec) > 1.2))
@@ -202,8 +199,9 @@ export function createFlowMusic({directory, verifyProject, save, mac,
         throw new Error(uncertain);
       }
       return {pending:true,pendingId:record.id};
-    } finally { release(); }
+    } finally { inFlight = false; release(); }
   }
+  request.busy = () => inFlight;
   request.reset = () => { connection = approval = selection = null; };
   return request;
 }

@@ -82,12 +82,13 @@ export function createBrowserMultiplexer({ store, drivers, onSwitch, switchBlock
     const out = Object.fromEntries(entries);
     // On first launch with no explicit saved choice, automatically prefer an
     // available non-Chrome backend when regular Google Chrome is missing.
-    if (!autoSelected && !store.hasExplicit?.() && !active() && out[current] === "chrome") {
+    if (!autoSelected && !store.hasExplicit?.() && !active() && !switchBlocked?.() && out[current] === "chrome") {
       const fallback = ["ego-lite", "edge"].find((name) => out[name] === "ready");
       if (fallback) {
         store.save(fallback);
         current = fallback;
         autoSelected = true;
+        onSwitch?.(fallback);
       }
     }
     return out;

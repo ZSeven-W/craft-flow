@@ -52,6 +52,7 @@ function createEgoMock({
   downloadFilename = "Paper Boat.mp3",
   downloadFailure = null,
   downloadTimeout = false,
+  earlyDownload = false,
   onSendMove = null,
   onSendRelease = null,
   extraAx = null,
@@ -183,14 +184,36 @@ function createEgoMock({
       if (method === "Runtime.releaseObject") return {};
       if (method === "Runtime.callFunctionOn") {
         const bid = Number(String(p.objectId || "").replace("obj-", ""));
-        if (Array.isArray(p.arguments) && p.arguments.length === 1) {
+        if (bid === 15 && p.arguments?.length === 2) {
           if (bid === 15 && state.draft === "") {
             state.draft = p.arguments[0].value;
             return { result: { value: true } };
           }
           return { result: { value: false } };
         }
-        return { result: { value: coordsByBackend.get(bid) || { x: 50, y: 50 } } };
+        // Execute the actual serialized DOM check so stale coordinates, overlays
+        // and DOM edits invisible to the AX snapshot are covered here.
+        const point = coordsByBackend.get(bid) || { x: 50, y: 50 };
+        const target = {
+          isConnected: true,
+          getAttribute: () => null,
+          scrollIntoView: () => {},
+          getBoundingClientRect: () => ({
+            left: point.x - 5 + (bid === 17 && state.moved ? 24 : 0),
+            top: point.y - 5, width: 10, height: 10,
+          }),
+          contains: element => element === target,
+        };
+        const dom = { elementFromPoint: () => bid === 17 && state.covered ? {} : target };
+        const args = p.arguments.map(arg => {
+          if (!arg.objectId) return arg.value;
+          assert.equal(arg.objectId, "obj-15");
+          return { isConnected: true, value: state.domDraft ?? state.draft };
+        });
+        const resolvePoint = new Function("location", "document", "return " + p.functionDeclaration)(
+          { href: state.domUrl ?? state.url }, dom
+        );
+        return { result: { value: resolvePoint.apply(target, args) } };
       }
       if (method === "Input.dispatchMouseEvent") {
         state.mouseEvents.push({ type: p.type, x: p.x, y: p.y });
@@ -213,7 +236,7 @@ function createEgoMock({
             } else if (pendingDownloadResolve) {
               pendingDownloadResolve({
                 suggestedFilename: () => downloadFilename,
-                failure: async () => downloadFailure,
+                failure: async () => { if (downloadFailure instanceof Error) throw downloadFailure; return downloadFailure; },
                 cancel: async () => { state.cancelled++; },
                 delete: async () => { state.deleted++; },
                 saveAs: async (outPath) => {
@@ -235,6 +258,10 @@ function createEgoMock({
     },
     waitForEvent(event) {
       assert.equal(event, "download");
+      if (earlyDownload) return Promise.resolve({
+        suggestedFilename: () => downloadFilename,
+        saveAs: async out => { state.savedTo = out; },
+      });
       return new Promise((resolve, reject) => {
         pendingDownloadResolve = resolve;
         pendingDownloadReject = reject;
@@ -326,7 +353,7 @@ test("runEgoMusicSession handles inspect, draft, confirmSend, find, reviewExisti
   assert.equal(info.plan, "PLUS");
   assert.equal(info.ref.pid, 1); // spaceId 0 -> pid 1
   assert.equal(info.ref.window, "ego-lite-0");
-  assert.equal(info.ref.doc, "p2");
+  assert.equal(info.ref.doc, "tgt-2");
   assert.deepEqual(mock.state.claimedSpaces, ["Craft Flow"]);
   assert.ok(mock.state.keyEvents.some((e) => e.key === "Escape"));
 
@@ -408,13 +435,14 @@ test("runEgoMusicSession isolates other TaskSpaces, handles delegated/dirty/mult
   assert.match(resMulti.message, /多个 Flow Music/);
 
   const multiOne = createEgoMock({
+    url: MUSIC_URL.replace("11111111", "22222222"),
     tabs: [
       { label: "p2", targetId: "t2", title: "M1", url: MUSIC_URL, active: false },
       { label: "p3", targetId: "t3", title: "M2", url: MUSIC_URL.replace("11111111", "22222222"), active: true },
     ],
   });
   const resPick = await runEgoMusicSession({ op: "inspect" }, multiOne.env);
-  assert.equal(resPick.ref.doc, "p3");
+  assert.equal(resPick.ref.doc, "t3");
 });
 
 test("confirmSend guards hover drift, expiry before send, and post-click UNCERTAIN", async () => {
@@ -467,6 +495,43 @@ test("confirmSend guards hover drift, expiry before send, and post-click UNCERTA
   assert.equal(uncMock.state.clickedSend, 1);
 });
 
+test("Ego-lite rechecks history, DOM hit target, session and actual input after hovering Send", async () => {
+  for (const [change, expected] of [
+    [{sent: true}, "DUPLICATE"],
+    [{moved: true}, "CHANGED"],
+    [{covered: true}, "CHANGED"],
+    [{domUrl: PROJECT_URL}, "CHANGED"],
+    [{domDraft: "different draft"}, "INPUT"],
+  ]) {
+    const mock = createEgoMock({ onSendMove: state => Object.assign(state, change) });
+    const call = q => runEgoMusicSession(q, mock.env);
+    const info = await call({op:"inspect"});
+    const draft = await call({...info, op:"draft", prompt:promptText});
+    const reply = await call({...draft, op:"confirmSend", prompt:promptText,
+      approvedOnce:true, expiresAt:Date.now() + 60_000});
+    assert.equal(reply.error, expected, JSON.stringify(change));
+    assert.equal(reply.preflight, true);
+    assert.equal(mock.state.clickedSend, 0);
+    assert.equal(mock.state.mouseEvents.some(e => e.x === 170 && e.type === "mousePressed"), false);
+  }
+});
+
+test("Ego-lite refuses a recycled tab label and ambiguous workspaces", async () => {
+  const mock = createEgoMock();
+  const info = await runEgoMusicSession({op:"inspect"}, mock.env);
+  const tabs = await mock.task.tabs();
+  tabs[1].targetId = "replacement";
+  mock.task.tabs = async () => tabs;
+  const draft = await runEgoMusicSession({...info, op:"draft", prompt:promptText}, mock.env);
+  assert.equal(draft.error, "CHANGED");
+  assert.equal(mock.state.draft, "");
+  const duplicate = createEgoMock({extraSpaces:[{id:9,name:"Craft Flow",ownership:"user"}]});
+  const result = await runEgoMusicSession({op:"inspect"}, duplicate.env);
+  assert.equal(result.error, "CHANGED");
+  assert.deepEqual(duplicate.state.claimedSpaces, []);
+  assert.deepEqual(duplicate.state.usedSpaces, []);
+});
+
 test("download rejects mismatched filename, download failure, and timeout without calling saveAs", async (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cf-ego-dl-"));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -480,8 +545,8 @@ test("download rejects mismatched filename, download failure, and timeout withou
   );
   assert.equal(res1.error, "DOWNLOAD");
   assert.equal(wrongName.state.savedTo, null);
-  assert.equal(wrongName.state.cancelled, 1);
-  assert.equal(wrongName.state.deleted, 1);
+  assert.equal(wrongName.state.cancelled, 0);
+  assert.equal(wrongName.state.deleted, 0);
 
   const failed = createEgoMock({ sent: true, downloadFailure: "NETWORK_FAILED" });
   const info2 = await runEgoMusicSession({ op: "inspect" }, failed.env);
@@ -491,7 +556,23 @@ test("download rejects mismatched filename, download failure, and timeout withou
   );
   assert.equal(res2.error, "DOWNLOAD");
   assert.equal(failed.state.savedTo, null);
-  assert.equal(failed.state.deleted, 1);
+  assert.equal(failed.state.deleted, 0);
+
+  for (const options of [{earlyDownload:true}, {downloadFailure:new Error("lost status")}]) {
+    const mock = createEgoMock({sent:true, ...options});
+    const info = await runEgoMusicSession({op:"inspect"}, mock.env);
+    const refused = await runEgoMusicSession(
+      { ...info, op:"download", prompt:promptText, candidate:{id:SONG_ID, title:"Paper Boat", durationSec:1}, outputPath:outPath },
+      mock.env
+    );
+    assert.equal(refused.error, "DOWNLOAD");
+    assert.equal(mock.state.savedTo, null);
+    assert.equal(mock.state.deleted, 0);
+    assert.equal(mock.state.cancelled, 0);
+    if (options.earlyDownload) {
+      assert.equal(mock.state.mouseEvents.some(e => e.x === 840 && e.type === "mousePressed"), false);
+    }
+  }
 
   const timedOut = createEgoMock({ sent: true, downloadTimeout: true });
   const info3 = await runEgoMusicSession({ op: "inspect" }, timedOut.env);
@@ -641,4 +722,37 @@ test("openFlowMusic mentions Ego-lite Craft Flow workspace on failure", async ()
     openFlowMusic(async () => { throw new Error("boom"); }, { browser: "ego-lite" }),
     /Ego-lite 的 Craft Flow 工作区/
   );
+});
+
+
+test("Ego-lite backend cannot change during music operations, including automatic fallback", async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "cf-music-switch-"));
+  t.after(() => fs.rmSync(directory, {recursive:true,force:true}));
+  let release;
+  const music = createFlowMusic({
+    directory, verifyProject() {},
+    driver: () => new Promise(resolve => { release = resolve; }),
+  });
+  const switches = [];
+  const stub = status => ({active: () => false, support: async () => status});
+  const mux = createBrowserMultiplexer({
+    store:{read: () => "chrome", save: () => {}, hasExplicit: () => false},
+    drivers:{chrome:stub("chrome"), "ego-lite":stub("ready")},
+    switchBlocked: () => music.busy(),
+    onSwitch: backend => { switches.push(backend); music.reset(); },
+  });
+  const pending = music({action:"inspect", projectId:"project1"});
+  assert.equal(music.busy(), true);
+  await assert.rejects(mux.setBackend("ego-lite"), /待取回任务/);
+  await mux.statuses();
+  assert.equal(mux.getBackend(), "chrome");
+  assert.deepEqual(switches, []);
+  release({profile:"alice",model:"Lyria 4"});
+  const {connectionId} = await pending;
+  assert.equal(music.busy(), false);
+  await mux.statuses();
+  assert.equal(mux.getBackend(), "ego-lite");
+  assert.deepEqual(switches, ["ego-lite"]);
+  await assert.rejects(music({action:"draft", projectId:"project1", connectionId, prompt:promptText}), /失效/);
+  assert.equal(music.busy(), false);
 });

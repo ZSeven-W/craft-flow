@@ -244,7 +244,7 @@ const egoTransport = browserBackendStore ? createEgoFlowDriver() : null;
 const desktopDriver = browserBackendStore ? createBrowserMultiplexer({
   store: browserBackendStore,
   onSwitch: () => requestMusic?.reset?.(),
-  switchBlocked: () => musicMonitor.busy(),
+  switchBlocked: () => musicMonitor.busy() || requestMusic.busy(),
   drivers: {
     chrome: chromeDriver,
     edge: createMacFlow({
@@ -295,9 +295,9 @@ const requestMusic = createFlowMusic({
   driver: linuxFlow
     ? createMusicCdp({ cdp: linuxFlow })
     : browserBackendStore
-      ? async (req, signal, arm) => ((await resolveMacMusicBackend(signal)) === "ego-lite" ? egoMusicDriver : macMusicDriver)(req, signal, arm)
+      ? (req, signal, arm) => (desktopDriver.getBackend() === "ego-lite" ? egoMusicDriver : macMusicDriver)(req, signal, arm)
       : undefined,
-  directDownload: browserBackendStore ? async (signal) => (await resolveMacMusicBackend(signal)) === "ego-lite" : false,
+  directDownload: browserBackendStore ? () => desktopDriver.getBackend() === "ego-lite" : false,
   verifyProject: musicProject,
   downloads: checkDesktopDownloads,
   preflight: checkDesktopDownloads,
@@ -312,6 +312,9 @@ const requestMusic = createFlowMusic({
 });
 async function studioMusic(args,signal){
   try{
+    // Discover a fallback before acquiring the music lock. Once in flight,
+    // the same backend handles approval, send, polling and download.
+    if (browserBackendStore && args.action !== "forget") await resolveMacMusicBackend(signal);
     const result=await requestMusic(args,signal);
     tasks.note({...args,mode:"music"},result);
     return result;

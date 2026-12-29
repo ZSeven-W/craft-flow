@@ -427,7 +427,17 @@ export function musicSession(q, ui) {
     // Once the action has been attempted even an AX error can mean a click
     // was delivered. Never retry, undo it, or claim it did not happen.
     let accepted = false;
-    try { accepted = yield ui.press(ready.sender); } catch (_) { stop("UNCERTAIN"); }
+    // A CDP adapter may hover before clicking. Re-check the refreshed tree
+    // with the same history, account and text-only editor rules as above.
+    function recheckSend() {
+      const rows = page();
+      skipDuplicate(rows);
+      const current = editor(rows, false);
+      if (key(current.sender) !== key(ready.sender) || key(current.input) !== key(ready.input)) stop("CHANGED");
+      consent();
+      return current.input;
+    }
+    try { accepted = yield ui.press(ready.sender, recheckSend); } catch (_) { stop("UNCERTAIN"); }
     if (accepted !== true) stop("UNCERTAIN");
     result.sent = true;
     return result;

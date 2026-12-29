@@ -117,6 +117,28 @@ export function musicDownloadName(title, format = "mp3") {
   };
 }
 
+// Direct-save adapters write to a private temporary location. Keep the
+// size and identity checks on the same descriptor we read, and never expose
+// the temporary path if the browser reports success without saving anything.
+export function readDirectMusicOriginal(file) {
+  try {
+    const info = fs.lstatSync(file);
+    if (!regular(info) || info.size > MUSIC_LIMIT) throw new Error();
+    const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    try {
+      if (!sameFile(info, fs.fstatSync(fd))) throw new Error();
+      const buffer = Buffer.allocUnsafe(info.size);
+      for (let offset = 0; offset < buffer.length;) {
+        const n = fs.readSync(fd, buffer, offset, buffer.length - offset, offset);
+        if (!n) throw new Error();
+        offset += n;
+      }
+      if (!sameFile(info, fs.fstatSync(fd)) || !sameFile(info, fs.lstatSync(file))) throw new Error();
+      return buffer;
+    } finally { fs.closeSync(fd); }
+  } catch { throw new Error(musicUnavailable); }
+}
+
 // Only arm this when the caller can identify one exact, untruncated track title
 // and the requested download format. The caller still verifies the audio bytes.
 export function watchMusicOriginal(title, output, {signal, format = "mp3", directory = path.join(os.homedir(), "Downloads"), timeout = 60_000} = {}) {

@@ -82,15 +82,7 @@ export async function runEgoMusicSession(q, env) {
   const MUSIC_DIRTY_QUERY_RE = /^https:\/\/www\.flowmusic\.app\/session\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/?\?.+$/i;
   const MUSIC_HOST = "https://www.flowmusic.app/";
   const PROFILE_LABEL_RE = /^(?:Profile|个人资料|個人資料)$/i;
-  const CHAT_LABEL_RE = /^(?:Chat message|聊天消息|聊天訊息)$/i;
   const SEND_LABEL_RE = /^(?:Send message|发送消息|傳送訊息)$/i;
-  const REPEAT_LABEL_RE = /^Make another with your last prompt$/i;
-  const ADD_LABEL_RE = /^(?:Add audio or image|添加音频或图片|新增音訊或圖片)$/i;
-  const VOICE_LABEL_RE = /^(?:Voice mode|语音模式|語音模式)$/i;
-  const REMOVE_ATTACH_RE = /^(?:Remove (?:attachment|audio|image|file)|移除(?:附件|音频|图片|文件))/i;
-  const GRANT_LABEL_RE = /^(?:Grant access|授予访问权限|授予存取權)$/i;
-  const PENDING_BTN_RE = /^(?:Stop (?:generating|generation|response|streaming)|Cancel (?:generation|upload)|Generating[.…]*|Sending[.…]*|停止生成|取消生成|生成中[.…]*|发送中[.…]*)$/i;
-  const PROFILE_HREF_RE = /^https:\/\/www\.flowmusic\.app\/([a-z0-9_][a-z0-9_.-]{0,63})\/?$/i;
 
   function isValidMusicUrl(url) {
     return typeof url === "string" && MUSIC_SESSION_RE.test(url) && (!url.includes("?") || url.endsWith("?t=true"));
@@ -359,85 +351,63 @@ export async function runEgoMusicSession(q, env) {
     return { songDomIds, announcerDomIds };
   }
 
-  async function resolveClickPoint(page, backendNodeId, timeoutMs, sendGuard) {
-    const stepTimeout = () => {
-      if (typeof sendGuard?.remainingMs === "function") {
-        return Math.min(timeoutMs, sendGuard.remainingMs());
-      }
-      return timeoutMs;
-    };
-    const resolved = await page.cdp("DOM.resolveNode", { backendNodeId }, cdpTimeout(stepTimeout()));
-    const objectId = resolved?.object?.objectId;
-    if (!objectId) return null;
-    const guardCheck = sendGuard
-      ? `
-        if (typeof location === "object" && location && location.href !== ${JSON.stringify(sendGuard.url)}) {
-          return { mismatch: "CHANGED" };
-        }
-        if (typeof document === "object" && document && typeof document.querySelectorAll === "function") {
-          const expectedPrompt = ${JSON.stringify(sendGuard.prompt)};
-          const chatLabelRe = /^(?:Chat message|聊天消息|聊天訊息)$/i;
-          const allAreas = Array.from(document.querySelectorAll("textarea")).filter(
-            (el) => el && el.isConnected && el.getAttribute?.("aria-hidden") !== "true"
-          );
-          const editableAreas = allAreas.filter((el) => !el.disabled && !el.readOnly);
-          const areas = editableAreas.length ? editableAreas : allAreas;
-          let field = null;
-          if (areas.length === 1) {
-            field = areas[0];
-          } else if (areas.length > 1) {
-            const labeled = areas.filter((el) => chatLabelRe.test(String(el.getAttribute?.("aria-label") || el.getAttribute?.("placeholder") || "")));
-            if (labeled.length === 1) field = labeled[0];
-            else {
-              const form = this.closest?.("form");
-              const inForm = form ? areas.filter((el) => form.contains(el)) : [];
-              if (inForm.length === 1) field = inForm[0];
-            }
-          }
-          if (field) {
-            if (field.disabled || field.readOnly || String(field.value || "") !== expectedPrompt) {
-              return { mismatch: "INPUT" };
-            }
-          } else if (areas.length > 1) {
-            return { mismatch: "INPUT" };
-          } else {
-            const editables = Array.from(document.querySelectorAll('[contenteditable="true"]')).filter(
-              (el) => el && el.isConnected && el.getAttribute?.("aria-hidden") !== "true"
-            );
-            if (editables.length === 1 && String(editables[0].textContent || "") !== expectedPrompt) {
-              return { mismatch: "INPUT" };
-            }
-          }
-        }
-      `
-      : "";
+  // Resolve the exact AX-selected input rather than guessing which textarea
+  // belongs to the sender. Hit-test again after hover without scrolling.
+  async function resolveClickPoint(page, node, url, expected, input, budget = () => 5000) {
+    const objects = [];
+    const stepTimeout = () => cdpTimeout(Math.min(5000, budget()));
+    async function resolve(element) {
+      const backendNodeId = element?.backendDOMNodeId;
+      if (!Number.isInteger(backendNodeId)) reject("CHANGED");
+      const resolved = await page.cdp("DOM.resolveNode", { backendNodeId }, stepTimeout());
+      const objectId = resolved?.object?.objectId;
+      if (!objectId) reject("CHANGED");
+      objects.push(objectId);
+      return objectId;
+    }
     try {
+      const objectId = await resolve(node);
+      const args = [{value: url}, {value: expected || null}];
+      if (input) args.push({objectId: await resolve(input)}, {value: q.prompt});
       const reply = await page.cdp(
         "Runtime.callFunctionOn",
         {
-          objectId,
-          functionDeclaration: `function() {
-            if (!this || !this.isConnected || this.disabled || this.getAttribute?.("aria-disabled") === "true") return null;
-            ${guardCheck}
-            this.scrollIntoView?.({ block: "center", inline: "center" });
-            const r = this.getBoundingClientRect?.();
+          objectId, arguments: args,
+          functionDeclaration: `function(url, expected, input, prompt) {
+            if (location.href !== url || !this.isConnected || this.disabled ||
+                this.getAttribute("aria-disabled") === "true") return null;
+            if (input) {
+              const text = input.isContentEditable ? input.textContent : input.value;
+              if (!input.isConnected || input.disabled || input.readOnly || text !== prompt)
+                return { mismatch: "INPUT" };
+            }
+            if (!expected) this.scrollIntoView({ block: "center", inline: "center" });
+            const r = this.getBoundingClientRect();
             if (!r || r.width <= 0 || r.height <= 0) return null;
-            return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+            const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);
+            if (expected && (x !== expected.x || y !== expected.y)) return null;
+            const target = document.elementFromPoint(x, y);
+            if (!target || !this.contains(target)) return null;
+            return {x, y};
           }`,
           returnByValue: true,
         },
-        cdpTimeout(stepTimeout())
+        stepTimeout()
       );
       const val = reply?.result?.value;
-      if (val && typeof val === "object" && typeof val.mismatch === "string") return val;
-      if (!val || !Number.isFinite(val.x) || !Number.isFinite(val.y)) return null;
+      if (val?.mismatch === "INPUT") reject("INPUT");
+      if (!Number.isFinite(val?.x) || !Number.isFinite(val?.y) ||
+          (expected && (expected.x !== val.x || expected.y !== val.y))) reject("CHANGED");
       return val;
     } finally {
-      await page.cdp("Runtime.releaseObject", { objectId }, cdpTimeout(2_000)).catch(() => {});
+      // Do not wait on remote cleanup between the final hit test and click.
+      for (const objectId of objects) {
+        page.cdp("Runtime.releaseObject", { objectId }, cdpTimeout(2000)).catch(() => {});
+      }
     }
   }
 
-  async function setTextareaDraft(page, backendNodeId, text) {
+  async function setTextareaDraft(page, backendNodeId, text, url) {
     const resolved = await page.cdp("DOM.resolveNode", { backendNodeId }, cdpTimeout(5_000));
     const objectId = resolved?.object?.objectId;
     if (!objectId) return false;
@@ -446,10 +416,10 @@ export async function runEgoMusicSession(q, env) {
         "Runtime.callFunctionOn",
         {
           objectId,
-          arguments: [{ value: text }],
-          functionDeclaration: `function(nextValue) {
+          arguments: [{ value: text }, { value: url }],
+          functionDeclaration: `function(nextValue, url) {
             const el = this;
-            if (!el || !el.isConnected || el.disabled || el.readOnly) return false;
+            if (location.href !== url || !el || !el.isConnected || el.disabled || el.readOnly) return false;
             const tag = (el.tagName || "").toUpperCase();
             if (tag === "TEXTAREA" || tag === "INPUT") {
               if (String(el.value || "") !== "") return false;
@@ -484,10 +454,14 @@ export async function runEgoMusicSession(q, env) {
   let attempted = false;
   let armed = false;
   let dlPromise = null;
+  let downloadClicked = false;
+  let downloadFailed = false;
 
   try {
     const spaces = await listTaskSpaces();
-    const entry = spaces.find((s) => s && s.name === spaceName);
+    const selected = spaces.filter((s) => s && s.name === spaceName);
+    if (selected.length > 1) reject("CHANGED");
+    const entry = selected[0];
     if (!entry) {
       if (q.ref) reject("CHANGED");
       if (hasFlowMusicInOtherSpaces(spaces)) {
@@ -517,7 +491,9 @@ export async function runEgoMusicSession(q, env) {
         ? task.spaceId
         : Number.isInteger(task?.id)
           ? task.id
-          : 0;
+          : null;
+    if (!Number.isSafeInteger(spaceId) || spaceId < 0 ||
+        (task?.spaceId != null && task.spaceId !== spaceId)) reject("CHANGED");
     const refPid = spaceId + 1;
     const refWindow = "ego-lite-" + spaceId;
 
@@ -525,7 +501,7 @@ export async function runEgoMusicSession(q, env) {
     let tab;
     if (q.ref) {
       if (q.ref.window !== refWindow || q.ref.pid !== refPid) reject("CHANGED");
-      tab = tabs.find((t) => (t.label || t.targetId) === q.ref.doc);
+      tab = tabs.find((t) => (t.targetId || t.label) === q.ref.doc);
       if (!tab || tab.url !== q.ref.url || !isValidMusicUrl(tab.url)) reject("CHANGED");
     } else {
       const matches = tabs.filter((t) => isValidMusicUrl(t.url));
@@ -549,20 +525,20 @@ export async function runEgoMusicSession(q, env) {
         );
       }
       if (matches.length > 1) {
-        const active = matches.find((t) => t.active);
-        if (!active) {
+        const active = matches.filter((t) => t.active);
+        if (active.length !== 1) {
           rejectDetailed(
             "CONNECT",
             "在 Ego-lite 的 Craft Flow 工作区检测到多个 Flow Music 对话标签页。请选中目标对话标签页或只保留一个，再重新连接。"
           );
         }
-        tab = active;
+        tab = active[0];
       } else {
         tab = matches[0];
       }
     }
 
-    const docId = tab.label || tab.targetId;
+    const docId = tab.targetId || tab.label;
     if (!docId) reject(q.ref ? "CHANGED" : "CONNECT");
     const page = tab.page || (tab.label ? task.page(tab.label) : null);
     if (!page) reject(q.ref ? "CHANGED" : "CONNECT");
@@ -583,12 +559,12 @@ export async function runEgoMusicSession(q, env) {
       if (!includeSongs) {
         markers = await collectMusicDomMarkers(page, Math.min(3_000, timeoutMs), false, remainingMs);
         liveTabs = await task.tabs();
-        const current = liveTabs.find((t) => (t.label || t.targetId) === docId);
+        const current = liveTabs.find((t) => (t.targetId || t.label) === docId);
         if (!current || current.url !== ref.url) reject("CHANGED");
         axRes = await page.cdp("Accessibility.getFullAXTree", {}, cdpTimeout(budget(timeoutMs)));
       } else {
         liveTabs = await task.tabs();
-        const current = liveTabs.find((t) => (t.label || t.targetId) === docId);
+        const current = liveTabs.find((t) => (t.targetId || t.label) === docId);
         if (!current || current.url !== ref.url) reject("CHANGED");
         [axRes, markers] = await Promise.all([
           page.cdp("Accessibility.getFullAXTree", {}, cdpTimeout(budget(timeoutMs))),
@@ -596,7 +572,7 @@ export async function runEgoMusicSession(q, env) {
         ]);
       }
 
-      const currentUrl = liveTabs.find((t) => (t.label || t.targetId) === docId)?.url || "";
+      const currentUrl = liveTabs.find((t) => (t.targetId || t.label) === docId)?.url || "";
       const built = buildMusicAxTree(axRes?.nodes, docId, currentUrl, markers.songDomIds, markers.announcerDomIds);
       if (!doc) {
         doc = built.doc;
@@ -633,119 +609,16 @@ export async function runEgoMusicSession(q, env) {
       return remaining;
     }
 
-    function verifyLiveSendState(expectedNode) {
-      remainingSendMs();
-      const fresh = live(expectedNode);
-      if (
-        !fresh ||
-        fresh.AXEnabled !== true ||
-        fresh.name !== expectedNode.name ||
-        fresh.AXRole !== "AXButton" ||
-        !SEND_LABEL_RE.test(fresh.name) ||
-        fresh.backendDOMNodeId !== expectedNode.backendDOMNodeId
-      ) {
-        rejectBeforeSend("CHANGED");
+    async function dispatchClick(pt, isSend, isDownload = false) {
+      if (isSend) {
+        remainingSendMs();
+        attempted = true;
       }
-      if (doc?.url !== ref.url) rejectBeforeSend("CHANGED");
-      if (doc?.AXBusy === true || doc?.AXElementBusy === true) rejectBeforeSend("PENDING");
-
-      const rows = [];
-      let count = 0;
-      function walk(e, depth, parent, outer, trail) {
-        if (++count > 2400 || depth > 54) rejectBeforeSend("PAGE");
-        const role = e.AXRole;
-        if (!role || role === "AXProgressIndicator" || role === "AXBusyIndicator") {
-          rejectBeforeSend("PENDING");
-        }
-        if (["AXWebArea", "AXStaticText", "AXImage", "AXTextField", "AXToolbar"].includes(role)) return;
-        if (e.AXElementBusy === true || e.AXBusy === true) rejectBeforeSend("PENDING");
-        const panel =
-          ["AXDialog", "AXSheet", "AXMenu", "AXPopover", "AXAlert"].includes(role) ||
-          (role === "AXGroup" && (["AXApplicationDialog", "AXApplicationAlertDialog"].includes(e.AXSubrole) || e.AXModal === true));
-        if (panel) rejectBeforeSend("MENU");
-        if (["AXLink", "AXButton", "AXPopUpButton", "AXComboBox", "AXTextArea", "AXMenuItem"].includes(role)) {
-          rows.push({ e, role, label: e.name || "", parent, outer, path: trail });
-          if (role !== "AXMenuItem") return;
-        }
-        const next = trail.concat([e]);
-        for (const c of e.children || []) walk(c, depth + 1, e, parent, next);
+      if (isDownload) {
+        if (!armed || downloadFailed) reject("DOWNLOAD");
+        downloadClicked = true;
       }
-      for (const c of doc.children || []) walk(c, 0, doc, null, [doc]);
-
-      const findRows = (roles, re) => rows.filter((r) => roles.includes(r.role) && re.test(r.label));
-      const buttons = (re) => findRows(["AXButton", "AXPopUpButton"], re);
-
-      if (buttons(PENDING_BTN_RE).length) rejectBeforeSend("PENDING");
-      const profiles = findRows(["AXLink"], PROFILE_LABEL_RE);
-      if (profiles.length !== 1) rejectBeforeSend("CHANGED");
-      const profileMatch = PROFILE_HREF_RE.exec(profiles[0].e.url || "");
-      if (!profileMatch || profileMatch[1] !== q.profile) rejectBeforeSend("CHANGED");
-      if (buttons(GRANT_LABEL_RE).length !== Number(q.grantPending)) rejectBeforeSend("CHANGED");
-      if (buttons(REPEAT_LABEL_RE).length) rejectBeforeSend("INPUT");
-
-      const chats = findRows(["AXTextArea"], CHAT_LABEL_RE);
-      if (chats.length !== 1) rejectBeforeSend("INPUT");
-      const field = chats[0];
-      const input = field.e;
-      if (input.AXEnabled !== true || input.AXValue !== q.prompt) rejectBeforeSend("INPUT");
-
-      const sends = buttons(SEND_LABEL_RE);
-      if (sends.length !== 1 || sends[0].e.id !== fresh.id || sends[0].e.backendDOMNodeId !== fresh.backendDOMNodeId) {
-        rejectBeforeSend("CHANGED");
-      }
-
-      const wrapped =
-        field.parent?.AXRole === "AXGroup" &&
-        (field.parent.children || []).length === 1 &&
-        field.parent.children[0].id === input.id &&
-        field.outer?.AXRole === "AXGroup" &&
-        (field.outer.children || []).some((e) => e.id === fresh.id);
-      const box = wrapped ? field.outer : field.parent;
-      const outer = wrapped ? field.path[field.path.length - 3] : field.outer;
-      if (box?.AXRole !== "AXGroup") rejectBeforeSend("ATTACHMENT");
-      if (outer && outer.AXRole === "AXGroup") {
-        const other = (outer.children || []).filter((e) => e.id !== box.id);
-        if (other.length > 1 || other.some((e) => e.AXRole !== "AXButton" || (e.name || ""))) {
-          rejectBeforeSend("ATTACHMENT");
-        }
-      }
-      const audios = findRows(["AXPopUpButton"], ADD_LABEL_RE);
-      if (audios.length !== 1) rejectBeforeSend("ATTACHMENT");
-      const audio = audios[0].e;
-      const speech = findRows(["AXButton"], VOICE_LABEL_RE);
-      if (speech.length > 1 || audio.AXExpanded !== false || buttons(REMOVE_ATTACH_RE).length) {
-        rejectBeforeSend("ATTACHMENT");
-      }
-      const known = [wrapped ? field.parent : input, audio, fresh].concat(speech.map((r) => r.e)).map((e) => e.id);
-      const actual = (box.children || []).map((e) => e.id);
-      if (
-        known.length !== actual.length ||
-        known.some((k) => actual.filter((n) => n === k).length !== 1) ||
-        (input.children || []).some((e) => e.AXRole !== "AXStaticText")
-      ) {
-        rejectBeforeSend("ATTACHMENT");
-      }
-      return fresh;
-    }
-
-    async function dispatchClick(pt, isSend) {
       try {
-        if (isSend) {
-          remainingSendMs();
-          attempted = true;
-          await page.cdp(
-            "Input.dispatchMouseEvent",
-            { type: "mousePressed", x: pt.x, y: pt.y, button: "left", buttons: 1, clickCount: 1 },
-            cdpTimeout(5_000)
-          );
-          await page.cdp(
-            "Input.dispatchMouseEvent",
-            { type: "mouseReleased", x: pt.x, y: pt.y, button: "left", buttons: 0, clickCount: 1 },
-            cdpTimeout(5_000)
-          );
-          return;
-        }
-        await page.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: pt.x, y: pt.y }, cdpTimeout(5_000));
         await page.cdp(
           "Input.dispatchMouseEvent",
           { type: "mousePressed", x: pt.x, y: pt.y, button: "left", buttons: 1, clickCount: 1 },
@@ -756,8 +629,7 @@ export async function runEgoMusicSession(q, env) {
           { type: "mouseReleased", x: pt.x, y: pt.y, button: "left", buttons: 0, clickCount: 1 },
           cdpTimeout(5_000)
         );
-      } catch (err) {
-        if (isSend && !attempted) throw err;
+      } catch {
         reject(isSend ? "UNCERTAIN" : "CONTROL");
       }
     }
@@ -773,24 +645,16 @@ export async function runEgoMusicSession(q, env) {
       return true;
     }
 
-    async function press(node) {
+    async function press(node, recheckSend) {
       const fresh = assertLiveTarget(node);
       const isSend = SEND_LABEL_RE.test(fresh.name);
       if (isSend) {
         if (attempted || q.op !== "confirmSend" || q.approvedOnce !== true) {
           rejectBeforeSend("APPROVAL");
         }
-        verifyLiveSendState(fresh);
+        if (typeof recheckSend !== "function") rejectBeforeSend("APPROVAL");
         try {
-          const pt = await resolveClickPoint(
-            page,
-            fresh.backendDOMNodeId,
-            Math.min(5_000, remainingSendMs()),
-            { url: ref.url, prompt: q.prompt, remainingMs: remainingSendMs }
-          );
-          remainingSendMs();
-          if (pt?.mismatch) rejectBeforeSend(pt.mismatch);
-          if (!pt) rejectBeforeSend("INPUT");
+          const pt = await resolveClickPoint(page, fresh, ref.url, null, recheckSend(), remainingSendMs);
           await page.cdp(
             "Input.dispatchMouseEvent",
             { type: "mouseMoved", x: pt.x, y: pt.y },
@@ -802,8 +666,8 @@ export async function runEgoMusicSession(q, env) {
             includeSongs: false,
             remainingMs: remainingSendMs,
           });
-          verifyLiveSendState(fresh);
-          remainingSendMs();
+          const input = recheckSend();
+          await resolveClickPoint(page, assertLiveTarget(fresh), ref.url, pt, input, remainingSendMs);
           await dispatchClick(pt, true);
           return true;
         } catch (err) {
@@ -822,21 +686,22 @@ export async function runEgoMusicSession(q, env) {
           rejectBeforeSend("PAGE");
         }
       }
-      if (isMp3MenuTarget(fresh) && !armed) reject("DOWNLOAD");
-      const pt = await resolveClickPoint(page, fresh.backendDOMNodeId, 5_000, null);
-      if (!pt) reject("CONTROL");
-      await dispatchClick(pt, false);
+      const mp3 = isMp3MenuTarget(fresh);
+      if (mp3 && !armed) reject("DOWNLOAD");
+      return clickControl(fresh, false, mp3);
+    }
+
+    async function clickControl(fresh, expandMenu, mp3) {
+      const pt = await resolveClickPoint(page, fresh, ref.url);
+      await page.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: pt.x, y: pt.y }, cdpTimeout(5_000));
+      if (expandMenu) await sleep(60);
+      await resolveClickPoint(page, fresh, ref.url, pt);
+      await dispatchClick(pt, false, mp3);
       return true;
     }
 
     async function expand(node) {
-      const fresh = assertLiveTarget(node);
-      const pt = await resolveClickPoint(page, fresh.backendDOMNodeId, 5_000, null);
-      if (!pt) reject("DOWNLOAD");
-      await page.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: pt.x, y: pt.y }, cdpTimeout(5_000));
-      await sleep(60);
-      await dispatchClick(pt, false);
-      return true;
+      return clickControl(assertLiveTarget(node), true, false);
     }
 
     async function cancelMenu() {
@@ -856,7 +721,7 @@ export async function runEgoMusicSession(q, env) {
     async function setDraft(node, text) {
       const fresh = assertLiveTarget(node);
       if (fresh.AXRole !== "AXTextArea") reject("INPUT");
-      return await setTextareaDraft(page, fresh.backendDOMNodeId, text);
+      return await setTextareaDraft(page, fresh.backendDOMNodeId, text, ref.url);
     }
 
     const sessionResult = await runSession(q, {
@@ -891,8 +756,11 @@ export async function runEgoMusicSession(q, env) {
       setDraft,
       beforeDownload: async () => {
         if (armed || q.op !== "download" || typeof q.outputPath !== "string" || !q.outputPath) reject("DOWNLOAD");
-        dlPromise = page.waitForEvent("download", { timeout: 60_000 });
-        dlPromise.catch(() => {});
+        dlPromise = page.waitForEvent("download", { timeout: 60_000 }).then(dl => {
+          if (!downloadClicked) reject("DOWNLOAD");
+          return dl;
+        });
+        dlPromise.catch(() => { downloadFailed = true; });
         armed = true;
         await refresh();
         return true;
@@ -911,16 +779,14 @@ export async function runEgoMusicSession(q, env) {
         }
         reject("DOWNLOAD");
       }
-      const failure = dl && typeof dl.failure === "function" ? await dl.failure().catch(() => null) : null;
-      if (failure) {
-        try { await dl.delete?.(); } catch {}
-        reject("DOWNLOAD");
-      }
+      // A concurrent user download can satisfy a page-wide listener.
+      // Never cancel or delete a download that may belong to the user.
       const filename = String(dl?.suggestedFilename?.() || "");
-      if (!matchesMusicFilename(q.candidate?.title, filename)) {
-        try { await dl?.cancel?.(); } catch {}
-        try { await dl?.delete?.(); } catch {}
-        reject("DOWNLOAD");
+      if (!matchesMusicFilename(q.candidate?.title, filename)) reject("DOWNLOAD");
+      if (typeof dl.failure === "function") {
+        try {
+          if (await dl.failure()) reject("DOWNLOAD");
+        } catch { reject("DOWNLOAD"); }
       }
       await dl.saveAs(q.outputPath);
       return { ...sessionResult, downloaded: true, savedDirect: true, filename };
