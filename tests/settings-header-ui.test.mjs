@@ -14,7 +14,7 @@ const stylesSource = fs.readFileSync(stylesPath, "utf8");
 const bundle = buildSync({
   stdin: {
     contents: [
-      'export { renderSettingsHeaderControls, bindSettingsHeaderControls, applySettingsModalScroll } from "./settings-header";',
+      'export { renderSettingsHeaderControls, bindSettingsHeaderControls, openSettingsModalState, applySettingsModalScroll } from "./settings-header";',
       'export { updatePanel } from "./plugin-update";',
       'export { initLocale, t } from "./i18n";',
     ].join("\n"),
@@ -176,6 +176,142 @@ test("bindSettingsHeaderControls and applySettingsModalScroll handle one-shot AP
   // Subsequent re-render must NOT scroll again.
   assert.equal(mod.applySettingsModalScroll(activeModal, doc), false);
   assert.equal(scrolled.length, 1);
+});
+
+test("openSettingsModalState preserves API deep link when project picker is open and click bubbles", () => {
+  const listeners = new Map();
+  const scrolled = [];
+  let currentApiEl = null;
+  let projectMenuOpen = true;
+  let activeModal = null;
+  let renderCount = 0;
+  let renderModalCount = 0;
+  let bindModalEventsCount = 0;
+
+  const doc = {
+    getElementById(id) {
+      if (id === "cf-settings-api") return currentApiEl;
+      return {
+        addEventListener: (type, fn) => {
+          if (type === "click") listeners.set(id, fn);
+        },
+      };
+    },
+  };
+  const mod = loadModules("en", doc);
+
+  function renderModal() {
+    renderModalCount += 1;
+    // Mirror real app.ts: each renderModal() mounts a fresh #cf-settings-api element and invokes applySettingsModalScroll.
+    currentApiEl =
+      activeModal?.kind === "settings"
+        ? {
+            scrolled: [],
+            scrollIntoView(opts) {
+              this.scrolled.push({ ...opts });
+              scrolled.push({ ...opts });
+            },
+          }
+        : null;
+    mod.applySettingsModalScroll(activeModal, doc);
+  }
+  function bindModalEvents() {
+    bindModalEventsCount += 1;
+  }
+  function render() {
+    renderCount += 1;
+    renderModal();
+    bindModalEvents();
+  }
+  function openSettings(section) {
+    mod.openSettingsModalState({
+      section,
+      projectMenuOpen,
+      setProjectMenuOpen: (open) => {
+        projectMenuOpen = open;
+      },
+      setModal: (modal) => {
+        activeModal = modal;
+      },
+      render,
+      renderModal,
+      bindModalEvents,
+    });
+  }
+  function simulateHeaderClick(id) {
+    listeners.get(id)();
+    // Simulated window bubble listener from app.ts (outside .cf-project-picker).
+    if (projectMenuOpen) {
+      projectMenuOpen = false;
+      render();
+    }
+  }
+
+  mod.bindSettingsHeaderControls({ doc, openSettings });
+
+  // #btn-api-settings with open project picker: closes picker in a single render,
+  // bubble listener does not trigger a second render, and the final mounted #cf-settings-api scrolls once.
+  const bindBeforeOpenApi = bindModalEventsCount;
+  simulateHeaderClick("btn-api-settings");
+  assert.equal(projectMenuOpen, false);
+  assert.equal(renderCount, 1);
+  assert.equal(bindModalEventsCount, bindBeforeOpenApi + 1);
+  assert.deepEqual(currentApiEl.scrolled, [{ block: "start" }]);
+  assert.deepEqual(scrolled, [{ block: "start" }]);
+  assert.equal("section" in activeModal, false);
+
+  // Subsequent unrelated render replaces #cf-settings-api and must NOT re-scroll.
+  render();
+  assert.equal(renderCount, 2);
+  assert.deepEqual(currentApiEl.scrolled, []);
+  assert.equal(scrolled.length, 1);
+
+  // #btn-studio-settings with open project picker: closes picker cleanly, no scroll.
+  projectMenuOpen = true;
+  activeModal = null;
+  currentApiEl = null;
+  simulateHeaderClick("btn-studio-settings");
+  assert.equal(projectMenuOpen, false);
+  assert.equal(renderCount, 3);
+  assert.deepEqual({ ...activeModal }, { kind: "settings" });
+  assert.deepEqual(currentApiEl.scrolled, []);
+  assert.equal(scrolled.length, 1);
+
+  // If #cf-settings-api is not mounted yet, applySettingsModalScroll returns false and preserves modal.section.
+  const pendingModal = { kind: "settings", section: "api" };
+  currentApiEl = null;
+  assert.equal(mod.applySettingsModalScroll(pendingModal, doc), false);
+  assert.equal(pendingModal.section, "api");
+  assert.equal(scrolled.length, 1);
+
+  // Once #cf-settings-api mounts, applySettingsModalScroll scrolls once and consumes modal.section.
+  currentApiEl = {
+    scrolled: [],
+    scrollIntoView(opts) {
+      this.scrolled.push({ ...opts });
+      scrolled.push({ ...opts });
+    },
+  };
+  assert.equal(mod.applySettingsModalScroll(pendingModal, doc), true);
+  assert.deepEqual(currentApiEl.scrolled, [{ block: "start" }]);
+  assert.deepEqual(scrolled, [{ block: "start" }, { block: "start" }]);
+  assert.equal("section" in pendingModal, false);
+
+  // With projectMenuOpen = false, openSettingsModalState calls renderModal() then bindModalEvents() directly (no full render()).
+  projectMenuOpen = false;
+  activeModal = null;
+  currentApiEl = null;
+  const rendersBeforeClosed = renderCount;
+  const renderModalsBeforeClosed = renderModalCount;
+  const bindsBeforeClosed = bindModalEventsCount;
+  const scrollsBeforeClosed = scrolled.length;
+  simulateHeaderClick("btn-api-settings");
+  assert.equal(renderCount, rendersBeforeClosed);
+  assert.equal(renderModalCount, renderModalsBeforeClosed + 1);
+  assert.equal(bindModalEventsCount, bindsBeforeClosed + 1);
+  assert.deepEqual(currentApiEl.scrolled, [{ block: "start" }]);
+  assert.equal(scrolled.length, scrollsBeforeClosed + 1);
+  assert.equal("section" in activeModal, false);
 });
 
 test("built dist/app.html contains single #cf-update-badge and responsive 680px wrap rule", () => {

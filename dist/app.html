@@ -31313,10 +31313,22 @@ container holding the app. Specify either width or maxWidth, and either height o
       opts.openSettings("api");
     });
   }
+  function openSettingsModalState(opts) {
+    opts.setModal(opts.section ? { kind: "settings", section: opts.section } : { kind: "settings" });
+    if (opts.projectMenuOpen) {
+      opts.setProjectMenuOpen(false);
+      opts.render();
+      return;
+    }
+    opts.renderModal();
+    opts.bindModalEvents();
+  }
   function applySettingsModalScroll(modal, doc) {
     if (modal?.kind === "settings" && modal.section === "api") {
+      const target = doc.getElementById("cf-settings-api");
+      if (!target) return false;
       delete modal.section;
-      doc.getElementById("cf-settings-api")?.scrollIntoView({ block: "start" });
+      target.scrollIntoView({ block: "start" });
       return true;
     }
     return false;
@@ -36910,6 +36922,21 @@ ${t("\u8BF7\u57FA\u4E8E\u6211\u5728 Craft Flow \u91CC\u9009\u4E2D\u7684\u5F53\u5
       showToast(err?.message || t("\u53D1\u9001\u7ED9 Agent \u5931\u8D25", "Failed to send to Agent"), "error");
     }
   }
+  function openSettingsModal(section) {
+    openSettingsModalState({
+      section,
+      projectMenuOpen: state.projectMenuOpen,
+      setProjectMenuOpen: (open2) => {
+        state.projectMenuOpen = open2;
+      },
+      setModal: (modal) => {
+        state.modal = modal;
+      },
+      render,
+      renderModal,
+      bindModalEvents
+    });
+  }
   function getPanelHost() {
     return {
       state,
@@ -36940,11 +36967,7 @@ ${t("\u8BF7\u57FA\u4E8E\u6211\u5728 Craft Flow \u91CC\u9009\u4E2D\u7684\u5F53\u5
         renderModal();
         bindModalEvents();
       },
-      openSettingsModal: (section) => {
-        state.modal = section ? { kind: "settings", section } : { kind: "settings" };
-        renderModal();
-        bindModalEvents();
-      },
+      openSettingsModal,
       openConfirmModal: (opts) => {
         state.modal = {
           kind: "confirm",
@@ -38677,11 +38700,7 @@ ${t("\u8BF7\u57FA\u4E8E\u6211\u5728 Craft Flow \u91CC\u9009\u4E2D\u7684\u5F53\u5
     });
     bindSettingsHeaderControls({
       doc: document,
-      openSettings: (section) => {
-        state.modal = section ? { kind: "settings", section } : { kind: "settings" };
-        renderModal();
-        bindModalEvents();
-      }
+      openSettings: openSettingsModal
     });
     document.getElementById("btn-header-export")?.addEventListener("click", () => {
       state.modal = { kind: "export" };

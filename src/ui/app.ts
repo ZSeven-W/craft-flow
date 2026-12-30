@@ -7,7 +7,9 @@ import { updatePanel } from "./plugin-update";
 import {
   applySettingsModalScroll,
   bindSettingsHeaderControls,
+  openSettingsModalState,
   renderSettingsHeaderControls,
+  type SettingsModalSection,
 } from "./settings-header";
 import { assembleAudioPreview, MAX_AUDIO_PREVIEW_BYTES } from "../audio-preview.mjs";
 import { accountControls, googleIcon } from "./google-account";
@@ -3119,6 +3121,22 @@ async function sendToAgentNow() {
 // Rendering
 // ============================================================================
 
+function openSettingsModal(section?: SettingsModalSection) {
+  openSettingsModalState({
+    section,
+    projectMenuOpen: state.projectMenuOpen,
+    setProjectMenuOpen: (open) => {
+      state.projectMenuOpen = open;
+    },
+    setModal: (modal) => {
+      state.modal = modal;
+    },
+    render,
+    renderModal,
+    bindModalEvents,
+  });
+}
+
 function getPanelHost(): PanelHost {
   return {
     state,
@@ -3149,11 +3167,7 @@ function getPanelHost(): PanelHost {
       renderModal();
       bindModalEvents();
     },
-    openSettingsModal: (section?: "api") => {
-      state.modal = section ? { kind: "settings", section } : { kind: "settings" };
-      renderModal();
-      bindModalEvents();
-    },
+    openSettingsModal,
     openConfirmModal: (opts) => {
       state.modal = {
         kind: "confirm",
@@ -5201,11 +5215,7 @@ function bindEvents() {
 
   bindSettingsHeaderControls({
     doc: document,
-    openSettings: (section) => {
-      state.modal = section ? { kind: "settings", section } : { kind: "settings" };
-      renderModal();
-      bindModalEvents();
-    },
+    openSettings: openSettingsModal,
   });
 
   document.getElementById("btn-header-export")?.addEventListener("click", () => {

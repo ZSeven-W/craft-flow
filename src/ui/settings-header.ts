@@ -41,13 +41,34 @@ export function bindSettingsHeaderControls(opts: {
   });
 }
 
+export function openSettingsModalState(opts: {
+  section?: SettingsModalSection;
+  projectMenuOpen: boolean;
+  setProjectMenuOpen: (open: boolean) => void;
+  setModal: (modal: { kind: "settings"; section?: SettingsModalSection }) => void;
+  render: () => void;
+  renderModal: () => void;
+  bindModalEvents: () => void;
+}): void {
+  opts.setModal(opts.section ? { kind: "settings", section: opts.section } : { kind: "settings" });
+  if (opts.projectMenuOpen) {
+    opts.setProjectMenuOpen(false);
+    opts.render();
+    return;
+  }
+  opts.renderModal();
+  opts.bindModalEvents();
+}
+
 export function applySettingsModalScroll(
   modal: { kind: string; section?: SettingsModalSection } | null | undefined,
   doc: Pick<Document, "getElementById">
 ): boolean {
   if (modal?.kind === "settings" && modal.section === "api") {
+    const target = doc.getElementById("cf-settings-api");
+    if (!target) return false;
     delete modal.section;
-    doc.getElementById("cf-settings-api")?.scrollIntoView({ block: "start" });
+    target.scrollIntoView({ block: "start" });
     return true;
   }
   return false;
