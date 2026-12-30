@@ -956,6 +956,16 @@ function scanRoot(rootDir, source, wfState) {
           .concat(Array.isArray(raw.preSteps) ? raw.preSteps : [])
           .some((s) => s?.action && !s.action.startsWith("compositor.") && !s.action.startsWith("timeline."));
 
+      const safeAuthorUrl = (() => {
+        if (typeof raw.authorUrl !== "string" || !raw.authorUrl.trim()) return "";
+        try {
+          const u = new URL(raw.authorUrl.trim());
+          return u.protocol === "https:" ? u.toString() : "";
+        } catch {
+          return "";
+        }
+      })();
+
       out.push({
         id,
         schemaVersion: Number(raw.schemaVersion) || 1,
@@ -964,9 +974,14 @@ function scanRoot(rootDir, source, wfState) {
         badge: String(raw.badge || (runtime === "script" ? "PY" : "FLOW")).slice(0, 6),
         category: String(raw.category || "custom"),
         author: String(raw.author || (source === "builtin" ? "Craft Flow Official" : "Local Creator")),
+        ...(safeAuthorUrl ? { authorUrl: safeAuthorUrl } : {}),
+        ...(raw.community === true ? { community: true } : {}),
+        noApiKey: Boolean(raw.noApiKey === true && !usesCloudSteps),
         version: String(raw.version || "1.0.0"),
         description: String(raw.description || ""),
         ...(raw.enDescription ? { enDescription: String(raw.enDescription) } : {}),
+        ...(typeof raw.flowPrompt === "string" && raw.flowPrompt.trim() ? { flowPrompt: raw.flowPrompt.trim() } : {}),
+        ...(typeof raw.enFlowPrompt === "string" && raw.enFlowPrompt.trim() ? { enFlowPrompt: raw.enFlowPrompt.trim() } : {}),
         runtime,
         projectScope,
         usesCloudSteps,

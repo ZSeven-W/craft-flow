@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Submit a Flow Pack · Contributor Guide / 工作流广场 3 分钟投稿指南
+    url: https://github.com/ZSeven-W/craft-flow/blob/main/docs/COMMUNITY_PLAZA.md
+    about: Build a Zero-API-Key Flow Pack and submit it to Workflow Plaza / 制作免 Key 工作流并投稿上线插件广场
   - name: Windows setup and diagnostics / Windows 安装与自检
     url: https://github.com/ZSeven-W/craft-flow/blob/main/docs/WINDOWS_QUICKSTART.md
     about: Check the Windows preview and Chrome connection / 检查 Windows 预览版与 Chrome 连接

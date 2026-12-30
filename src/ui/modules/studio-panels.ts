@@ -28,6 +28,7 @@ export interface PanelHost {
   openSourceModal?: (data: any) => void;
   openSettingsModal?: (section?: "api") => void;
   openConfirmModal?: (opts: { title: string; message: string; confirmLabel?: string; onConfirm: () => Promise<void> | void }) => void;
+  openExternalUrl?: (url: string) => Promise<void> | void;
   icons: Record<string, string>;
 }
 

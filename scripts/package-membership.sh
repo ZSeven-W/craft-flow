@@ -19,9 +19,13 @@ dist/plaza/packs/old-photo-revive/flow.json
 dist/plaza/packs/xhs-vertical-cover/flow.json
 dist/plaza/registry.json
 dist/server.cjs
+dist/workflows/flow-storyboard-reel/flow.json
+dist/workflows/flow-storyboard-reel/run.py
 dist/workflows/naked-eye-3d/flow.json
 dist/workflows/naked-eye-3d/run.py
 dist/workflows/sticker-to-reel/flow.json
+dist/workflows/wechat-sticker-pack/flow.json
+dist/workflows/wechat-sticker-pack/run.py
 dist/workflows/x-article-cover/flow.json
 docs/FLOW_PACK_AUTHORING.md
 mcp_config.json

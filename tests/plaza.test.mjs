@@ -230,3 +230,34 @@ test("plaza: inspectFlowPackSource verifies SHA-256 and blocks binary/truncated 
     assert.equal(fullInfo.packSha256, truncInfo.packSha256, "SHA-256 digest must match with or without fullText");
   `);
 });
+
+test("plaza: upgrades keep both user and workspace files when new builtins share their IDs", () => {
+  runInIsolatedHome(`
+    const cwd = path.join(HOME_DIR, "project");
+    const roots = [workflows.USER_WORKFLOWS_DIR, workflows.getWorkspaceWorkflowsDir(cwd)];
+    const ids = ["wechat-sticker-pack", "flow-storyboard-reel"];
+    const saved = new Map();
+    for (const root of roots) {
+      assert.ok(root.startsWith(HOME_DIR + path.sep));
+      for (const id of ids) {
+        const dir = path.join(root, id);
+        fs.mkdirSync(dir, { recursive: true });
+        const manifest = JSON.parse(fs.readFileSync("src/workflows/sticker-to-reel/flow.json", "utf8"));
+        manifest.id = id;
+        fs.writeFileSync(path.join(dir, "flow.json"), JSON.stringify(manifest));
+        fs.writeFileSync(path.join(dir, "notes.txt"), "existing local edits " + dir);
+        saved.set(dir, workflows.computePackTreeDigest(dir).digest);
+      }
+    }
+    const result = workflows.discoverFlowPacks(DATA_DIR, cwd);
+    for (const id of ids) {
+      assert.equal(result.workflows.find(w => w.id === id)?.source, "builtin");
+      assert.deepEqual(result.conflicts.filter(c => c.id === id && c.keptSource === "builtin")
+        .map(c => c.ignoredSource).sort(), ["user", "workspace"]);
+    }
+    for (const [dir, digest] of saved) {
+      assert.match(digest, /^[0-9a-f]{64}$/);
+      assert.equal(workflows.computePackTreeDigest(dir).digest, digest);
+    }
+  `);
+});

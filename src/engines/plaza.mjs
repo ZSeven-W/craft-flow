@@ -81,13 +81,33 @@ function assertHttpsUrl(rawUrl, label = "远端链接") {
   return parsed.toString();
 }
 
+function optionalHttpsUrl(rawUrl) {
+  const trimmed = String(rawUrl || "").trim();
+  if (!trimmed) return "";
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" ? parsed.toString() : "";
+  } catch {
+    return "";
+  }
+}
+
 export async function loadPlazaCatalog(dataDir, { remoteUrl = "", cwd = process.cwd() } = {}) {
   const base = readBundledRegistry();
   let remoteError = null;
   const packsMap = new Map();
 
   for (const p of base.packs || []) {
-    packsMap.set(p.id, { ...p, origin: "official" });
+    const authorUrl = optionalHttpsUrl(p.authorUrl);
+    const demoUrl = optionalHttpsUrl(p.demoUrl);
+    packsMap.set(p.id, {
+      ...p,
+      ...(authorUrl ? { authorUrl } : {}),
+      ...(demoUrl ? { demoUrl } : {}),
+      noApiKey: Boolean(p.noApiKey),
+      community: Boolean(p.community),
+      origin: "official",
+    });
   }
 
   if (remoteUrl && remoteUrl.trim()) {
@@ -105,6 +125,8 @@ export async function loadPlazaCatalog(dataDir, { remoteUrl = "", cwd = process.
           // SECURITY: Strip local/privileged fields (builtin, packDir, localDir, dir) from remote entries!
           const safeSourceUrl = rp?.sourceUrl ? assertHttpsUrl(rp.sourceUrl, `远端工作流 ${cleanId}`) : "";
           if (!safeSourceUrl) continue;
+          const safeAuthorUrl = optionalHttpsUrl(rp.authorUrl);
+          const safeDemoUrl = optionalHttpsUrl(rp.demoUrl);
           packsMap.set(cleanId, {
             id: cleanId,
             name: String(rp.name || cleanId),
@@ -112,9 +134,17 @@ export async function loadPlazaCatalog(dataDir, { remoteUrl = "", cwd = process.
             badge: String(rp.badge || "FLOW").slice(0, 12),
             category: String(rp.category || "community"),
             author: String(rp.author || "Community"),
+            ...(safeAuthorUrl ? { authorUrl: safeAuthorUrl } : {}),
+            ...(safeDemoUrl ? { demoUrl: safeDemoUrl } : {}),
+            community: true,
+            noApiKey: Boolean(rp.noApiKey),
             version: String(rp.version || "1.0.0"),
             description: String(rp.description || ""),
+            ...(rp.enDescription ? { enDescription: String(rp.enDescription) } : {}),
+            ...(rp.useCase ? { useCase: String(rp.useCase) } : {}),
+            ...(rp.enUseCase ? { enUseCase: String(rp.enUseCase) } : {}),
             tags: Array.isArray(rp.tags) ? rp.tags.slice(0, 12).map(String) : [],
+            ...(Array.isArray(rp.enTags) ? { enTags: rp.enTags.slice(0, 12).map(String) } : {}),
             runtime: rp.runtime === "script" ? "script" : "declarative",
             sourceUrl: safeSourceUrl,
             origin: "remote",

@@ -53,38 +53,43 @@ export function renderFlowsView(host: PanelHost): string {
   const { state, esc, icons } = host;
   const workflows: any[] = state.workflows || [];
   const plaza = state.plaza || {
-    categories: [{ id: "all", label: t("全部精选", "All Featured"), enLabel: "All Featured" }],
+    categories: [{ id: "all", label: t("全部", "All"), enLabel: "All" }],
     packs: [],
   };
   const plazaPacks: any[] = plaza.packs || [];
   const activeTab = state.flowsTab === "plaza" ? "plaza" : "installed";
+  const importOpen = Boolean(state.showPlazaImport || (state.plazaImportInput && state.plazaImportInput.trim()));
 
   const topHeader = `
-    <div class="cf-card">
-      <div class="cf-card-head" style="flex-wrap:wrap;">
-        <div>
-          <h3 class="cf-card-title">${t("工作流中心 · Flow Packs & 广场", "Workflows · Flow Packs & Plaza")}</h3>
-          <p class="cf-card-sub">${t(
-            `在广场一键安装精选流水线，或管理本地 <span class="mono">~/.craft-flow/workflows/</span> 扩展工作流。`,
-            `Install curated pipelines from Plaza, or manage local packs in <span class="mono">~/.craft-flow/workflows/</span>.`
-          )}</p>
-        </div>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+    <div class="cf-plaza-header">
+      <div class="cf-plaza-nav-row">
+        <div class="cf-plaza-nav-left">
+          <h3 class="cf-plaza-heading">${t("工作流", "Workflows")}</h3>
           <div class="cf-seg">
             <button class="cf-seg-btn ${activeTab === "installed" ? "is-active" : ""}" id="btn-flows-tab-installed">${t(
-              `我的工作流 (${workflows.length})`,
+              `我的 (${workflows.length})`,
               `My Flows (${workflows.length})`
             )}</button>
             <button class="cf-seg-btn ${activeTab === "plaza" ? "is-active" : ""}" id="btn-flows-tab-plaza">${t(
-              `工作流广场 (${plazaPacks.length})`,
-              `Workflow Plaza (${plazaPacks.length})`
+              `广场 (${plazaPacks.length})`,
+              `Plaza (${plazaPacks.length})`
             )}</button>
           </div>
-          <button class="cf-btn" id="btn-wf-refresh">${t("刷新", "Refresh")}</button>
-          <button class="cf-btn cf-btn-primary" id="btn-wf-open-create">${icons.plus} ${t("新建模板", "New Pack")}</button>
+        </div>
+        <div class="cf-plaza-nav-actions">
+          ${
+            activeTab === "plaza"
+              ? `<button class="cf-btn cf-btn-ghost ${importOpen ? "is-active" : ""}" id="btn-plaza-toggle-import" style="height:28px;font-size:11.5px;">${t(
+                  "导入",
+                  "Import"
+                )}</button>`
+              : ""
+          }
+          <button class="cf-btn cf-btn-ghost" id="btn-wf-refresh" style="height:28px;font-size:11.5px;">${t("刷新", "Refresh")}</button>
+          <button class="cf-btn cf-btn-primary" id="btn-wf-open-create" style="height:28px;font-size:11.5px;">${icons.plus} ${t("新建", "New")}</button>
         </div>
       </div>
-      ${activeTab === "installed" ? renderInstalledShelf(host, workflows) : renderPlazaToolbar(host, plaza)}
+      ${activeTab === "installed" ? renderInstalledShelf(host, workflows) : renderPlazaToolbar(host, plaza, importOpen)}
     </div>
   `;
 
@@ -105,6 +110,54 @@ export function renderFlowsView(host: PanelHost): string {
   `;
 }
 
+function renderAuthorChip(esc: (s: any) => string, item: any): string {
+  const author = String(item?.author || "Official");
+  const url = typeof item?.authorUrl === "string" && /^https:\/\//i.test(item.authorUrl) ? item.authorUrl : "";
+  if (url) {
+    return `<button type="button" class="cf-author-link" data-ext-url="${esc(url)}" title="${esc(url)}">${esc(author)} ↗</button>`;
+  }
+  return `<span>${esc(author)}</span>`;
+}
+
+function renderKeylessBadge(item: any, compact = false): string {
+  if (!item?.noApiKey) return "";
+  return `<span class="cf-keyless-pill mono" title="${t(
+    "100% 本地运行，无需配置任何付费 API Key",
+    "Runs 100% locally — zero paid API keys required"
+  )}">${compact ? t("免 Key", "No Key") : t("免 Key 本地", "No API Key")}</span>`;
+}
+
+function renderCommunityBadge(item: any): string {
+  if (!item?.community) return "";
+  return `<span class="cf-community-pill mono">${t("社区", "Community")}</span>`;
+}
+
+function renderPlazaFooterCta(esc: (s: any) => string): string {
+  const submitUrl = "https://github.com/ZSeven-W/craft-flow/issues/new?template=flow-pack-submission.yml";
+  const guideUrl = "https://github.com/ZSeven-W/craft-flow/blob/main/docs/COMMUNITY_PLAZA.md";
+  return `
+    <div class="cf-plaza-footer-cta">
+      <div class="cf-plaza-footer-copy">
+        <span class="cf-plaza-footer-title">${t("开放社区广场", "Open Community Plaza")}</span>
+        <span class="cf-plaza-footer-sub">${t(
+          "欢迎投稿免 Key 本地工作流或 L1/L2 流水线，上线即保留你的 GitHub / X 署名。",
+          "Submit a zero-API-key local workflow or L1/L2 pipeline — featured packs carry your GitHub / X credit."
+        )}</span>
+      </div>
+      <div class="cf-plaza-footer-actions">
+        <button type="button" class="cf-btn cf-btn-ghost" data-ext-url="${esc(guideUrl)}" style="height:28px;font-size:11.5px;">${t(
+          "投稿指南",
+          "Author Guide"
+        )}</button>
+        <button type="button" class="cf-btn" data-ext-url="${esc(submitUrl)}" style="height:28px;font-size:11.5px;">${t(
+          "投稿到广场 →",
+          "Submit Pack →"
+        )}</button>
+      </div>
+    </div>
+  `;
+}
+
 function renderInstalledShelf(host: PanelHost, workflows: any[]): string {
   const { state, esc } = host;
   const plazaPacks: any[] = state.plaza?.packs || [];
@@ -116,35 +169,31 @@ function renderInstalledShelf(host: PanelHost, workflows: any[]): string {
   const packCards = workflows
     .map((w) => {
       const isSel = w.id === selectedId;
-      const levelLabel =
-        w.runtime === "script"
-          ? w.source === "builtin"
-            ? t("L2 脚本", "L2 Official Script")
-            : t("L2 脚本", "L2 External Script")
-          : t("L1 声明式", "L1 Declarative");
+      const statusMeta = w.noApiKey
+        ? renderKeylessBadge(w, true)
+        : `<span class="cf-flow-meta-txt mono">${esc(w.runtime === "script" ? "L2" : "L1")} · ${esc(sourceLabel(w.source))}</span>`;
       return `
         <div class="cf-flow-card ${isSel ? "is-active" : ""}" data-wf-select="${esc(w.id)}">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-            <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+          <div class="cf-flow-card-top">
+            <div class="cf-flow-card-id">
               <span class="cf-flow-badge mono">${esc(w.badge)}</span>
-              <strong style="font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(pickPackTitle(w))}</strong>
+              <strong class="cf-flow-card-title">${esc(pickPackTitle(w))}</strong>
             </div>
             <button
               class="cf-chip ${w.pinned ? "is-active" : ""}"
               data-wf-pin="${esc(w.id)}"
               data-wf-pinned="${w.pinned ? "1" : "0"}"
-              style="height:20px;padding:0 6px;font-size:10px;"
+              style="height:20px;padding:0 7px;font-size:10px;flex-shrink:0;"
               title="${esc(w.pinned ? t("取消钉选左侧栏", "Unpin from left rail") : t("钉选到左侧主轨", "Pin to left rail"))}"
-            >${w.pinned ? t("已钉选", "Unpin") : t("钉选", "Pin to Rail")}</button>
+            >${w.pinned ? t("已钉选", "Pinned") : t("钉选", "Pin")}</button>
           </div>
-          <div style="font-size:11px;color:var(--cf-text-2);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">
-            ${esc(resolveWorkflowDesc(w, plazaPacks) || pickPackTitle(w))}
-          </div>
-          <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:2px;">
-            <span class="cf-role-pill">${esc(levelLabel)}</span>
-            <span class="cf-layer-badge mono">${esc(sourceLabel(w.source))}</span>
-            ${!w.trusted ? `<span class="cf-layer-badge mono" style="color:var(--cf-amber);border-color:rgba(227,160,72,0.45);">${t("待信任", "Audit Required")}</span>` : ""}
-            ${!w.valid ? `<span class="cf-layer-badge mono" style="color:var(--cf-accent);">${t("配置异常", "Invalid Config")}</span>` : ""}
+          <div class="cf-flow-card-desc">${esc(resolveWorkflowDesc(w, plazaPacks) || pickPackTitle(w))}</div>
+          <div class="cf-flow-card-meta">
+            ${statusMeta}
+            ${w.noApiKey ? `<span class="cf-flow-meta-txt mono">${esc(sourceLabel(w.source))}</span>` : ""}
+            ${renderCommunityBadge(w)}
+            ${!w.trusted ? `<span class="cf-layer-badge mono" style="color:var(--cf-amber);border-color:rgba(227,160,72,0.45);">${t("待审阅", "Audit")}</span>` : ""}
+            ${!w.valid ? `<span class="cf-layer-badge mono" style="color:var(--cf-accent);">${t("异常", "Invalid")}</span>` : ""}
           </div>
         </div>
       `;
@@ -154,53 +203,115 @@ function renderInstalledShelf(host: PanelHost, workflows: any[]): string {
   return `<div class="cf-flow-shelf">${packCards}</div>`;
 }
 
-function renderPlazaToolbar(host: PanelHost, plaza: any): string {
+function renderPlazaToolbar(host: PanelHost, plaza: any, importOpen: boolean): string {
   const { state, esc } = host;
   const cat = state.plazaCategory || "all";
   const categories = plaza.categories || [
-    { id: "all", label: t("全部精选", "All Featured"), enLabel: "All Featured" },
+    { id: "all", label: t("全部", "All"), enLabel: "All" },
   ];
 
-  return `
-    <div style="display:flex;flex-direction:column;gap:10px;">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-        <div class="cf-chip-row">
-          ${categories
-            .map(
-              (c: any) =>
-                `<button class="cf-chip ${cat === c.id ? "is-active" : ""}" data-plaza-cat="${esc(c.id)}">${esc(pickCatLabel(c))}</button>`
-            )
-            .join("")}
+  const importDrawer = importOpen
+    ? `
+      <div class="cf-plaza-import-drawer">
+        <div class="cf-path-bar">
+          <input
+            id="inp-plaza-import"
+            class="cf-input mono"
+            placeholder="${esc(t("粘贴 GitHub 目录 / flow.json 链接，或输入本机工作流目录路径…", "Paste GitHub folder / flow.json URL or local workflow directory path…"))}"
+            value="${esc(state.plazaImportInput || "")}"
+          />
+          <button class="cf-btn cf-btn-primary" id="btn-plaza-import" style="height:30px;white-space:nowrap;">${t("导入安装", "Import")}</button>
         </div>
-        <input
-          id="inp-plaza-search"
-          class="cf-input"
-          style="width:210px;height:28px;"
-          placeholder="${esc(t("搜索工作流、标签或用途…", "Search flows, tags, or use cases…"))}"
-          value="${esc(state.plazaSearch || "")}"
-        />
+      </div>
+    `
+    : "";
+
+  return `
+    <div class="cf-plaza-filter-row">
+      <div class="cf-chip-row cf-plaza-cats">
+        ${categories
+          .map(
+            (c: any) =>
+              `<button class="cf-chip ${cat === c.id ? "is-active" : ""}" data-plaza-cat="${esc(c.id)}">${esc(
+                c.id === "all" ? t("全部", "All") : pickCatLabel(c)
+              )}</button>`
+          )
+          .join("")}
+      </div>
+      <input
+        id="inp-plaza-search"
+        class="cf-input cf-plaza-search"
+        placeholder="${esc(t("搜索工作流…", "Search workflows…"))}"
+        value="${esc(state.plazaSearch || "")}"
+      />
+    </div>
+    ${importDrawer}
+  `;
+}
+
+function renderPlazaCard(host: PanelHost, p: any, spotlight = false): string {
+  const { esc, icons } = host;
+  const title = pickPackTitle(p);
+  const desc = pickPackDesc(p);
+  const useCase = pickPackUseCase(p);
+  const keywords = pickPackTags(p).slice(0, 2);
+  const authorHtml = renderAuthorChip(esc, p);
+  const statusPill = p.noApiKey
+    ? renderKeylessBadge(p, true)
+    : p.community
+    ? renderCommunityBadge(p)
+    : p.runtime === "script" && !p.builtin
+    ? `<span class="cf-plaza-quiet-pill mono">${t("L2 需审阅", "L2 Audit")}</span>`
+    : "";
+
+  const metaParts = [authorHtml, ...keywords.map((k: string) => `<span>${esc(k)}</span>`)];
+
+  return `
+    <article class="cf-plaza-card ${spotlight ? "is-spotlight" : ""} ${p.installed ? "is-installed" : ""}" ${
+      useCase ? `title="${esc(useCase)}"` : ""
+    }>
+      <div class="cf-plaza-card-head">
+        <div class="cf-plaza-card-title-wrap">
+          <span class="cf-flow-badge mono">${esc(p.badge)}</span>
+          <h4 class="cf-plaza-card-title">${esc(title)}</h4>
+        </div>
+        ${statusPill}
       </div>
 
-      <div class="cf-path-bar">
-        <input
-          id="inp-plaza-import"
-          class="cf-input mono"
-          placeholder="${esc(t("粘贴 GitHub 目录/flow.json 链接，或输入本机工作流文件夹路径一键导入…", "Paste GitHub folder/flow.json URL or local workflow directory path…"))}"
-          value="${esc(state.plazaImportInput || "")}"
-        />
-        <button class="cf-btn" id="btn-plaza-import" style="height:30px;white-space:nowrap;">${t("导入安装", "Import")}</button>
+      <p class="cf-plaza-desc">${esc(desc)}</p>
+
+      <div class="cf-plaza-meta">
+        ${metaParts.join('<span class="cf-meta-dot" aria-hidden="true">·</span>')}
       </div>
-    </div>
+
+      <div class="cf-plaza-foot">
+        <button type="button" class="cf-plaza-src-btn" data-wf-inspect="${esc(p.id)}">${t("查看源码", "Source")}</button>
+        <div class="cf-plaza-foot-right">
+          ${
+            p.installed
+              ? `
+                ${p.canUninstall ? `<button type="button" class="cf-icon-btn" data-plaza-uninstall="${esc(p.id)}" title="${esc(t("从本机卸载", "Uninstall"))}">${icons.trash}</button>` : ""}
+                <button type="button" class="cf-btn cf-plaza-open-btn" data-plaza-open="${esc(p.id)}">${t("去运行 →", "Open →")}</button>
+              `
+              : `<button type="button" class="cf-btn cf-btn-primary cf-plaza-install-btn" data-plaza-install="${esc(p.id)}">${icons.plus} ${t("安装", "Install")}</button>`
+          }
+        </div>
+      </div>
+    </article>
   `;
 }
 
 function renderPlazaGrid(host: PanelHost, packs: any[]): string {
-  const { state, esc, icons } = host;
+  const { state, esc } = host;
   const cat = state.plazaCategory || "all";
   const q = (state.plazaSearch || "").trim().toLowerCase();
 
   const filtered = packs.filter((p) => {
-    if (cat !== "all" && p.category !== cat) return false;
+    if (cat === "keyless") {
+      if (!p.noApiKey) return false;
+    } else if (cat !== "all" && p.category !== cat) {
+      return false;
+    }
     if (!q) return true;
     const hay = [
       p.id,
@@ -221,68 +332,59 @@ function renderPlazaGrid(host: PanelHost, packs: any[]): string {
   });
 
   if (!filtered.length) {
-    return `<div class="cf-card" style="padding:36px;text-align:center;color:var(--cf-text-2);">${t(
-      "当前筛选条件下没有匹配的工作流，试试切换分类或清空搜索词。",
-      "No matching workflows found. Try another category or clear your search."
-    )}</div>`;
+    return `
+      <div class="cf-card cf-plaza-empty">${t(
+        "没有匹配的工作流，试试切换分类或清空搜索词。",
+        "No matching workflows found. Try another category or clear your search."
+      )}</div>
+      ${renderPlazaFooterCta(esc)}
+    `;
   }
 
-  const cards = filtered
-    .map((p) => {
-      const isScript = p.runtime === "script";
-      const safetyBadge = isScript
-        ? p.builtin
-          ? `<span class="cf-layer-badge mono" style="color:var(--cf-amber);border-color:rgba(227,160,72,0.45);">${t("L2 官方脚本", "L2 Official Script")}</span>`
-          : `<span class="cf-layer-badge mono" style="color:var(--cf-amber);border-color:rgba(227,160,72,0.45);">${t("L2 脚本 · 需审阅授信", "L2 External Script · Audit Required")}</span>`
-        : `<span class="cf-role-pill">${t("L1 声明式 · 原语编排", "L1 Declarative")}</span>`;
-      const originLabel = p.installedSource
-        ? sourceLabel(p.installedSource)
-        : p.origin === "remote"
-        ? t("远端注册表", "Remote Registry")
-        : t("官方精选", "Official Curated");
-      const title = pickPackTitle(p);
-      const subtitle = isEn()
-        ? `${p.author || "Official"}${p.version ? ` · v${p.version}` : ""} · ${originLabel}`
-        : `${p.name} · ${p.author || "Official"} · ${originLabel}`;
-      const useCase = pickPackUseCase(p);
-      return `
-        <div class="cf-plaza-card ${p.installed ? "is-installed" : ""}">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <div style="display:flex;align-items:center;gap:7px;min-width:0;">
-              <span class="cf-flow-badge mono">${esc(p.badge)}</span>
-              <div style="min-width:0;">
-                <div style="font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(title)}</div>
-                <div class="mono" style="font-size:10px;color:var(--cf-text-3);">${esc(subtitle)}</div>
-              </div>
-            </div>
-            ${p.featured ? `<span class="cf-layer-badge mono" style="color:var(--cf-accent-hover);border-color:rgba(232,84,50,0.4);">${t("首发精选", "Featured")}</span>` : ""}
+  // Editorial two-tier gallery when browsing "All" with no active search query
+  if (cat === "all" && !q) {
+    const keylessPacks = filtered.filter((p) => p.noApiKey === true);
+    const otherPacks = filtered.filter((p) => !p.noApiKey);
+    const sections: string[] = [];
+
+    if (keylessPacks.length) {
+      sections.push(`
+        <section class="cf-plaza-section">
+          <div class="cf-plaza-section-head">
+            <span class="cf-plaza-section-title">${t("免 Key 本地 · 配合 Google Flow 积分即用", "Zero-API-Key · Ready Locally")}</span>
+            <span class="cf-plaza-section-count mono">${keylessPacks.length}</span>
           </div>
-
-          <div class="cf-plaza-desc">${esc(pickPackDesc(p))}</div>
-          ${useCase ? `<div class="cf-plaza-use">${esc(useCase)}</div>` : ""}
-
-          <div class="cf-plaza-tags">
-            ${safetyBadge}
-            ${pickPackTags(p).map((tag: string) => `<span class="cf-plaza-tag">${esc(tag)}</span>`).join("")}
+          <div class="cf-plaza-grid cf-plaza-grid-spotlight">
+            ${keylessPacks.map((p) => renderPlazaCard(host, p, true)).join("")}
           </div>
+        </section>
+      `);
+    }
 
-          <div class="cf-plaza-foot">
-            <button class="cf-btn" data-wf-inspect="${esc(p.id)}" style="height:28px;font-size:11px;">${t("看源码", "Inspect Source")}</button>
-            ${
-              p.installed
-                ? `
-                  <button class="cf-btn cf-btn-installed" data-plaza-open="${esc(p.id)}" style="flex:1;height:28px;font-size:11.5px;">${t("已安装 · 去运行 →", "Installed · Open →")}</button>
-                  ${p.canUninstall ? `<button class="cf-icon-btn" data-plaza-uninstall="${esc(p.id)}" title="${esc(t("从本机卸载", "Uninstall"))}">${icons.trash}</button>` : ""}
-                `
-                : `<button class="cf-btn cf-btn-primary" data-plaza-install="${esc(p.id)}" style="flex:1;height:28px;font-size:11.5px;">${icons.plus} ${t("一键安装", "Install")}</button>`
-            }
+    if (otherPacks.length) {
+      sections.push(`
+        <section class="cf-plaza-section">
+          <div class="cf-plaza-section-head">
+            <span class="cf-plaza-section-title">${t("更多工作流", "More Workflows")}</span>
+            <span class="cf-plaza-section-count mono">${otherPacks.length}</span>
           </div>
-        </div>
-      `;
-    })
-    .join("");
+          <div class="cf-plaza-grid">
+            ${otherPacks.map((p) => renderPlazaCard(host, p, false)).join("")}
+          </div>
+        </section>
+      `);
+    }
 
-  return `<div class="cf-plaza-grid">${cards}</div>`;
+    return `<div class="cf-plaza-sections">${sections.join("")}${renderPlazaFooterCta(esc)}</div>`;
+  }
+
+  const gridClass = filtered.length <= 2 ? "cf-plaza-grid cf-plaza-grid-spotlight" : "cf-plaza-grid";
+  return `
+    <div class="cf-plaza-sections">
+      <div class="${gridClass}">${filtered.map((p) => renderPlazaCard(host, p, cat === "keyless")).join("")}</div>
+      ${renderPlazaFooterCta(esc)}
+    </div>
+  `;
 }
 
 function renderCreateDrawer(host: PanelHost): string {
@@ -503,7 +605,61 @@ function renderInstalledRunner(host: PanelHost, workflows: any[]): string {
           t("运行将自动新建独立工程，不会覆盖现有精修图层", "Creates an isolated new project without modifying your current layers")
         )}">${t("独立新工程", "New Project")}</span>`;
 
-  const extractHint = source ? renderPopoutSource(host, source, vals) : "";
+  const extractHint = (() => {
+    if (source) return renderPopoutSource(host, source, vals);
+    if (activePack.id === "flow-storyboard-reel") {
+      const clipCount =
+        (proj?.timeline?.clips?.length || 0) ||
+        (proj?.videoClips || []).filter((c: any) => !c.isFinalRender && c.provider !== "flow:flow-storyboard-reel").length ||
+        (proj?.layers || []).filter((l: any) => l.visible !== false && l.path).length;
+      const audioCount = (proj?.audioTracks || []).length;
+      const text =
+        clipCount > 0
+          ? t(
+              `当前工程已检测到 ${clipCount} 个可用镜头${audioCount ? `与 ${audioCount} 条配乐` : ""}；路径输入框留空即可直接本地拼接（0 API Key）。`,
+              `Detected ${clipCount} usable clip(s)${audioCount ? ` & ${audioCount} audio track(s)` : ""} in the active project — leave path fields blank to stitch locally (0 API keys).`
+            )
+          : t(
+              "可先在 Google Flow 面板导入 2–6 段视频到当前工程，或直接在下方每行粘贴本地 .mp4 / .png 路径。",
+              "Import 2–6 Google Flow clips into the active project, or paste local .mp4 / .png paths (one per line) below."
+            );
+      return `<div class="cf-flow-context-pill">${esc(text)}</div>`;
+    }
+    if (activePack.id === "wechat-sticker-pack") {
+      const hasImg = Boolean(
+        proj?.stickerSheetPath ||
+          proj?.sourceImagePath ||
+          proj?.latestPreviewPath ||
+          (proj?.layers || []).some((l: any) => l.visible !== false && l.path)
+      );
+      const text = hasImg
+        ? t(
+            "当前工程已有可用底图；留空「贴纸拼图原图」将直接对其抠图切分，也可上传新的绿幕/纯色拼图（0 API Key）。",
+            "Active project image detected — leave the sheet field blank to slice it directly, or upload a new green-screen/solid grid (0 API keys)."
+          )
+        : t(
+            "先复制下方 Google Flow 提示词用会员积分生一张 4×2 绿幕贴纸图，导入或上传后即可 0 API Key 本地切图打包。",
+            "Copy the Google Flow starter prompt below to generate a 4×2 green-screen sticker grid with Flow credits, then upload or import to slice locally."
+          );
+      return `<div class="cf-flow-context-pill">${esc(text)}</div>`;
+    }
+    return "";
+  })();
+
+  const starterPrompt = isEn()
+    ? activePack.enFlowPrompt || activePack.flowPrompt || ""
+    : activePack.flowPrompt || activePack.enFlowPrompt || "";
+  const flowPromptBox = starterPrompt
+    ? `
+      <div class="cf-flow-prompt-box">
+        <div class="cf-flow-prompt-head">
+          <span class="mono">${t("GOOGLE FLOW 配套提示词 · 会员积分直出", "STARTER GOOGLE FLOW PROMPT · USE FLOW CREDITS")}</span>
+          <button type="button" class="cf-chip" id="btn-wf-copy-prompt" style="height:22px;font-size:10.5px;">${t("复制提示词", "Copy Prompt")}</button>
+        </div>
+        <div class="cf-flow-prompt-body">${esc(starterPrompt)}</div>
+      </div>
+    `
+    : "";
 
   const activeTitle = pickPackTitle(activePack);
   const runnerHeading = isEn()
@@ -520,6 +676,8 @@ function renderInstalledRunner(host: PanelHost, workflows: any[]): string {
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <span class="cf-flow-badge mono">${esc(activePack.badge)}</span>
               <h3 class="cf-card-title">${esc(runnerHeading)}</h3>
+              ${renderKeylessBadge(activePack)}
+              ${renderCommunityBadge(activePack)}
               ${scopePill}
             </div>
             <p class="cf-card-sub">${esc(resolveWorkflowDesc(activePack, plazaPacks))}</p>
@@ -531,10 +689,11 @@ function renderInstalledRunner(host: PanelHost, workflows: any[]): string {
         </div>
 
         <div class="mono" style="font-size:10px;color:var(--cf-text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-          ${esc(activePack.author)} · v${esc(activePack.version)}${source ? "" : " · " + esc(activePack.manifestPath)}
+          ${renderAuthorChip(esc, activePack)} · v${esc(activePack.version)}${source ? "" : " · " + esc(activePack.manifestPath)}
         </div>
 
         ${extractHint}
+        ${flowPromptBox}
         ${trustBanner}
 
         <div style="display:flex;flex-direction:column;gap:10px;">
@@ -802,6 +961,19 @@ export function bindFlowsEvents(host: PanelHost) {
         }
       });
     });
+
+    scopeEl.querySelectorAll<HTMLElement>("[data-ext-url]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const url = btn.dataset.extUrl || "";
+        if (!url) return;
+        if (host.openExternalUrl) {
+          void host.openExternalUrl(url);
+        } else {
+          window.open(url, "_blank", "noopener,noreferrer");
+        }
+      });
+    });
   }
 
   // Plaza category filter & partial-DOM search (preserves input focus & Chinese IME!)
@@ -834,6 +1006,14 @@ export function bindFlowsEvents(host: PanelHost) {
       if (!composing) updatePlazaListOnly();
     });
   }
+
+  document.getElementById("btn-plaza-toggle-import")?.addEventListener("click", () => {
+    state.showPlazaImport = !state.showPlazaImport;
+    render();
+    if (state.showPlazaImport) {
+      (document.getElementById("inp-plaza-import") as HTMLInputElement | null)?.focus();
+    }
+  });
 
   document.getElementById("inp-plaza-import")?.addEventListener("input", (e) => {
     state.plazaImportInput = (e.target as HTMLInputElement).value;
@@ -1037,6 +1217,18 @@ export function bindFlowsEvents(host: PanelHost) {
   if (activePack && state.flowsTab !== "plaza") {
     const vals = getDraftValues(state, activePack);
     const source = popoutSource(state, activePack);
+    document.getElementById("btn-wf-copy-prompt")?.addEventListener("click", async () => {
+      const promptText = isEn()
+        ? activePack.enFlowPrompt || activePack.flowPrompt || ""
+        : activePack.flowPrompt || activePack.enFlowPrompt || "";
+      if (!promptText) return;
+      try {
+        await navigator.clipboard.writeText(promptText);
+        toast(t("已复制 Google Flow 推荐提示词！", "Copied Google Flow starter prompt!"), "accent");
+      } catch {
+        toast(t("复制失败，请手动选中上方提示词复制。", "Copy failed — select the prompt text manually."), "error");
+      }
+    });
     document.querySelectorAll<HTMLButtonElement>("[data-pop-source]").forEach((el) => {
       el.onclick = () => {
         if (!source || el.dataset.popSource === source.mode) return;

@@ -196,5 +196,6 @@ See the complete reference implementation in [`dist/workflows/naked-eye-3d/`](..
 ## Sharing &amp; Submitting to the Workflow Plaza
 
 1. Push your Flow Pack folder (containing `flow.json` and optional entry script; for multi-file remote L2 packs, list extra relative helper paths in `"files": ["helpers.py"]`) to any public GitHub repository.
-2. Any Craft Flow user can install it immediately by pasting the **HTTPS** GitHub folder URL (e.g. `https://github.com/<owner>/<repo>/tree/main/packs/<slug>`) into the **Workflow Plaza** import bar — or via `manage_flow_packs({ action: "install", sourceUrl: "..." })`.
-3. To add a pack to the curated Plaza catalog, add the folder under `src/plaza/packs/<slug>/` and register its metadata entry in `src/plaza/registry.json`.
+2. Run `node scripts/validate-flow-pack.mjs <your-pack-dir>` (or `npm run validate:packs` inside this repo) to check schema, syntax, security hygiene, and `noApiKey: true` compliance.
+3. Any Craft Flow user can install it immediately by pasting the **HTTPS** GitHub folder URL (e.g. `https://github.com/<owner>/<repo>/tree/main/packs/<slug>`) into the **Workflow Plaza** import bar — or via `manage_flow_packs({ action: "install", sourceUrl: "..." })`.
+4. To feature your pack in the curated Plaza catalog with clickable GitHub / X author attribution, see the **[Community Plaza Submission Guide](./COMMUNITY_PLAZA.md)** or submit via the **Flow Pack Submission** issue template.

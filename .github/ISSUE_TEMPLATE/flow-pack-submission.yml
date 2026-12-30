@@ -1,0 +1,77 @@
+name: Submit a Flow Pack to Workflow Plaza / 工作流广场投稿
+description: Share a community Flow Pack (especially Zero-API-Key local workflows) to be featured in Craft Flow's Workflow Plaza / 投稿你的自制工作流，审核通过后上线广场并保留作者署名
+title: "[Flow Pack] "
+labels: ["flow-pack", "plaza"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for contributing to **Craft Flow Workflow Plaza**!
+        Before submitting, please read [`docs/COMMUNITY_PLAZA.md`](https://github.com/ZSeven-W/craft-flow/blob/main/docs/COMMUNITY_PLAZA.md) and run `node scripts/validate-flow-pack.mjs <your-pack-dir>`.
+
+        欢迎向 **Craft Flow 工作流广场**投稿！免 API Key 本地工作流（配合 Google Flow 会员积分产出）会优先进入精选推荐，并保留你的 GitHub / X 作者署名。
+  - type: input
+    id: pack_id
+    attributes:
+      label: Pack ID (lowercase slug) / 工作流英文 ID
+      description: Must match your folder name and `flow.json` `id` (e.g. `manga-panel-slicer`).
+      placeholder: manga-panel-slicer
+    validations:
+      required: true
+  - type: input
+    id: pack_name
+    attributes:
+      label: Bilingual Title (EN / 中文名)
+      placeholder: Manga Panel Slicer / 漫画分镜自动切格
+    validations:
+      required: true
+  - type: dropdown
+    id: runtime_level
+    attributes:
+      label: Runtime & API Key Requirement / 运行级别与是否免 Key
+      options:
+        - "Zero-API-Key Local Script (L2 Python/Node — noApiKey: true) / 免 Key 本地脚本（推荐）"
+        - "L1 Declarative Pipeline (flow.json only) / L1 纯声明式编排"
+        - "L2 Hybrid Script (preSteps + local script) / L2 混合脚本"
+    validations:
+      required: true
+  - type: input
+    id: author_handle
+    attributes:
+      label: Author Name & Profile URL (GitHub or X HTTPS link) / 作者署名与主页链接
+      description: Displayed directly on the Plaza card and Workflow Runner. HTTPS links only.
+      placeholder: "@yourhandle · https://github.com/yourhandle"
+    validations:
+      required: true
+  - type: input
+    id: repo_url
+    attributes:
+      label: Public GitHub Folder URL or PR Link / 公开源码链接或 PR 地址
+      description: Must contain `flow.json` (and script files if L2). Example `https://github.com/<owner>/<repo>/tree/main/packs/<slug>`.
+      placeholder: https://github.com/yourname/craft-flow-packs/tree/main/packs/manga-panel-slicer
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What problem does it solve? / 解决什么场景痛点？
+      description: Include the recommended Google Flow prompt (if applicable) and paste before/after screenshots or a short demo clip.
+      placeholder: |
+        1. Generate ... in Google Flow using membership credits
+        2. Run this Flow Pack locally (0 API keys)
+        3. Outputs: ...
+    validations:
+      required: true
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Security & Quality Checklist / 安全与验收自检
+      options:
+        - label: "`node scripts/validate-flow-pack.mjs <pack-dir>` passes with 0 errors / 本地校验器零报错通过"
+          required: true
+        - label: "Contains only readable UTF-8 source files (no binaries, symlinks, `__pycache__`, secrets, or personal paths) / 仅含纯文本源码，无二进制/隐私路径"
+          required: true
+        - label: "If marked `noApiKey: true`, runs 100% locally without calling any paid API or network endpoint / 若勾选免 Key，保证全程零付费 API 调用"
+          required: false
+        - label: "MIT-compatible license and original or properly licensed assets / 兼容 MIT 开源协议"
+          required: true

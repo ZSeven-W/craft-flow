@@ -3179,6 +3179,26 @@ function getPanelHost(): PanelHost {
       renderModal();
       bindModalEvents();
     },
+    openExternalUrl: async (rawUrl: string) => {
+      const trimmed = String(rawUrl || "").trim();
+      if (!/^https:\/\//i.test(trimmed)) return;
+      try {
+        if (mcpApp && typeof (mcpApp as any).openLink === "function") {
+          const res = await (mcpApp as any).openLink({ url: trimmed });
+          if (!res?.isError) return;
+        }
+      } catch {}
+      try {
+        const opened = window.open(trimmed, "_blank", "noopener,noreferrer");
+        if (opened) return;
+      } catch {}
+      try {
+        await navigator.clipboard.writeText(trimmed);
+        showToast(t("已复制链接，请在浏览器中打开。", "Link copied — open it in your browser."), "info");
+      } catch {
+        showToast(trimmed, "info");
+      }
+    },
     icons: ICONS,
   };
 }
