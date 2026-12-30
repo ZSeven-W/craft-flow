@@ -2,15 +2,11 @@
 
 [English home](../README.md) · [中文首页](README.zh-CN.md) · [Community catalog · 社区仓库](https://github.com/ZSeven-W/craft-flow-community) · [Flow Pack spec · 开发规范](FLOW_PACK_AUTHORING.md)
 
-**0.5.11** ships with eight packs on [Mac stable](FLOW_QUICKSTART.md), [Windows x64 preview](WINDOWS_QUICKSTART.md) and [Linux preview](LINUX_QUICKSTART.md). To try a community example there, copy its **Source URL** from the [community catalog](https://github.com/ZSeven-W/craft-flow-community) into **Workflows → Plaza → Import**. Review the workflow before running it.
+**Craft Flow 0.6.0** · [Mac stable](FLOW_QUICKSTART.md) · [Windows x64 unsigned preview](WINDOWS_QUICKSTART.md) · [Linux preview](LINUX_QUICKSTART.md)
 
-**已发布的 0.5.11**（Mac 正式版、Windows x64 和 Linux 预览版）有 8 套工作流。想试社区示例，可到[社区仓库](https://github.com/ZSeven-W/craft-flow-community)复制对应的「导入链接」地址，粘贴到「工作流 → 广场 → 导入」。运行前先查看内容。
+Browse [10 bundled workflows](../dist/plaza/registry.json) offline, including WeChat Sticker Slicer and Flow Storyboard Reel. **Refresh community** adds 2 online examples, **Before & After** and **Three-shot Lookbook**. Both examples render locally. Some bundled workflows use separately billed APIs.
 
-**Development branch only · 以下为开发分支功能**
-
-Browse [10 packs](../dist/plaza/registry.json) offline, including WeChat Sticker Slicer and Flow Storyboard Reel. Some workflows call separately billed APIs when run.
-
-开发分支可离线浏览 10 套工作流，新增「微信表情包」和「多镜头成片」。运行前请查看费用说明。标记为「免 Key 本地」的工作流使用现有素材，另行生成素材仍可能消耗积分或产生费用。
+**0.6.0** 提供 Mac 正式版、Windows x64 未签名预览版和 Linux 预览版。可离线浏览 10 套内置工作流，新增「微信表情包」和「多镜头成片」。点「刷新社区」可获取「原图与成片对比」和「三镜头竖版画册」2 套在线示例。两套示例都在本机运行。部分内置工作流会调用另行计费的 API。
 
 ## Try a community workflow · 试用社区模板
 

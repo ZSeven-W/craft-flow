@@ -9,7 +9,7 @@ const read=file=>readFileSync(resolve(root,file),"utf8");
 const {version, displayName}=JSON.parse(read("plugin.json"));
 // Windows remains an independent preview until its own release checks pass.
 const stable=version;
-const publishedPreview="0.5.11";
+const publishedPreview="0.6.0";
 
 test("Mac stable and Windows preview have separate download and update paths",()=>{
   for (const file of ["package.json","package-lock.json"]) assert.equal(JSON.parse(read(file)).version,version);

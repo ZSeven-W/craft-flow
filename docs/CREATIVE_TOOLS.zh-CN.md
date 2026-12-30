@@ -15,7 +15,7 @@
 
 <a id="lyria-4"></a>
 
-## 用 Lyria 4 给短片配乐 · 0.5.11
+## 用 Lyria 4 给短片配乐 · 0.6.0
 
 **Flow Music 仍属实验功能。** Mac 默认使用 Chrome，也可在 Google Flow 面板选择 Ego-lite，在它的 **Craft Flow** 工作区只保留一个音乐对话。Windows 支持 Chrome 或 Edge。Linux 可按[安装指南](LINUX_QUICKSTART.md)连接 Chrome、Chromium 或 Edge。 点左侧 **配音乐**，在 **音轨工坊** 选择来源。
 
@@ -98,12 +98,14 @@ Mac 上已用 Chrome 在独立工程中完成一次生成和自动入轨。Ego-l
 
 **工作流** 页另有 `list_workflows`、`run_flow_pack`、`create_flow_pack` 和 `manage_flow_packs`。`flow_browser_task` 专供内置浏览器实验模式接收明确发起的请求。使用普通 Chrome 连接时无需发起聊天任务。
 
-## 八套工作流
+## 10 套内置工作流和 2 套社区示例
 
 在 **工作流 → 广场** 中先看源码和选项，再决定是否运行。可以把已安装的工作流钉选到侧栏，也可以从本机文件夹或 GitHub 导入。运行前请核对哪些步骤会调用外部服务。
 
 | 工作流 | 产物 | 哪些步骤使用 API |
 | --- | --- | --- |
+| `wechat-sticker-pack` | 贴纸切图、表情包 ZIP 和本地预览页 | 本机处理，需 Python 3 和 Pillow。请提供已有贴纸图。 |
+| `flow-storyboard-reel` | 用现有视频和图片剪成短片，可加字幕和配乐 | 本机处理，需 Python 3、Pillow、FFmpeg 和 FFprobe。 |
 | `naked-eye-3d` | 破框海报，可选 30 帧每秒的 MP4 | 「本地两张图」和「当前图层」只做本地合成。「单图拆层」会调用单独计费的 API。 |
 | `ecommerce-studio` | 商品棚拍换景图 | 拆层、编辑和光影融合 |
 | `xhs-vertical-cover` | 可改字的 3:4 竖版封面 | 生成 SVG |
@@ -113,9 +115,11 @@ Mac 上已用 Chrome 在独立工程中完成一次生成和自动入轨。Ego-l
 | `x-article-cover` | 5:2、16:9 或方形分层封面 | 生成 SVG 及可选光影融合 |
 | `sticker-to-reel` | 贴纸套组剪成的短片 | 生成贴纸及可选配乐。默认勾选配乐。 |
 
+点 **工作流 → 广场 → 刷新社区** 查看「原图与成片对比」和「三镜头竖版画册」。这 2 套在线示例需要从 GitHub 安装，运行时用本机 FFmpeg 和 FFprobe 处理自己的照片。选择 **保存为工作流** 可另存工程或表单参数。详见[分享、导入和投稿指南](COMMUNITY_PLAZA.md)。
+
 ### 用两张图制作破框裸眼 3D
 
-[机甲示例素材](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.11/Craft-Flow-Mecha-Sample.zip)
+[机甲示例素材](https://github.com/ZSeven-W/craft-flow/releases/download/v0.6.0/Craft-Flow-Mecha-Sample.zip)
 
 内置工作流 1.1.0 提供三种素材来源。在 **工作流 → 破框裸眼 3D → 本地两张图** 依次放入背景和透明前景 PNG，尽量用同尺寸、已对齐的图。确认预览后点击运行，插件会另建工程，导出海报和可选的无声视频。也可以在有图层的工程里选择 **当前图层**，最底下的可见图层作背景。只有 **单图拆层 · API** 会请求 Nano Banana 3。
 
@@ -164,6 +168,6 @@ L1 声明式工作流组合内置操作。L2 脚本工作流会以你的用户�
 
 **导入失败怎么办？** Google Flow 面板支持不超过 6 MiB 的 PNG、JPEG、WebP，以及不超过 128 MiB 的 MP4。较大的图片可改用支持本机路径的工具。SVG 工程磁盘上限为 128 MiB，单张内嵌图片上限为 6 MiB。拆出大图后，传输的 SVG 文本仍须控制在 7,500,000 字节内，超出时可先精简复杂路径。
 
-**Mac 找不到 FFmpeg？**　Mac 0.5.11 也会在 `~/.local/bin` 查找 ffmpeg 和 ffprobe。把两个可执行文件放在同一目录，重启 Craft Flow 服务后打开设置，复制诊断信息核对检测结果。
+**Mac 找不到 FFmpeg？**　Mac 0.6.0 也会在 `~/.local/bin` 查找 ffmpeg 和 ffprobe。把两个可执行文件放在同一目录，重启 Craft Flow 服务后打开设置，复制诊断信息核对检测结果。
 
 **保存或导出失败怎么办？** 遇到 `UNSUPPORTED_STORAGE` 时，请将数据放到支持硬链接的本机磁盘。导出 MP4 时需确认 FFmpeg 能解码源文件。有效的 WebM 或 QuickTime 文件可以转码，损坏的片段需要重新取得原件。

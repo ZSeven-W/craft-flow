@@ -15,11 +15,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.11/Craft-Flow-0.5.11-Mac.zip"><strong>下载 Mac 正式版 0.5.11</strong></a> &middot;
-  <a href="https://github.com/ZSeven-W/craft-flow/releases/tag/v0.5.11-windows-preview"><strong>Windows x64 0.5.11 预览版</strong></a> &middot;
-  <a href="https://github.com/ZSeven-W/craft-flow/releases/tag/v0.5.11-linux-preview"><strong>Linux 0.5.11 预览版</strong></a><br />
+  <a href="https://github.com/ZSeven-W/craft-flow/releases/download/v0.6.0/Craft-Flow-0.6.0-Mac.zip"><strong>下载 Mac 正式版 0.6.0</strong></a> &middot;
+  <a href="https://github.com/ZSeven-W/craft-flow/releases/tag/v0.6.0-windows-preview"><strong>Windows x64 0.6.0 未签名预览版</strong></a> &middot;
+  <a href="https://github.com/ZSeven-W/craft-flow/releases/tag/v0.6.0-linux-preview"><strong>Linux 0.6.0 预览版</strong></a><br />
   <sub>在「任务」查看待取回作品。提交后即使 Flow 短暂报错，插件也会继续查收，避免重复生成。</sub><br />
-  <a href="https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.11/Craft-Flow-Mac.html">Mac 离线演示页</a> &middot;
+  <a href="https://github.com/ZSeven-W/craft-flow/releases/download/v0.6.0/Craft-Flow-Mac.html">Mac 离线演示页</a> &middot;
   <a href="CREATIVE_TOOLS.zh-CN.md">创作工具与画廊</a> &middot;
   <a href="FLOW_QUICKSTART.md">Mac 安装说明</a> &middot;
   <a href="WINDOWS_QUICKSTART.md">Windows 安装说明</a> &middot;
@@ -51,7 +51,7 @@
 | 👤 **多 Gmail 换号与草稿隔离** | 支持在面板里切换多个 Gmail 账号（本机仅以打码邮箱和摘要记住最近最多 10 个账号），换号自动隔离提示词草稿，避免串号误发。 |
 | 🧊 **4 层 RGBA 3D 拆层与可编辑 SVG** | 摆放图层、查看 3D 爆炸拆层、双击直改分层 SVG 矢量文字、裁剪时间线均可在本机完成。配置 Gemini API Key 或 Vertex AI 后还支持自动拆层和 8K 透明图层放大。 |
 | 🎵 **Lyria 4 / Flow Music 配乐与剪成片** | Mac 正式版、Windows 和 Linux 预览版均可试用免 Key 配乐。Mac 上已用 Chrome 实测 MP3 自动入轨，Windows 11 已验证从原对话取回已有歌曲。也可用单独计费的 Gemini API 生成 Lyria 4 配乐、修改指定片段。 |
-| 🧩 **开放工作流广场与 SHA-256 审计** | 0.5.11 内置 12 个创作模块与 8 套精选工作流。运行外部脚本前请审查源码，插件用 SHA-256 检测文件改动。[开发分支](COMMUNITY_PLAZA.md)新增两套工作流、手动同步社区和模板分享。 |
+| 🧩 **开放工作流广场与 SHA-256 审计** | 内置 10 套工作流可离线浏览，点「刷新社区」可获取 2 套在线示例。支持[另存、分享和复用模板](COMMUNITY_PLAZA.md)，导入时先预览，手动确认运行。外部脚本请审查源码后再授权。 |
 
 ## 实机画廊
 
@@ -86,7 +86,7 @@
   </tr>
   <tr>
     <th>破框裸眼 3D 动态实测（内置工作流）</th>
-    <th>8 套工作流广场与 SHA-256 源码审计</th>
+    <th>工作流广场与 SHA-256 源码审计</th>
   </tr>
   <tr>
     <td align="center">
@@ -95,14 +95,14 @@
     </td>
     <td>
       <img src="./screenshots/zh-plaza.png" alt="Craft Flow 开放工作流广场 8 套工作流实机截图" width="100%" />
-      <p><sub>浏览 8 套精选工作流、导入自定义流水线，安装执行前可通过 <a href="./screenshots/source-audit-modal.png">SHA-256 源码核验弹窗</a> 审阅完整源码。</sub></p>
+      <p><sub>图为旧版广场，当时收录 8 套。运行外部脚本前可通过 <a href="./screenshots/source-audit-modal.png">SHA-256 源码核验弹窗</a> 审阅完整源码。</sub></p>
     </td>
   </tr>
 </table>
 
 ## 选择适合你的安装包
 
-**[下载 Mac 正式版 0.5.11](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.11/Craft-Flow-0.5.11-Mac.zip)** · [Mac 安装说明](FLOW_QUICKSTART.md) · [Windows x64 预览说明](WINDOWS_QUICKSTART.md) · [Linux 安装说明](LINUX_QUICKSTART.md) · [Mac 发布说明与校验值](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.5.11)
+**[下载 Mac 正式版 0.6.0](https://github.com/ZSeven-W/craft-flow/releases/download/v0.6.0/Craft-Flow-0.6.0-Mac.zip)** · [Mac 安装说明](FLOW_QUICKSTART.md) · [Windows x64 预览说明](WINDOWS_QUICKSTART.md) · [Linux 安装说明](LINUX_QUICKSTART.md) · [Mac 发布说明与校验值](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.6.0)
 
 需要 [Antigravity App 2.34.0 或更新版](https://antigravity.google/docs/mcp-apps/)、支持的浏览器和[可使用 Google Flow 的账号](https://support.google.com/flow/answer/16353333?hl=zh-Hans)。Google 要求年满 18 岁、通过年龄验证且所在地区受支持。部分功能需要订阅。单独使用 IDE 或命令行看不到创作面板。
 
@@ -110,19 +110,19 @@
 
 | 平台 | 选择安装包 | 使用前请留意 |
 | --- | --- | --- |
-| Mac | [下载 0.5.11 正式版 ZIP](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.11/Craft-Flow-0.5.11-Mac.zip) · [安装与卸载](FLOW_QUICKSTART.md) | 连接 Chrome 需要为 Antigravity 开启辅助功能权限。可使用 App 自带的 Node.js。支持英文和简体中文界面，新增繁体中文常用控件识别。 |
-| Windows x64 | [下载 0.5.11 预览版 ZIP](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.11-windows-preview/Craft-Flow-0.5.11-Windows-x64-preview.zip) · [安装](WINDOWS_QUICKSTART.md) · [测试清单](WINDOWS_VERIFY.md) | 两个组件均未签名。Windows 11 已用 0.5.1 插件服务在已登录的 Chats 项目提交一张报价 0 积分的图片，约 52 秒后自动导入图层，重启服务后仍可读取。首次登录、付费生成及新视频和新音乐的自动回传仍待实测。系统拦截时请停止，保留安全设置。 |
-| Linux | [下载 0.5.11 预览版 ZIP](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.11-linux-preview/Craft-Flow-0.5.11-Linux.zip) · [安装](LINUX_QUICKSTART.md) | Linux 预览版面向 Ubuntu 和 Arch Linux。需 Node.js 22 及以上版本，使用 Chrome、Chromium 或 Edge。从 0.5.9 或 0.5.10 升级需手动安装一次 0.5.11。标准 ZIP 安装后可用「设置 → 检查更新」。首次登录、生成和自动回传仍待真机验收。 |
+| Mac | [下载 0.6.0 正式版 ZIP](https://github.com/ZSeven-W/craft-flow/releases/download/v0.6.0/Craft-Flow-0.6.0-Mac.zip) · [安装与卸载](FLOW_QUICKSTART.md) | 连接 Chrome 需要为 Antigravity 开启辅助功能权限。可使用 App 自带的 Node.js。支持英文和简体中文界面，新增繁体中文常用控件识别。 |
+| Windows x64 | [下载 0.6.0 预览版 ZIP](https://github.com/ZSeven-W/craft-flow/releases/download/v0.6.0-windows-preview/Craft-Flow-0.6.0-Windows-x64-preview.zip) · [安装](WINDOWS_QUICKSTART.md) · [测试清单](WINDOWS_VERIFY.md) | 两个组件均未签名。Windows 11 已用 0.5.1 插件服务在已登录的 Chats 项目提交一张报价 0 积分的图片，约 52 秒后自动导入图层，重启服务后仍可读取。首次登录、付费生成及新视频和新音乐的自动回传仍待实测。系统拦截时请停止，保留安全设置。 |
+| Linux | [下载 0.6.0 预览版 ZIP](https://github.com/ZSeven-W/craft-flow/releases/download/v0.6.0-linux-preview/Craft-Flow-0.6.0-Linux.zip) · [安装](LINUX_QUICKSTART.md) | Linux 预览版面向 Ubuntu 和 Arch Linux。需 Node.js 22 及以上版本，使用 Chrome、Chromium 或 Edge。从 0.5.9 或 0.5.10 升级需手动安装一次 0.6.0。从 0.5.11 起，标准 ZIP 安装后可用「设置 → 检查更新」。首次登录、生成和自动回传仍待真机验收。 |
 
 **上手图解**　[登录、下载目录、排队恢复和配乐取回](./PREVIEW_WALKTHROUGH.md)。图中使用 Windows 预览版和示例数据。
 
 **取回提示**　如果下载目录不可用，点「选择文件夹」选中浏览器实际下载位置，再点「查找已生成的作品」。若 60 秒后仍未匹配到原件，先检查工程和下载目录。已有原件可直接拖入，无需重新生成。
 
-**0.5.11 设置入口**　点顶栏齿轮可检查更新或复制诊断信息。旁边的「API」或「Vertex AI」按钮可直接打开生成服务设置。
+**0.6.0 设置入口**　点顶栏齿轮可检查更新或复制诊断信息。旁边的「API」或「Vertex AI」按钮可直接打开生成服务设置。
 
-**Mac 升级到 0.5.11**　0.5.0 至 0.5.10 正式版请在「设置 → 检查更新」升级。从 0.3.6 或 0.4.x 预览版升级，请手动安装一次正式版 ZIP。旧预览版只检查预览渠道。保存工程，等生成和取回完成，将旧的 `craft-flow` 文件夹移到插件目录外备份，再放入新版。保留插件数据目录，勿合并文件夹。只重启 Craft Flow 的 **studio** 服务，重新打开面板。以后可在「设置 → 检查更新」获取 Mac 正式版。
+**Mac 升级到 0.6.0**　0.5.0 至 0.5.11 正式版请在「设置 → 检查更新」升级。从 0.3.6 或 0.4.x 预览版升级，请手动安装一次正式版 ZIP。旧预览版只检查预览渠道。保存工程，等生成和取回完成，将旧的 `craft-flow` 文件夹移到插件目录外备份，再放入新版。保留插件数据目录，勿合并文件夹。只重启 Craft Flow 的 **studio** 服务，重新打开面板。以后可在「设置 → 检查更新」获取 Mac 正式版。
 
-**Windows 更新**　0.4.6 至 0.4.8 和 0.5.1 至 0.5.10 预览版可在「设置 → 检查更新」升级到 0.5.11。更早版本请手动安装 Windows ZIP。
+**Windows 更新**　0.4.6 至 0.4.8 和 0.5.1 至 0.5.11 预览版可在「设置 → 检查更新」升级到 0.6.0。更早版本请手动安装 Windows ZIP。
 
 **Mac 和 Windows 的多个浏览器窗口**　如果「连接当前项目」没找到窗口，点「选择已打开的项目」，按邮箱和项目名选择。插件只核对各窗口当前选中的 Flow 项目页。同一账号有多个同名项目时，请把目标窗口放在其他浏览器窗口前面，再点「连接当前项目」。
 
@@ -134,11 +134,11 @@
 2. 在 Mac 访达按 **⇧⌘G**，粘贴 `~/.gemini/config/plugins/`。在 Linux 文件管理器中打开同一路径。在 Windows 资源管理器地址栏粘贴 `%USERPROFILE%\.gemini\config\plugins\`。缺少的目录可以逐级创建。
 3. 把整个 `craft-flow` 文件夹放进去，确认只有一层同名目录。打开 Antigravity 的 **Plugins → Craft Flow**。点顶部的 **登录 Google Flow**。识别到已连接或已保存的项目后，按钮显示 **Google Flow**。升级后等任务结束再重启 Craft Flow 的 **studio** 服务，重新打开面板。
 
-想先看看效果？[下载 Mac 离线演示页](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.11/Craft-Flow-Mac.html)，用浏览器打开，可切换查看实测原图和 8 秒有声视频，并复制安装路径。两份作品分别生成。
+想先看看效果？[下载 Mac 离线演示页](https://github.com/ZSeven-W/craft-flow/releases/download/v0.6.0/Craft-Flow-Mac.html)，用浏览器打开，可切换查看实测原图和 8 秒有声视频，并复制安装路径。两份作品分别生成。
 
 ### 用两张图做破框动画
 
-**[下载机甲示例素材](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.11/Craft-Flow-Mecha-Sample.zip)**　解压后打开 **工作流 → 破框裸眼 3D → 本地两张图**，把 `01-sky.jpg` 放进背景，`02-mecha.png` 放进透明前景。保持自动优化边缘和高清选项开启，点击运行即可在本机导出海报和 4 秒视频。需 Python 3、Pillow 9.1+ 和带 libx264 的 FFmpeg。此模式不调用生成 API。只有选择「单图拆层 · API」才会请求单独计费的 Nano Banana 3。
+**[下载机甲示例素材](https://github.com/ZSeven-W/craft-flow/releases/download/v0.6.0/Craft-Flow-Mecha-Sample.zip)**　解压后打开 **工作流 → 破框裸眼 3D → 本地两张图**，把 `01-sky.jpg` 放进背景，`02-mecha.png` 放进透明前景。保持自动优化边缘和高清选项开启，点击运行即可在本机导出海报和 4 秒视频。需 Python 3、Pillow 9.1+ 和带 libx264 的 FFmpeg。此模式不调用生成 API。只有选择「单图拆层 · API」才会请求单独计费的 Nano Banana 3。
 
 ## 第一次先查价，不花积分
 
@@ -162,7 +162,7 @@
 
 **Lyria 4 · Flow Music 实验功能**　在 **配音乐 → 音轨工坊 → Flow Music** 连接已登录的 [Flow Music 对话](https://www.flowmusic.app/session)，核对草稿后确认发送一次。音乐积分独立结算，单次扣点未知，余额可能延迟更新。如果同一条回复里能识别出 2 至 4 首歌，可按标题和时长选一首导入，无需再次发送。只有一首匹配时，插件会尝试自动取回，时间线未配乐时自动加入。Mac 上已用 Chrome 实测一次生成、取回和自动入轨，Ego-lite 仍待全流程实测。Windows 11 已验证取回已有歌曲，新歌发送后自动入轨仍待实测。也可手动导入 MP3 或 WAV。详见[配乐指南](CREATIVE_TOOLS.zh-CN.md#lyria-4)。
 
-完整的 [12 个创作模块、8 套工作流与示例](CREATIVE_TOOLS.zh-CN.md) 与 [工作流开发指南](FLOW_PACK_AUTHORING.md) 包含依赖和费用说明。使用已有素材做本地运镜时，请为 Kinetic 提供首帧或可用图层，否则提示词可能触发图片 API。
+完整的 [12 个创作模块、10 套内置工作流和 2 套社区示例](CREATIVE_TOOLS.zh-CN.md) 与 [工作流开发指南](FLOW_PACK_AUTHORING.md) 包含依赖和费用说明。使用已有素材做本地运镜时，请为 Kinetic 提供首帧或可用图层，否则提示词可能触发图片 API。
 
 **工作流**　[视频步骤](FLOW_PACK_AUTHORING.md#omni-video-steps)可使用单独计费的 Omni 1.2 Flash API 续写或编辑视频。插件也会防止多个任务同时修改参考素材库时互相覆盖。
 

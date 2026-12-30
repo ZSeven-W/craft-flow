@@ -15,7 +15,7 @@
 
 <a id="lyria-4"></a>
 
-## Score a clip with Lyria 4 · 0.5.11
+## Score a clip with Lyria 4 · 0.6.0
 
 **Flow Music is experimental.** On Mac, use Chrome or select Ego-lite in the Google Flow panel and open one chat in its **Craft Flow** workspace. Windows supports Chrome and Edge. For Chrome, Chromium or Edge on Linux, follow the [Linux guide](LINUX_QUICKSTART.md). Select **Audio** in the sidebar and choose a source in **Audio Studio**.
 
@@ -98,12 +98,14 @@ Chat and the side pane share a local project. Use `get_studio_state` to inspect 
 
 The **Flows** tab adds `list_workflows`, `run_flow_pack`, `create_flow_pack` and `manage_flow_packs`. The separate `flow_browser_task` tool handles explicit requests from the experimental built-in browser mode. The ordinary Chrome connection works without a chat task.
 
-## Eight Flow Packs
+## 10 bundled workflows and 2 community examples
 
 In **Flows → Plaza**, review a pack’s source and options before running it. You can pin an installed pack to the sidebar or import a folder or GitHub source. Check which steps will contact a service even if a pack is already installed.
 
 | Pack | Output | API use |
 | --- | --- | --- |
+| `wechat-sticker-pack` | Slice a sticker sheet into a ZIP and local preview page | Local processing with Python 3 and Pillow. Supply your own sheet. |
+| `flow-storyboard-reel` | Cut clips and stills into a reel with optional captions and music | Local processing with Python 3, Pillow, FFmpeg and FFprobe. |
 | `naked-eye-3d` | Pop-out poster and optional 30 fps MP4 | Local pair and Layers render locally. Extract uses a separately billed API. |
 | `ecommerce-studio` | Product cutout, studio backdrop and lighting | Extraction, editing and Polish |
 | `xhs-vertical-cover` | Editable 3:4 cover | SVG generation |
@@ -113,9 +115,11 @@ In **Flows → Plaza**, review a pack’s source and options before running it. 
 | `x-article-cover` | Editable 5:2, 16:9 or square cover | SVG generation and optional Polish |
 | `sticker-to-reel` | Sticker sheet cut into a short video | Sticker generation and optional music, enabled by default |
 
+Choose **Workflows → Plaza → Refresh community** for **Before & After** and **Three-shot Lookbook**. Install these 2 examples from GitHub, then use FFmpeg and FFprobe to render your own photos locally. Choose **Save as workflow** to reuse project or form settings. See [sharing, import and submission](COMMUNITY_PLAZA.md).
+
 ### Make a pop-out clip from two images
 
-[Mecha sample images](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.11/Craft-Flow-Mecha-Sample.zip)
+[Mecha sample images](https://github.com/ZSeven-W/craft-flow/releases/download/v0.6.0/Craft-Flow-Mecha-Sample.zip)
 
 In built-in pack 1.1.0, choose **Workflows → Naked-Eye 3D → Local pair**. Select a background and a transparent foreground PNG, ideally aligned at the same dimensions. Check the preview and run the pack to create a new project with a poster and optional silent video. Choose **Layers** to reuse a project with the lowest visible layer as the background. Only **Extract · API** requests Nano Banana 3.
 
@@ -164,6 +168,6 @@ If the plugin cannot find a tool, check the environment used by the plugin servi
 
 **Why did import fail?** The Google Flow panel accepts PNG, JPEG and WebP up to 6 MiB and MP4 up to 128 MiB. For larger images, use a local path in a tool that accepts one. SVG projects have a 128 MiB disk limit, a 6 MiB per-image limit and a 7,500,000-byte transfer budget for the SVG text after separating large rasters. Simplify very large paths if the SVG still exceeds this budget.
 
-**Missing FFmpeg on Mac?** Mac 0.5.11 also checks `~/.local/bin` for ffmpeg and ffprobe. Keep both executables in the same folder and restart the Craft Flow service. Use **Settings → Copy diagnostics** to check detection.
+**Missing FFmpeg on Mac?** Mac 0.6.0 also checks `~/.local/bin` for ffmpeg and ffprobe. Keep both executables in the same folder and restart the Craft Flow service. Use **Settings → Copy diagnostics** to check detection.
 
 **Why did saving or export fail?** For `UNSUPPORTED_STORAGE`, choose local storage with hard link support. For MP4 export, check that FFmpeg can decode the source. Valid WebM or QuickTime sources can be transcoded. Renaming a damaged clip will not repair it.
