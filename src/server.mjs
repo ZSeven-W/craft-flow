@@ -195,6 +195,13 @@ function musicProject(projectId) {
 }
 const mediaMonitor=resultMonitor();
 const musicMonitor=resultMonitor();
+const pendingMusicChoices = new Map();
+const saveMusicChoice = (projectId, pendingId, candidates, message) => {
+  const key = `${projectId}:${pendingId}`;
+  pendingMusicChoices.delete(key);
+  if (pendingMusicChoices.size >= 16) pendingMusicChoices.delete(pendingMusicChoices.keys().next().value);
+  pendingMusicChoices.set(key, { candidates, message });
+};
 let activeMediaTarget = null;
 let activeMusicTarget = null;
 const shutdownAbortController = new AbortController();
@@ -3906,6 +3913,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
           action: { type: "string", enum: ["open", "import", "cancel", "inspect", "draft", "confirmSend", "collect", "forget", "reviewExisting", "collectExisting"] },
           connectionId: { type: "string", maxLength: 36 }, approvalId: { type: "string", maxLength: 36 },
           selectionId: { type:"string", maxLength:36 },
+          candidateId: { type:"string", maxLength:36 },
           background: { type:"boolean" }, pendingId: { type: "string", maxLength: 36 }, acceptUnpriced: { type: "boolean" },
           prompt: { type: "string", maxLength: 4000 },
           projectId: { type: "string" }, name: { type: "string" }, transferId: { type: "string" },
@@ -5417,10 +5425,34 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
           const started = trackMusic(musicMonitor,async target=>{
             assertStudioStorageReady(target.projectId);
             return studioMusic(target);
-          },{projectId:args.projectId,pendingId:state.pendingId},expires);
+          },{projectId:args.projectId,pendingId:state.pendingId},expires,res=>{
+            saveMusicChoice(args.projectId, state.pendingId, res.candidates, res.message);
+          });
           if (started) activeMusicTarget = { projectId: args.projectId, id: state.pendingId };
         }
-        if (state.pendingId)state.backgroundUntil=musicMonitor.until(args.projectId,state.pendingId);
+        if (state.pendingId) {
+          const choiceKey = `${args.projectId}:${state.pendingId}`;
+          if (args.action === "forget" || state.pending === false) {
+            pendingMusicChoices.delete(choiceKey);
+          } else if (args.action === "collect") {
+            if (state.needsChoice === true && Array.isArray(state.candidates) && state.candidates.length) {
+              saveMusicChoice(args.projectId, state.pendingId, state.candidates, state.message);
+            } else {
+              pendingMusicChoices.delete(choiceKey);
+            }
+          } else if (args.action === "inspect" && state.pending === true) {
+            const savedChoice = pendingMusicChoices.get(choiceKey);
+            if (savedChoice && !state.needsChoice) {
+              state.needsChoice = true;
+              state.retryable = false;
+              state.candidates = savedChoice.candidates;
+              if (!state.message && savedChoice.message) state.message = savedChoice.message;
+            }
+          }
+          state.backgroundUntil=musicMonitor.until(args.projectId,state.pendingId);
+        } else if (args.action === "forget" || args.action === "collect") {
+          if (args.pendingId) pendingMusicChoices.delete(`${args.projectId}:${args.pendingId}`);
+        }
         return { content: [{ type: "text", text: state.audio ? "已收取配乐。" : "OK" }], structuredContent: state };
       }
       const result = args.action === "open"

@@ -355,8 +355,21 @@ async function resolveClickPoint(conn, sessionId, backendNodeId, signal, { timeo
         functionDeclaration: `function() {
           if (!this || !this.isConnected || this.disabled || this.getAttribute?.("aria-disabled") === "true") return null;
           ${guardCheck}
-          this.scrollIntoView?.({ block: "center", inline: "center" });
-          const r = this.getBoundingClientRect?.();
+          const before = this.getBoundingClientRect?.();
+          const inView = Boolean(
+            before && before.width > 0 && before.height > 0 &&
+            before.top >= 0 && before.left >= 0 &&
+            before.bottom <= window.innerHeight && before.right <= window.innerWidth
+          );
+          let hitVisible = false;
+          if (inView) {
+            const cx = Math.round(before.left + before.width / 2);
+            const cy = Math.round(before.top + before.height / 2);
+            const hit = typeof document === "object" && document?.elementFromPoint?.(cx, cy);
+            hitVisible = Boolean(hit && (hit === this || this.contains?.(hit)));
+          }
+          if (!inView || !hitVisible) this.scrollIntoView?.({ block: "center", inline: "center" });
+          const r = inView && hitVisible ? before : this.getBoundingClientRect?.();
           if (!r || r.width <= 0 || r.height <= 0) return null;
           return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
         }`,
@@ -746,8 +759,36 @@ export function createMusicCdp({
           const pt = await resolveClickPoint(conn, sessionId, fresh.backendDOMNodeId, signal);
           if (!pt) reject("DOWNLOAD");
           await conn.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: pt.x, y: pt.y }, { sessionId, timeoutMs: 5_000, signal });
-          await sleep(60, undefined, { signal });
-          await dispatchClick(pt, false);
+          await sleep(180, undefined, { signal });
+          await refresh();
+          if (live(node)?.AXExpanded === true) return true;
+          const cur1 = assertLiveTarget(node);
+          const pt1 = await resolveClickPoint(conn, sessionId, cur1.backendDOMNodeId, signal);
+          if (!pt1) reject("DOWNLOAD");
+          await dispatchClick(pt1, false);
+          await sleep(180, undefined, { signal });
+          await refresh();
+          if (live(node)?.AXExpanded === true) return true;
+          const cur2 = assertLiveTarget(node);
+          signal?.throwIfAborted();
+          try {
+            await conn.send("DOM.focus", { backendNodeId: cur2.backendDOMNodeId }, { sessionId, timeoutMs: 5_000, signal });
+          } catch (err) {
+            if (signal?.aborted || err?.name === "AbortError") throw err;
+          }
+          signal?.throwIfAborted();
+          await conn.send(
+            "Input.dispatchKeyEvent",
+            { type: "rawKeyDown", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39, nativeVirtualKeyCode: 39 },
+            { sessionId, timeoutMs: 5_000, signal }
+          );
+          await conn.send(
+            "Input.dispatchKeyEvent",
+            { type: "keyUp", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39, nativeVirtualKeyCode: 39 },
+            { sessionId, timeoutMs: 5_000, signal }
+          );
+          await sleep(150, undefined, { signal });
+          await refresh();
           return true;
         }
 

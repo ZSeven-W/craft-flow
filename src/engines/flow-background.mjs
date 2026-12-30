@@ -60,9 +60,14 @@ export function trackOriginal(monitor,flow,{projectId,linkId,mode,expires},save)
   }});
 }
 
-export function trackMusic(monitor,music,{projectId,pendingId},expires) {
+export function trackMusic(monitor,music,{projectId,pendingId},expires,onNeedsChoice) {
   return monitor.start({projectId,id:pendingId,expires,interval:15000,async step(){
     const result=await music({projectId,pendingId,action:"collect"});
+    if (result.pending===true && result.pendingId===pendingId && result.needsChoice===true &&
+        Array.isArray(result.candidates) && result.candidates.length>=2) {
+      onNeedsChoice?.(result);
+      return false;
+    }
     return result.pending===true && result.pendingId===pendingId &&
       result.retryable===true && !result.downloadAttempted;
   }});

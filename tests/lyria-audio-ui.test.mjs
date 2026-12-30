@@ -604,3 +604,44 @@ test("Music reviews one existing song before importing, without creating an appr
   assert.equal(h.calls[1].selectionId,"one");
   assert.match(h.html,/配乐已保存并加入时间线/);
 });
+
+test("Music UI handles multi-take reviewExisting, multi-take collect needsChoice, malformed candidate rejection, and XSS escaping", async () => {
+  const h = member("en");
+  const takes = [
+    { id: 'a" onclick="bad()', title: "<img src=x onerror=alert(1)>", durationSec: 197 },
+    { id: "take-2", title: "Obsidian Forest", durationSec: 148 },
+  ];
+  h.respond = () => ({ selectionId: "sel-multi", profile: "demo", candidates: takes });
+  await h.fire("btn-music-existing");
+  assert.match(h.html, /data-music-receive-id="/);
+  assert.match(h.html, /&lt;img src=x onerror=alert\(1\)>/);
+  assert.doesNotMatch(h.html, /<img src=x/);
+  assert.match(h.html, /197s/);
+  assert.match(h.html, /148s/);
+
+  // Malformed candidates list is rejected
+  h.respond = () => ({ selectionId: "sel-bad", profile: "demo", candidates: [{ id: "", title: "Bad", durationSec: -1 }, { id: "x", title: "Ok", durationSec: 10 }] });
+  await h.fire("btn-music-existing");
+  assert.equal(h.state.audDraft.song, undefined);
+
+  // Multi-take collect with needsChoice clears backgroundUntil and shows picker buttons
+  h.state.audDraft.flowPending = "job-1";
+  h.state.audDraft.backgroundUntil = Date.now() + 60_000;
+  h.render();
+  h.respond = () => ({
+    pending: true,
+    pendingId: "job-1",
+    retryable: false,
+    needsChoice: true,
+    candidates: [
+      { id: "take-1", title: "Obsidian Woods", durationSec: 197 },
+      { id: "take-2", title: "Obsidian Forest", durationSec: 148 },
+    ],
+  });
+  await h.fire("btn-music-collect");
+  assert.equal(h.state.audDraft.backgroundUntil, undefined);
+  assert.match(h.html, /data-music-collect-id="take-1"/);
+  assert.match(h.html, /data-music-collect-id="take-2"/);
+  assert.match(h.html, /Obsidian Woods · 197s/);
+  assert.match(h.html, /Obsidian Forest · 148s/);
+});

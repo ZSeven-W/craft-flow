@@ -267,53 +267,101 @@ export function musicSession(q, ui) {
     const visible = attr(e, "AXValue");
     return typeof visible === "string" ? visible : "";
   }
-  function song(rows) {
+  function songs(rows) {
     const {messages, reply} = history(rows);
     if (!messages.length) return null;
     const last = messages[messages.length - 1];
     if (messages.filter(m => m.prompt === last.prompt).length !== 1) return null;
     const links = reply.filter(r => r.role === "AXLink" && /^https:\/\/www\.flowmusic\.app\/song\//i.test(songUrl(r.e)));
     const menus = button(reply, /^More options for /i);
-    if (links.length !== 1 || menus.length !== 1) return null;
-    const link = links[0], title = link.label;
-    const match = /^https:\/\/www\.flowmusic\.app\/song\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/?$/i.exec(songUrl(link.e));
-    if (!match || !title || menus[0].label !== "More options for " + title ||
-        menus[0].role !== "AXPopUpButton") return null;
-    const id = match[1];
-    const card = link.path.filter(g => attr(g, "AXRole") === "AXGroup" &&
-      [name(g), attr(g, "AXDOMIdentifier"), attr(g, "AXIdentifier")].includes("song-" + id));
-    if (card.length !== 1 || !menus[0].path.includes(card[0]) || last.control.path.includes(card[0])) return null;
-    const inside = contains(reply, card[0]);
-    // The reaction controls belong to the song turn. The introduction and
-    // the closing note each have separate reaction controls of their own.
-    let actions = inside;
-    if (!button(inside, /^(React|Reply to message)$/i).length) {
-      const wrapper = link.path[link.path.indexOf(card[0]) - 1];
-      if (!wrapper || last.control.path.includes(wrapper)) return null;
-      actions = contains(reply, wrapper).filter(r => !r.path.includes(card[0]));
-      if (actions.length !== 2) return null;
+    if (!links.length || links.length > 4 || links.length !== menus.length) return null;
+    const seenIds = new Set();
+    const seenTitles = new Set();
+    const seenCards = new Set();
+    const pending = [];
+    for (const link of links) {
+      const title = link.label;
+      const match = /^https:\/\/www\.flowmusic\.app\/song\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/?$/i.exec(songUrl(link.e));
+      if (!match || !title) return null;
+      const id = match[1];
+      const idKey = id.toLowerCase();
+      if (seenIds.has(idKey) || seenTitles.has(title)) return null;
+      const card = link.path.filter(g => attr(g, "AXRole") === "AXGroup" &&
+        [name(g), attr(g, "AXDOMIdentifier"), attr(g, "AXIdentifier")].includes("song-" + id));
+      if (card.length !== 1 || last.control.path.includes(card[0])) return null;
+      const cardKey = key(card[0]);
+      if (seenCards.has(cardKey)) return null;
+      const cardMenus = menus.filter(m => m.path.includes(card[0]));
+      if (cardMenus.length !== 1 || cardMenus[0].label !== "More options for " + title ||
+          cardMenus[0].role !== "AXPopUpButton") return null;
+      seenIds.add(idKey);
+      seenTitles.add(title);
+      seenCards.add(cardKey);
+      pending.push({link, id, title, card:card[0], menu:cardMenus[0]});
     }
-    if (button(actions, /^Reply to message$/i).length !== 1 || button(actions, /^React$/i).length !== 1) return null;
-    const play = inside.filter(r => r.role === "AXButton" && (r.label === "Play " + title || r.label === "Pause " + title));
-    const remix = inside.filter(r => r.role === "AXButton" && r.label === "Remix " + title);
-    const duration = inside.filter(r => r.role === "AXStaticText")
-      .map(r => /^(\d{1,2}):([0-5]\d)\s*•\s*\S/.exec(textOf(r.e))).filter(Boolean);
-    // Chrome UIA can expose the small play toggle as a second button
-    // inside the player. It must be a leaf, never a second song card.
-    const players = play.filter(r => link.path.includes(r.e) && menus[0].path.includes(r.e));
-    if (players.length !== 1 || play.length > 2 || play.some(r => r !== players[0] &&
-        (!r.path.includes(players[0].e) || children(r.e).length || link.path.includes(r.e) || menus[0].path.includes(r.e))) ||
-        remix.length !== 1 || duration.length !== 1) return null;
-    const durationSec = Number(duration[0][1]) * 60 + Number(duration[0][2]);
-    if (!durationSec) return null;
-    return {candidate:{id, title, durationSec}, prompt:last.prompt, menu:menus[0].e};
+    const allCards = pending.map(p => p.card);
+    // Multi-take replies must share a common enclosing wrapper inside the reply
+    // (rejecting two separate single-take replies concatenated together).
+    if (pending.length > 1) {
+      const firstPath = pending[0].link.path;
+      const cardIdx = firstPath.indexOf(pending[0].card);
+      const sharedWrapper = cardIdx > 0 ? firstPath[cardIdx - 1] : null;
+      if (!sharedWrapper || last.control.path.includes(sharedWrapper)) return null;
+      const inShared = contains(reply, sharedWrapper);
+      if (!allCards.every(c => inShared.some(r => r.path.includes(c)))) return null;
+      const outsideShared = inShared.filter(r => !allCards.some(c => r.path.includes(c)));
+      const outsideReactions = button(outsideShared, /^(React|Reply to message)$/i);
+      const sharedHasNotes = outsideShared.some(r => r.role === "AXStaticText") && button(outsideShared, more).length > 0;
+      if (outsideShared.length && !sharedHasNotes) {
+        if (outsideShared.length !== 2 || outsideReactions.length !== 2 ||
+            button(outsideShared, /^Reply to message$/i).length !== 1 ||
+            button(outsideShared, /^React$/i).length !== 1) return null;
+      }
+    }
+    const items = [];
+    for (const entry of pending) {
+      const {link, id, title, card, menu} = entry;
+      const inside = contains(reply, card);
+      // The reaction controls belong to the song turn. The introduction and
+      // the closing note each have separate reaction controls of their own.
+      let actions = inside;
+      if (!button(inside, /^(React|Reply to message)$/i).length) {
+        const wrapper = link.path[link.path.indexOf(card) - 1];
+        if (!wrapper || last.control.path.includes(wrapper)) return null;
+        if (pending.length === 1) {
+          actions = contains(reply, wrapper).filter(r => !r.path.includes(card));
+          if (actions.length !== 2) return null;
+          if (button(actions, /^Reply to message$/i).length !== 1 || button(actions, /^React$/i).length !== 1) return null;
+        }
+      } else if (button(actions, /^Reply to message$/i).length !== 1 || button(actions, /^React$/i).length !== 1) {
+        return null;
+      }
+      const play = inside.filter(r => r.role === "AXButton" && (r.label === "Play " + title || r.label === "Pause " + title));
+      const remix = inside.filter(r => r.role === "AXButton" && r.label === "Remix " + title);
+      const duration = inside.filter(r => r.role === "AXStaticText")
+        .map(r => /^(\d{1,2}):([0-5]\d)\s*•\s*\S/.exec(textOf(r.e))).filter(Boolean);
+      // Chrome UIA can expose the small play toggle as a second button
+      // inside the player. It must be a leaf, never a second song card.
+      const players = play.filter(r => link.path.includes(r.e) && menu.path.includes(r.e));
+      if (players.length !== 1 || play.length > 2 || play.some(r => r !== players[0] &&
+          (!r.path.includes(players[0].e) || children(r.e).length || link.path.includes(r.e) || menu.path.includes(r.e))) ||
+          remix.length !== 1 || duration.length !== 1) return null;
+      const durationSec = Number(duration[0][1]) * 60 + Number(duration[0][2]);
+      if (!durationSec) return null;
+      items.push({candidate:{id, title, durationSec}, menu:menu.e});
+    }
+    return {items, prompt:last.prompt};
   }
   function verifySong(rows) {
-    const found = song(rows);
-    if (!found || found.prompt !== q.prompt || !q.candidate || found.candidate.id !== q.candidate.id ||
-        found.candidate.title !== q.candidate.title || found.candidate.durationSec !== q.candidate.durationSec)
-      stop("RESULT");
-    return found.menu;
+    const found = songs(rows);
+    if (!found || found.prompt !== q.prompt || !q.candidate) stop("RESULT");
+    const match = found.items.find(x =>
+      x.candidate.id === q.candidate.id &&
+      x.candidate.title === q.candidate.title &&
+      x.candidate.durationSec === q.candidate.durationSec
+    );
+    if (!match) stop("RESULT");
+    return match.menu;
   }
   function isMenuItem(e, label) {
     if (!["AXMenuItem", "AXButton", "AXPopUpButton"].includes(attr(e, "AXRole"))) return false;
@@ -389,9 +437,13 @@ export function musicSession(q, ui) {
   if (lookup) {
     if (q.op === "download") return yield* download(first);
     let found;
-    try { found = song(first); } catch (e) { if (e.code !== "HISTORY") throw e; }
+    try { found = songs(first); } catch (e) { if (e.code !== "HISTORY") throw e; }
     guard();
-    return found ? {ref, profile, candidate:found.candidate, prompt:found.prompt} : {ref, profile, candidate:null};
+    if (!found) return {ref, profile, candidate:null};
+    if (found.items.length === 1) {
+      return {ref, profile, candidate:found.items[0].candidate, prompt:found.prompt};
+    }
+    return {ref, profile, candidate:null, candidates:found.items.map(x => x.candidate), prompt:found.prompt};
   }
   if (pinned) skipDuplicate(first);
   const before = editor(first, draft);
@@ -652,10 +704,28 @@ async function lookupSong(q, execute, signal, arm) {
   const prompt = found.prompt;
   const promptHash = typeof prompt === "string" && prompt.length <= 4000 && prompt && prompt === prompt.trim()
     ? createHash("sha256").update(prompt, "utf8").digest("hex") : null;
-  if (q.op === "reviewExisting") return {candidate:promptHash ? track(found.candidate) : null, promptHash};
-  const candidate = promptHash && promptHash === q.promptHash ? track(found.candidate) : null;
-  if (q.op === "find") return {candidate};
-  if (!candidate || JSON.stringify(candidate) !== JSON.stringify(q.candidate)) fail("RESULT");
+  const single = promptHash ? track(found.candidate) : null;
+  const rawList = promptHash && !single && Array.isArray(found.candidates) ? found.candidates : null;
+  const mappedList = rawList && rawList.length >= 2 && rawList.length <= 4 ? rawList.map(track) : null;
+  const candidates = mappedList && mappedList.every(Boolean) &&
+    new Set(mappedList.map(c => c.id.toLowerCase())).size === mappedList.length &&
+    new Set(mappedList.map(c => c.title)).size === mappedList.length
+    ? mappedList : null;
+  if (q.op === "reviewExisting") {
+    if (single) return {candidate:single, promptHash};
+    if (candidates) return {candidate:null, candidates, promptHash};
+    return {candidate:null, promptHash};
+  }
+  const promptMatches = promptHash && promptHash === q.promptHash;
+  if (q.op === "find") {
+    if (!promptMatches) return {candidate:null};
+    if (single) return {candidate:single};
+    if (candidates) return {candidate:null, candidates};
+    return {candidate:null};
+  }
+  const pool = promptMatches ? (single ? [single] : candidates || []) : [];
+  const candidate = pool.find(c => JSON.stringify(c) === JSON.stringify(q.candidate));
+  if (!candidate) fail("RESULT");
   const reply = await check({op:"download", ref, profile, prompt, candidate, ...(q.outputPath ? {outputPath:q.outputPath} : {})});
   if (reply.downloaded !== true) fail("DOWNLOAD");
   return reply.savedDirect === true ? {downloaded:true, savedDirect:true, filename:reply.filename} : {downloaded:true};

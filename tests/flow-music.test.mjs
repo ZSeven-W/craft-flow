@@ -373,3 +373,84 @@ test("Importing an existing track requires a single-use, same-chat review and ne
   assert.equal(clicks,1);
   assert.equal(fs.readdirSync(directory).filter(f=>f.endsWith(".json")).length,0);
 });
+
+test("Multi-take reviewExisting and collect require explicit candidateId without guessing", async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "craft-multi-"));
+  t.after(() => fs.rmSync(directory, {recursive:true, force:true}));
+  const page = {ref:{pid:1, window:"w", doc:"d", url:"https://www.flowmusic.app/session/12345678-1234-1234-1234-123456789abc"}, profile:"composer", model:"Lyria 4", credits:100, plan:"MEMBER", grantPending:false};
+  const take1 = {id:"11111111-1111-4111-8111-111111111111", title:"Obsidian Woods", durationSec:1};
+  const take2 = {id:"22222222-2222-4222-8222-222222222222", title:"Obsidian Forest", durationSec:1};
+  let output, downloaded;
+  const service = createFlowMusic({
+    directory, verifyProject:() => {}, now:() => 1,
+    driver: async (q, signal, arm) => {
+      if (q.op === "locate") return structuredClone(page);
+      if (q.op === "inspect") return structuredClone(page);
+      if (q.op === "draft") return {...structuredClone(page), drafted:true};
+      if (q.op === "confirmSend") return {sent:true};
+      if (q.op === "reviewExisting") return {candidate:null, candidates:[take1, take2], promptHash:sha(prompt)};
+      if (q.op === "find") return {candidate:null, candidates:[take1, take2]};
+      assert.equal(q.op, "download");
+      downloaded = q.candidate;
+      arm();
+      fs.writeFileSync(output, mp3);
+      return {downloaded:true};
+    },
+    watch: (name, file) => { output = file; return {result:Promise.resolve(), cancel(){}}; },
+    save: (id, info, title) => ({audio:{title, path:"saved.mp3"}, project:{id}})
+  });
+
+  // Multi-take reviewExisting returns candidates list and requires valid candidateId
+  const rev = await service({action:"reviewExisting", projectId});
+  assert.deepEqual(rev.candidates, [take1, take2]);
+  await assert.rejects(service({action:"collectExisting", projectId, selectionId:rev.selectionId}), /失效/);
+  const rev2 = await service({action:"reviewExisting", projectId});
+  await assert.rejects(service({action:"collectExisting", projectId, selectionId:rev2.selectionId, candidateId:"unknown"}), /失效/);
+  const rev3 = await service({action:"reviewExisting", projectId});
+  const got = await service({action:"collectExisting", projectId, selectionId:rev3.selectionId, candidateId:take2.id});
+  assert.equal(got.audio.title, "Obsidian Forest");
+  assert.deepEqual(downloaded, take2);
+
+  // Multi-take collect pauses with needsChoice:true and never guesses
+  const {connectionId} = await service({action:"inspect", projectId});
+  const {approvalId} = await service({action:"draft", projectId, connectionId, prompt});
+  const {pendingId} = await service({action:"confirmSend", projectId, approvalId, prompt, acceptUnpriced:true});
+  const choice = await service({action:"collect", projectId, pendingId});
+  assert.equal(choice.pending, true);
+  assert.equal(choice.needsChoice, true);
+  assert.equal(choice.retryable, false);
+  assert.deepEqual(choice.candidates, [take1, take2]);
+  const done = await service({action:"collect", projectId, pendingId, candidateId:take1.id});
+  assert.equal(done.audio.title, "Obsidian Woods");
+  assert.deepEqual(downloaded, take1);
+});
+
+test("Single-candidate collect with mismatched candidateId keeps receipt without downloading", async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "craft-single-mismatch-"));
+  t.after(() => fs.rmSync(directory, {recursive:true, force:true}));
+  const page = {ref:{pid:1, window:"w", doc:"d", url:"https://www.flowmusic.app/session/12345678-1234-1234-1234-123456789abc"}, profile:"composer", model:"Lyria 4", credits:100, plan:"MEMBER", grantPending:false};
+  const sole = {id:"11111111-1111-4111-8111-111111111111", title:"Obsidian Woods", durationSec:1};
+  let downloads = 0;
+  const service = createFlowMusic({
+    directory, verifyProject:() => {}, now:() => 1,
+    driver: async (q) => {
+      if (q.op === "locate" || q.op === "inspect") return structuredClone(page);
+      if (q.op === "draft") return {...structuredClone(page), drafted:true};
+      if (q.op === "confirmSend") return {sent:true};
+      if (q.op === "find") return {candidate:sole};
+      downloads++;
+      return {downloaded:true};
+    },
+    watch: () => ({result:Promise.resolve(), cancel(){}}),
+    save: (id, info, title) => ({audio:{title}, project:{id}})
+  });
+  const {connectionId} = await service({action:"inspect", projectId});
+  const {approvalId} = await service({action:"draft", projectId, connectionId, prompt});
+  const {pendingId} = await service({action:"confirmSend", projectId, approvalId, prompt, acceptUnpriced:true});
+  const mismatch = await service({action:"collect", projectId, pendingId, candidateId:"22222222-2222-4222-8222-222222222222"});
+  assert.equal(mismatch.pending, true);
+  assert.equal(mismatch.pendingId, pendingId);
+  assert.equal(mismatch.retryable, false);
+  assert.equal(downloads, 0);
+  assert.equal(fs.readdirSync(directory).filter(f => f.endsWith(".json")).length, 1);
+});
