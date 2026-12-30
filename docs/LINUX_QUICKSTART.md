@@ -1,14 +1,18 @@
-# Craft Flow · GNU/Linux (Ubuntu & Arch Linux) 0.5.10
+# Craft Flow · GNU/Linux (Ubuntu & Arch Linux) 0.5.11
 
-**[下载 Linux 预览包 · Download Linux ZIP](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.10-linux-preview/Craft-Flow-0.5.10-Linux.zip)** · [SHA256.txt](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.10-linux-preview/SHA256.txt) · [发布说明 · Release notes](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.5.10-linux-preview)
+**[下载 Linux 预览包 · Download Linux ZIP](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.11-linux-preview/Craft-Flow-0.5.11-Linux.zip)** · [SHA256.txt](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.11-linux-preview/SHA256.txt) · [发布说明 · Release notes](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.5.11-linux-preview)
 
-Linux preview for Ubuntu and Arch Linux on Wayland or X11. First sign-in, generation and automatic import still need live testing. Updates are manual.
+Linux preview for Ubuntu and Arch Linux on Wayland or X11. First sign-in, generation and automatic import still need live testing.
 
-Linux 预览版面向 Ubuntu 和 Arch Linux 的 Wayland 或 X11 桌面。首次登录、生成及自动回传仍待真机验收。后续需手动更新。
+Linux 预览版面向 Ubuntu 和 Arch Linux 的 Wayland 或 X11 桌面。首次登录、生成及自动回传仍待真机验收。
 
-**Upgrading from 0.5.9?** Save your project and finish active downloads. Move the old `craft-flow` folder outside the plugins directory before installing the new ZIP. Keep your project data. Restart only Craft Flow’s **studio** service.
+**Upgrading from 0.5.9 or 0.5.10?** Install 0.5.11 manually once. Save your project and finish active downloads. Move the old `craft-flow` folder outside the plugins directory before installing the new ZIP. Keep your project data. Restart only Craft Flow’s **studio** service.
 
-**从 0.5.9 升级**　先保存工程，等正在下载的文件完成。把旧版 `craft-flow` 文件夹移出插件目录备份，按下方说明手动安装新版 ZIP。保留工程数据，只重启 Craft Flow 的 **studio** 服务。
+**从 0.5.9 或 0.5.10 升级**　先保存工程，等正在下载的文件完成。把旧版 `craft-flow` 文件夹移出插件目录备份，按下方说明手动安装新版 ZIP。保留工程数据，只重启 Craft Flow 的 **studio** 服务。
+
+**Future updates** · After installing the 0.5.11 ZIP in the standard folder with the original launch configuration, use **Settings → Check for updates**. Review the version and channel before confirming. **Switch to stable** requires a compatible Linux stable package. This release is a preview.
+
+**后续更新**　将 0.5.11 ZIP 安装到标准目录并保留原版启动配置后，可点顶栏「设置 → 检查更新」。确认版本和渠道再安装。本版仍属预览版，有兼容的 Linux 正式包时才可切换到正式版。
 
 ## Requirements · 环境
 
@@ -35,15 +39,15 @@ sudo apt install zenity ffmpeg python3-pil xdg-user-dirs
 
 ## Install · 安装
 
-1. Save the ZIP and `SHA256.txt` in the same folder. Run `sha256sum --ignore-missing -c SHA256.txt` there. Continue only if `Craft-Flow-0.5.10-Linux.zip` passes.
+1. Save the ZIP and `SHA256.txt` in the same folder. Run `sha256sum --ignore-missing -c SHA256.txt` there. Continue only if `Craft-Flow-0.5.11-Linux.zip` passes.
 
    将 ZIP 和校验文件保存在同一目录，在该目录运行 `sha256sum --ignore-missing -c SHA256.txt`。确认 Linux 安装包校验通过再继续。
 2. Extract the ZIP. Copy the entire `craft-flow` folder to `~/.gemini/config/plugins/`. Check that `~/.gemini/config/plugins/craft-flow/plugin.json` exists.
 
    解压后把整个 `craft-flow` 文件夹放入 `~/.gemini/config/plugins/`。确认 `plugin.json` 在 `craft-flow` 下，避免多套一层同名目录。
-3. Open **Antigravity App → Plugins → Craft Flow (Linux Preview)**. Check that the panel shows version 0.5.10.
+3. Open **Antigravity App → Plugins → Craft Flow (Linux Preview)**. Check that the panel shows version 0.5.11.
 
-   打开 **Antigravity App → Plugins → Craft Flow (Linux Preview)**。在面板中核对版本号为 0.5.10。
+   打开 **Antigravity App → Plugins → Craft Flow (Linux Preview)**。在面板中核对版本号为 0.5.11。
 
 ## First connection · 首次连接
 
@@ -57,12 +61,17 @@ sudo apt install zenity ffmpeg python3-pil xdg-user-dirs
 
    试用配乐请在「配音乐 → 音轨工坊 → Flow Music」打开音乐对话。音乐积分单独结算，发送前可能看不到单次费用。
 
+If a single reply lists two to four identifiable tracks, choose one by title and duration in Audio Studio. If no choice appears, check the original chat before sending anything else.
+
+同一条回复出现 2 至 4 首可核对的歌曲时，在音轨工坊按标题和时长选择一首取回。没有看到候选时，请先核对原对话，避免重复提交。
+
 ## Troubleshooting · 排查
 
 - **Browser · 浏览器** — If detection fails, set `CRAFT_FLOW_CHROME_PATH` (e.g. `/usr/bin/google-chrome-stable`) or `CRAFT_FLOW_EDGE_PATH` in the plugin environment. 若找不到浏览器，可在插件环境中用对应变量指定可执行文件路径。
 - **Privacy · 隐私** — Local Chrome DevTools Protocol (CDP) access allows browser control. Prefer the dedicated profile. To connect your regular Chrome, review `chrome://inspect/#remote-debugging` and approve only expected prompts. Never expose the debugging port to the network. 本机调试允许控制浏览器，建议使用独立个人资料。若连接常用 Chrome，只批准预期的请求，勿对外开放调试端口。
 - **Multiple tabs · 多个标签页** — If Craft Flow cannot identify one project, keep only the intended Flow project open and reconnect. 若多个标签页使插件无法确认目标，请只保留要使用的 Flow 项目页，再重新连接。
-- **Downloads · 下载** — Version 0.5.10 also checks Snap and Flatpak download locations, including per-user Flatpak installations. Use **Choose folder** to match the actual browser location. Check the original project and the download folder before submitting again. 0.5.10 会检查 Snap 和 Flatpak 的下载位置，包括按用户安装的 Flatpak 浏览器。请用「选择文件夹」对齐实际下载目录。若未取回，先核对原项目和原件，避免重复生成。
+- **Folder picker · 选择文件夹** — If the picker is missing, install `zenity` or `kdialog`. 如果提示缺少文件夹选择器，请安装其中一个工具。
+- **Downloads · 下载** — Version 0.5.11 also checks Snap and Flatpak download locations, including per-user Flatpak installations. Use **Choose folder** to match the actual browser location. Check the original project and the download folder before submitting again. 0.5.11 会检查 Snap 和 Flatpak 的下载位置，包括按用户安装的 Flatpak 浏览器。请用「选择文件夹」对齐实际下载目录。若未取回，先核对原项目和原件，避免重复生成。
 - **Captions · 字幕** — Naked-Eye 3D uses system fonts. For Chinese, Japanese or Korean captions, install `fonts-noto-cjk` on Ubuntu or `noto-fonts-cjk` on Arch. The ZIP includes no fonts. 「破框裸眼 3D」使用系统字体，安装包不内置字体。如果中日韩字幕显示为方框，Ubuntu 可安装 `fonts-noto-cjk`，Arch 可安装 `noto-fonts-cjk`。
 - **Diagnostics · 自检** — Run `bash ~/.gemini/config/plugins/craft-flow/verify-linux.sh`. Add `--cdp` for a read-only tab check. 执行自检脚本可核对环境，加 `--cdp` 可只读检查已连接的浏览器标签页。
 

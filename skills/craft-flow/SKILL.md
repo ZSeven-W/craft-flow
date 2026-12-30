@@ -136,11 +136,11 @@ downloaded file manually without submitting another generation.
 
 Call `open_studio({ mode: "audio", projectId })` for the intended project.
 
-- **Flow Music** uses separate music credits without an API key. The Mac
-  integration is experimental. For an existing song, select the original chat
+- **Flow Music** is experimental and uses separate music credits without an API key. For an existing song, select the original chat
   and choose **Find existing track**. Confirm the account, title and duration
-  of the single match before importing. No new request is needed. Never call the app-only `studio_flow_music` from chat.
-  Chrome is the default. When Ego-lite is selected, use the Craft Flow
+  before importing. If a single reply has two to four identifiable tracks,
+  ask the user to select one in Audio Studio. No new request is needed. Never call the app-only `studio_flow_music` from chat.
+  Chrome is the default on Mac. When Ego-lite is selected, use the Craft Flow
   workspace in Ego-lite for music too. Only one matching conversation
   should be selected. Keep the browser unchanged until collection finishes.
   Choose **Open Flow Music** if the chat is missing. Leave any sign-in
@@ -153,7 +153,8 @@ Call `open_studio({ mode: "audio", projectId })` for the intended project.
   Never guarantee the cost or song count. The balance can update later.
   Keep the panel open until it confirms background checks. Keep the original
   chat selected and the plugin service running for up to 30 minutes. It tries
-  to download one uniquely matched MP3. Chrome uses the chosen download
+  to download a single match automatically and waits for a choice if multiple
+  tracks are listed. Never select a track on the user’s behalf. Chrome uses the chosen download
   folder for up to 60 seconds. Ego-lite imports directly. It fills an empty
   timeline music slot or keeps the new track in **Project tracks** without
   replacing existing music. If missing, check the original chat and download

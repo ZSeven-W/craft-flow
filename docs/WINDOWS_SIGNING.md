@@ -1,6 +1,6 @@
 # Windows helper signing and verification
 
-The two native helpers in the Windows 0.5.10 preview are unsigned. The following process is for maintainers. It signs only the two executable helpers. The ZIP and its scripts still require an independently verified release digest.
+The two native helpers in the Windows 0.5.11 preview are unsigned. The following process is for maintainers. It signs only the two executable helpers. The ZIP and its scripts still require an independently verified release digest.
 
 1. Run `npm run build:windows`, `npm run package:windows -- OUT` and `npm run package:windows -- --verify ZIP` on the build host. Record the unsigned ZIP SHA-256, transfer it to a controlled Windows signing host and compare it with the original build digest. Use a fresh output directory.
 2. Install the trusted code signing identity in CurrentUser/My and put the Windows SDK SignTool on PATH. Use your CA's HTTPS RFC 3161 endpoint. The script selects the certificate by thumbprint and uses SHA-256 for both file and timestamp digests. See [Microsoft SignTool documentation](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool).

@@ -1,18 +1,18 @@
 # Windows x64 预览版验收 · Windows x64 preview verification
 
-**0.5.10 · Edge 复测**　用普通 Edge 打开现有项目的「所有媒体」，保持窗口未最小化。运行 `.\verify-windows.ps1 -Flow`，核对 `Browser edge`，在插件中连接并分别查看图片和视频报价，到报价为止。若有现成音乐对话，选中后单独运行 `.\verify-windows.ps1 -Music`。无需发送、生成或下载。只装 Edge、双浏览器和 InPrivate 排除请分开记录。没有测试环境的项目标为未测。
+**0.5.11 · Edge 复测**　用普通 Edge 打开现有项目的「所有媒体」，保持窗口未最小化。运行 `.\verify-windows.ps1 -Flow`，核对 `Browser edge`，在插件中连接并分别查看图片和视频报价，到报价为止。若有现成音乐对话，选中后单独运行 `.\verify-windows.ps1 -Music`。无需发送、生成或下载。只装 Edge、双浏览器和 InPrivate 排除请分开记录。没有测试环境的项目标为未测。
 
 **Edge check** · Keep All media selected in a regular Edge window. Run `.\verify-windows.ps1 -Flow` and look for `Browser edge`. Connect and request both quotes without submitting. Optionally select an existing music chat and run `.\verify-windows.ps1 -Music` separately. Report Edge-only, dual-browser and private window checks separately.
 
 本清单供测试人员使用。首次安装请按照[快速上手](./WINDOWS_QUICKSTART.md)复制插件文件夹。两个 Windows 组件尚未签名。若 Windows 或单位策略阻止运行，请记录提示并停止，保持安全保护开启。
 
-## 0.5.10 预览版复测
+## 0.5.11 预览版复测
 
 在简体中文项目中切到「所有媒体」，确认输入框提示以「直接撰写提示词」结尾。连接当前项目，核对账号和积分。分别查看生图和视频报价，停在确认前，无需生成。可用下文的 -Flow 自检核对 ChatBox 为 1。
 
 将现有项目的「所有媒体」留在一个未最小化的浏览器窗口中，把另一个普通网页窗口置前。若「连接当前项目」未找到项目，点「选择已打开的项目」，核对邮箱和项目名后连接。打开「切换账号」再返回，确认账号、项目名、作品数和积分一致。核实账号前不应显示错误的零计数，也不应允许查价。
 
-**[下载机甲示例素材](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.10-windows-preview/Craft-Flow-Mecha-Sample.zip)**　解压后打开 **工作流 → 破框裸眼 3D → 本地两张图**，把 `01-sky.jpg` 放进背景，`02-mecha.png` 放进透明前景。保持自动优化边缘和高清选项开启，点击运行即可在本机导出海报和 4 秒视频。需 Python 3、Pillow 9.1+ 和带 libx264 的 FFmpeg。此模式不调用生成 API。只有选择「单图拆层 · API」才会请求单独计费的 Nano Banana 3。
+**[下载机甲示例素材](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.11-windows-preview/Craft-Flow-Mecha-Sample.zip)**　解压后打开 **工作流 → 破框裸眼 3D → 本地两张图**，把 `01-sky.jpg` 放进背景，`02-mecha.png` 放进透明前景。保持自动优化边缘和高清选项开启，点击运行即可在本机导出海报和 4 秒视频。需 Python 3、Pillow 9.1+ 和带 libx264 的 FFmpeg。此模式不调用生成 API。只有选择「单图拆层 · API」才会请求单独计费的 Nano Banana 3。
 
 确认两个文件都已预览，本地渲染后重新打开工程，核对背景、前景、海报和 30 fps 的 MP4。使用这组素材时默认导出为 1080 × 1440。
 
@@ -56,9 +56,9 @@ Windows 11 已用 0.5.1 插件服务在已登录的 Chats 项目提交一张报�
 
 ## 音乐控件只读检查
 
-在常用浏览器里打开 [Flow Music 工作室](https://www.flowmusic.app/session)，按官网提示登录。确认原对话和曲库已加载，保持这个标签页选中，窗口未最小化。用 0.5.10 预览包里的 `.\verify-windows.ps1 -Music` 单独检查。Profile、Composer、Producer 和 Settings 各显示 1 表示四项控件可见。它不会打开设置、填写草稿、发送或下载。没有已登录的对话时可跳过此项。
+在常用浏览器里打开 [Flow Music 工作室](https://www.flowmusic.app/session)，按官网提示登录。确认原对话和曲库已加载，保持这个标签页选中，窗口未最小化。用 0.5.11 预览包里的 `.\verify-windows.ps1 -Music` 单独检查。Profile、Composer、Producer 和 Settings 各显示 1 表示四项控件可见。它不会打开设置、填写草稿、发送或下载。没有已登录的对话时可跳过此项。
 
-In the 0.5.10 preview, open the [studio](https://www.flowmusic.app/session) in a regular browser window, wait for the original chat and library to load and run `.\verify-windows.ps1 -Music`. A count of 1 for each control verifies visibility only. It never opens menus, writes a draft, sends or downloads.
+In the 0.5.11 preview, open the [studio](https://www.flowmusic.app/session) in a regular browser window, wait for the original chat and library to load and run `.\verify-windows.ps1 -Music`. A count of 1 for each control verifies visibility only. It never opens menus, writes a draft, sends or downloads.
 
 ## 可选诊断
 
@@ -88,13 +88,13 @@ In the 0.5.10 preview, open the [studio](https://www.flowmusic.app/session) in a
 
 ## English
 
-**0.5.10 retest**
+**0.5.11 retest**
 
 In a Simplified Chinese project, select **All media** and look for a prompt ending in “直接撰写提示词”. The -Flow check below should report ChatBox 1 before you switch modes. Connect, check the account and balance, then request one image quote and one video quote. Stop before confirming either generation.
 
 Keep All media selected in an unminimized browser window and bring a separate non-Flow window to the front. If **Connect current project** fails, select **Choose an open project**. Confirm the email and title, connect, open **Switch account**, and return. Check that the account, project, counts and balance match. An unverified account should show neither media counts nor an active quote button.
 
-**[Download the two mecha images](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.10-windows-preview/Craft-Flow-Mecha-Sample.zip)**. Unzip the sample and open **Workflows → Naked-Eye 3D → Local pair**. Use `01-sky.jpg` as the background and `02-mecha.png` as the transparent foreground. Keep edge protection and HD on and run the pack for a poster and a four-second MP4. Local rendering uses Python 3, Pillow 9.1+ and FFmpeg with libx264. Only single-image extraction calls the separately billed Nano Banana 3 API. Reopen the project and check the two layers, poster and 1080 × 1440 MP4 at 30 fps.
+**[Download the two mecha images](https://github.com/ZSeven-W/craft-flow/releases/download/v0.5.11-windows-preview/Craft-Flow-Mecha-Sample.zip)**. Unzip the sample and open **Workflows → Naked-Eye 3D → Local pair**. Use `01-sky.jpg` as the background and `02-mecha.png` as the transparent foreground. Keep edge protection and HD on and run the pack for a poster and a four-second MP4. Local rendering uses Python 3, Pillow 9.1+ and FFmpeg with libx264. Only single-image extraction calls the separately billed Nano Banana 3 API. Reopen the project and check the two layers, poster and 1080 × 1440 MP4 at 30 fps.
 
 In Chrome 159 with Traditional Chinese controls, open All media and check the account balance. Request one image quote and one video quote. Check the model, aspect ratio and cost for each mode and report any `CONTROL` error. Leave the composer empty. Check Flow Music with a conversation URL ending in `?t=true`. Stop before sending anything. These changes have been tested with simulated controls and still need confirmation on live pages.
 
