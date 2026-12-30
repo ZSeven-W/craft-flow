@@ -65,28 +65,51 @@ export async function releaseBytes(url,limit,signal,request=proxyFetch){
   return Buffer.concat(parts);
 }
 
-function latest(rows,platform,channel){
+function matchesPlatformDisplay(displayName,platform){
+  if(typeof displayName!=="string")return false;
+  const isWin=/windows/i.test(displayName);
+  const isMac=/\bmac(?:os)?\b/i.test(displayName);
+  const isLinux=/linux/i.test(displayName);
+  if(platform==="win32")return isWin && !isMac && !isLinux;
+  if(platform==="linux")return !isWin && !isMac;
+  if(platform==="darwin")return !isWin && !isLinux;
+  return false;
+}
+
+function rankReleases(rows,platform,channel){
   requireValid(Array.isArray(rows) && rows.length);
   const win=platform==="win32";
+  const linux=platform==="linux";
   const preview=channel==="preview";
-  const suffix=win?"-windows-preview":preview?"-preview":"";
-  requireValid((win && preview)||(platform==="darwin" && ["preview","stable"].includes(channel)),"unsupported");
+  requireValid((win && preview)||((platform==="darwin" || linux) && ["preview","stable"].includes(channel)),"unsupported");
   const candidates=[];
   for(const r of rows){
-    if(!r || r.draft!==false || r.prerelease!==preview || !r.published_at)continue;
+    if(!r || r.draft!==false || !r.published_at)continue;
     const tag=String(r.tag_name);
-    const version=tag.slice(1,tag.length-suffix.length);
-    if(!versionPattern.test(version) || tag!=="v"+version+suffix)continue;
-    candidates.push({r,version,tag});
+    const assetName=version=>"Craft-Flow-"+version+(win?"-Windows-x64-preview":linux?"-Linux":preview?"-Mac-preview":"-Mac")+".zip";
+    if(r.prerelease===preview){
+      const suffix=win?"-windows-preview":linux?(preview?"-linux-preview":""):preview?"-preview":"";
+      const version=tag.slice(1,tag.length-suffix.length);
+      if(!versionPattern.test(version) || tag!=="v"+version+suffix)continue;
+      const name=assetName(version);
+      if(linux && !preview && Array.isArray(r.assets) && !r.assets.some(a=>a?.name===name))continue;
+      candidates.push({r,version,tag,name,channel});
+    }else if(linux && preview && r.prerelease===false){
+      const version=tag.slice(1);
+      if(!versionPattern.test(version) || tag!=="v"+version)continue;
+      const name=assetName(version);
+      if(Array.isArray(r.assets) && !r.assets.some(a=>a?.name===name))continue;
+      candidates.push({r,version,tag,name,channel:"stable"});
+    }
   }
-  requireValid(candidates.length,"network");
-  const {r,tag,version}=candidates.sort((a,b)=>compare(b.version,a.version))[0];
-  const name="Craft-Flow-"+version+(win?"-Windows-x64-preview":preview?"-Mac-preview":"-Mac")+".zip";
-  return {r,version,tag,name};
+  requireValid(candidates.length,linux && !preview?"no_stable":"network");
+  return candidates.sort((a,b)=>
+    compare(b.version,a.version) || (a.channel===b.channel?0:b.channel==="stable"?1:-1));
 }
 
 export function selectRelease(rows,platform,channel){
-  const {r,version,tag,name}=latest(rows,platform,channel);
+  const candidates=rankReleases(rows,platform,channel);
+  const {r,version,tag,name,channel:offerChannel}=candidates[0];
   const asset=(file,max)=>{
     const url="https://github.com/"+repository+"/releases/download/"+tag+"/"+file;
     const found=r.assets?.filter(a=>a.name===file);
@@ -96,7 +119,7 @@ export function selectRelease(rows,platform,channel){
       Number.isSafeInteger(item.size) && item.size>0 && item.size<=max && /^sha256:[0-9a-f]{64}$/.test(item.digest));
     return {url,size:item.size,hash:item.digest.slice(7)};
   };
-  return {version,tag,name,zip:asset(name,maxZip),sums:asset("SHA256.txt",8192)};
+  return {version,tag,name,channel:offerChannel,hasStable:candidates.some(c=>c.channel==="stable"),zip:asset(name,maxZip),sums:asset("SHA256.txt",8192)};
 }
 
 // GitHub's unauthenticated API quota can be shared by an entire network.
@@ -110,28 +133,35 @@ async function webRelease(platform,channel,get,signal){
     const header=section.split(/<select-panel|data-test-selector="body-content"|class="markdown-body/)[0];
     const tag=header.split('"')[0];
     const preview=header.includes(">Pre-release</span>");
-    if(!/^v[0-9.]+(?:-(?:windows-)?preview)?$/.test(tag) ||
+    if(!/^v[0-9.]+(?:-(?:windows-|linux-)?preview)?$/.test(tag) ||
       !header.includes('data-release-anchor="release-'+tag+'"') ||
       !header.includes('href="/'+repository+'/releases/tag/'+tag+'"') ||
-      preview===header.includes(">Latest</span>") ||
+      (preview && header.includes(">Latest</span>")) ||
       !section.includes('src="'+releasesPage+'/expanded_assets/'+tag+'"'))continue;
     rows.push({tag_name:tag,draft:false,prerelease:preview,published_at:true});
   }
   requireValid(rows.length,"limit");
-  const {version,tag,name}=latest(rows,platform,channel);
-  const html=(await get(releasesPage+"/expanded_assets/"+tag,512*1024,signal)).toString("utf8");
-  const items=html.split("<li ").slice(1).map(item=>item.split("</li>")[0]);
-  const asset=file=>{
-    const url=releasesPage+"/download/"+tag+"/"+file;
-    const matches=items.filter(item=>item.includes('href="'+new URL(url).pathname+'"'));
-    requireValid(matches.length===1);
-    const controls=matches[0].match(/<clipboard-copy\b[^>]+>/g) || [];
-    const digest=controls[0]?.match(/\bvalue="sha256:([a-f0-9]{64})"/)?.[1];
-    requireValid(controls.length===1 && digest && controls[0].includes('aria-label="Copy to clipboard digest for '+file+'"') &&
-      matches[0].includes(">sha256:"+digest+"</span>"));
-    return {url,size:null,hash:digest};
-  };
-  return {version,tag,name,zip:asset(name),sums:asset("SHA256.txt"),web:true};
+  const candidates=rankReleases(rows,platform,channel);
+  for(const {version,tag,name,channel:offerChannel} of candidates){
+    signal?.throwIfAborted();
+    const html=(await get(releasesPage+"/expanded_assets/"+tag,512*1024,signal)).toString("utf8");
+    const items=html.split("<li ").slice(1).map(item=>item.split("</li>")[0]);
+    const zipUrl=releasesPage+"/download/"+tag+"/"+name;
+    const zipMatches=items.filter(item=>item.includes('href="'+new URL(zipUrl).pathname+'"'));
+    if(platform==="linux" && zipMatches.length===0)continue;
+    const asset=file=>{
+      const url=releasesPage+"/download/"+tag+"/"+file;
+      const matches=file===name?zipMatches:items.filter(item=>item.includes('href="'+new URL(url).pathname+'"'));
+      requireValid(matches.length===1);
+      const controls=matches[0].match(/<clipboard-copy\b[^>]+>/g) || [];
+      const digest=controls[0]?.match(/\bvalue="sha256:([a-f0-9]{64})"/)?.[1];
+      requireValid(controls.length===1 && digest && controls[0].includes('aria-label="Copy to clipboard digest for '+file+'"') &&
+        matches[0].includes(">sha256:"+digest+"</span>"));
+      return {url,size:null,hash:digest};
+    };
+    return {version,tag,name,channel:offerChannel,hasStable:offerChannel==="stable",zip:asset(name),sums:asset("SHA256.txt"),web:true};
+  }
+  throw updateError(platform==="linux" && channel==="stable"?"no_stable":"network");
 }
 
 export async function verifiedDownload(release,get=releaseBytes,signal){
@@ -158,13 +188,18 @@ const basicFiles=[
   "dist/workflows/naked-eye-3d/flow.json","dist/workflows/naked-eye-3d/run.py"
 ];
 const winFiles=["dist/windows/flow-media.exe","dist/windows/flow-ui.exe","docs/WINDOWS_VERIFY.md","verify-windows.ps1"];
+const linuxFiles=["verify-linux.sh"];
 const packFile=/^dist\/(?:plaza\/packs|workflows)\/[a-z0-9][a-z0-9_-]{0,79}\/(?:flow\.json|run\.py|run\.mjs)$/;
 const mcp={mcpServers:{studio:{command:"node",args:["${PLUGIN_ROOT}/dist/server.cjs","--data-dir=${PLUGIN_DATA}"],env:{NODE_USE_ENV_PROXY:"1"}}}};
 const json=bytes=>JSON.parse(bytes.toString("utf8"));
 
 export async function unpackUpdate(data,platform,version,channel,signal){
   requireValid(Buffer.isBuffer(data) && data.length<=maxZip);
-  const needed=new Set([...basicFiles,...(platform==="win32"?winFiles:[])]);
+  const needed=new Set([
+    ...basicFiles,
+    ...(platform==="win32"?winFiles:[]),
+    ...(platform==="linux"?linuxFiles:[]),
+  ]);
   const files=new Map();
   let total=0;
   const archive=await yauzl.fromBufferPromise(data,{strictFileNames:true,validateEntrySizes:true});
@@ -197,7 +232,8 @@ export async function unpackUpdate(data,platform,version,channel,signal){
   const manifest=json(files.get("plugin.json"));
   requireValid(manifest.name==="craft-flow" && manifest.version===version && typeof manifest.displayName==="string" &&
     /preview/i.test(manifest.displayName)===(channel==="preview") &&
-    /windows/i.test(manifest.displayName)===(platform==="win32") &&
+    matchesPlatformDisplay(manifest.displayName,platform) &&
+    (platform!=="linux" || channel!=="preview" || /linux/i.test(manifest.displayName)) &&
     isDeepStrictEqual(json(files.get("mcp_config.json")),mcp));
   requireValid(files.get("dist/app.html").includes("Craft Flow") && files.get("dist/server.cjs").includes("studio_bootstrap"));
   if(platform==="win32")for(const name of winFiles.filter(file=>file.endsWith(".exe"))){
@@ -243,11 +279,15 @@ function replacePlugin({root,home,dataDir,files,current,now,inUse,rename,signal,
     }
     safeDirectory(root);
     const manifest=json(smallFile(path.join(root,"plugin.json")));
+    const nextManifest=json(files.get("plugin.json"));
     requireValid(manifest.name==="craft-flow" && manifest.version===current &&
       /preview/i.test(manifest.displayName)===(from==="preview") &&
-      /windows/i.test(manifest.displayName)===(platform==="win32") &&
-      /preview/i.test(json(files.get("plugin.json")).displayName)===(target==="preview") &&
-      (from===target || (platform==="darwin" && from==="preview" && target==="stable")),"changed");
+      matchesPlatformDisplay(manifest.displayName,platform) &&
+      (platform!=="linux" || from!=="preview" || /linux/i.test(manifest.displayName)) &&
+      /preview/i.test(nextManifest.displayName)===(target==="preview") &&
+      matchesPlatformDisplay(nextManifest.displayName,platform) &&
+      (platform!=="linux" || target!=="preview" || /linux/i.test(nextManifest.displayName)) &&
+      (from===target || ((platform==="darwin" || platform==="linux") && from==="preview" && target==="stable")),"changed");
     requireValid(!fs.existsSync(path.join(root,".git")) && !fs.existsSync(path.join(root,"src")),"location");
     const local=smallFile(path.join(root,"mcp_config.json"));
     const cfg=json(local),cmd=cfg?.mcpServers?.studio?.command;
@@ -261,7 +301,9 @@ function replacePlugin({root,home,dataDir,files,current,now,inUse,rename,signal,
     for(const [name,data] of files){
       const file=path.join(stage,name);
       fs.mkdirSync(path.dirname(file),{recursive:true});
-      fs.writeFileSync(file,data,{flag:"wx",mode:0o644});
+      const executable=platform==="linux" && (name.endsWith(".sh") || name.endsWith(".py"));
+      fs.writeFileSync(file,data,{flag:"wx",mode:executable?0o755:0o644});
+      if(executable)fs.chmodSync(file,0o755);
       requireValid(fs.readFileSync(file).equals(data),"disk");
     }
     signal?.throwIfAborted();
@@ -290,21 +332,23 @@ function replacePlugin({root,home,dataDir,files,current,now,inUse,rename,signal,
 
 export function createUpdater({root,dataDir,current,platform=process.platform,arch=process.arch,
   home=os.homedir(),get=releaseBytes,now=Date.now,inUse=()=>false,rename=fs.renameSync}){
-  const base={current,platform:platform==="win32"?"Windows x64":platform==="linux"?"Linux":"Mac"};
+  const base={current,platform:platform==="darwin"?"Mac":platform==="linux"?"Linux":platform==="win32" && arch==="x64"?"Windows x64":undefined};
   let cached,checking,checkingStable,installing=false,installed,limitedUntil=0;
   const success=result=>({...base,...result});
   const fail=reason=>success({state:"error",reason});
   function channel(){
-    requireValid(platform==="darwin" || platform==="win32" && arch==="x64","unsupported");
+    requireValid(platform==="darwin" || platform==="linux" || (platform==="win32" && arch==="x64"),"unsupported");
     requireValid(root===path.join(home,".gemini","config","plugins","craft-flow") &&
       versionPattern.test(current) && !path.resolve(dataDir).startsWith(root+path.sep) && path.resolve(dataDir)!==root,"location");
     safeDirectory(root);
     const info=json(smallFile(path.join(root,"plugin.json")));
     requireValid(!fs.existsSync(path.join(root,".git")) && !fs.existsSync(path.join(root,"src")),"location");
     requireValid(info.name==="craft-flow" && info.version===current,"changed");
-    requireValid(/windows/i.test(info.displayName)===(platform==="win32"),"location");
-    base.canSwitch=platform==="darwin" && /preview/i.test(info.displayName);
-    return /preview/i.test(info.displayName)?"preview":"stable";
+    requireValid(matchesPlatformDisplay(info.displayName,platform),"location");
+    const isPreview=/preview/i.test(info.displayName);
+    requireValid(!isPreview || platform!=="linux" || /linux/i.test(info.displayName),"location");
+    base.canSwitch=platform==="darwin" && isPreview;
+    return isPreview?"preview":"stable";
   }
   function eligible({offer,from,channel}){
     const order=compare(offer.version,current);
@@ -313,12 +357,14 @@ export function createUpdater({root,dataDir,current,platform=process.platform,ar
   function display(){
     const {offer,from,channel,expires,id}=cached;
     const newer=eligible(cached);
-    return success({channel:from,switching:from!==channel,web:!!offer.web,state:newer?"available":"current",checkedAt:cached.time,
+    const canSwitch=(platform==="darwin"?from==="preview":platform==="linux" && from==="preview" && !!offer.hasStable) &&
+      !(newer && from==="preview" && channel==="preview" && offer.channel==="stable");
+    return success({channel:from,canSwitch,switching:from!==channel,web:!!offer.web,state:newer?"available":"current",checkedAt:cached.time,
       ...(newer?{version:offer.version,id,expires,size:offer.zip.size,tag:offer.tag}:{})});
   }
   async function check(action,signal){
     const from=channel();
-    requireValid(action!=="stable" || base.canSwitch,"unsupported");
+    requireValid(action!=="stable" || ((platform==="darwin" || platform==="linux") && from==="preview"),"unsupported");
     const target=action==="stable"?"stable":from;
     if(action==="auto" && cached?.from===from && cached.channel===target && now()<cached.time+6*3600000){
       if(now()>=cached.expires){cached.id=randomUUID();cached.expires=now()+600000;}
@@ -376,10 +422,11 @@ export function createUpdater({root,dataDir,current,platform=process.platform,ar
             return {...display(),reason:"download"};
           }
         }
+        const targetChannel=pending.offer.channel || pending.channel;
         phase="invalid";
-        const files=await unpackUpdate(data,platform,pending.offer.version,pending.channel,signal);
+        const files=await unpackUpdate(data,platform,pending.offer.version,targetChannel,signal);
         phase="disk";
-        const backup=replacePlugin({root,home,dataDir,files,current,now,inUse,rename,signal,from:pending.from,target:pending.channel,platform});
+        const backup=replacePlugin({root,home,dataDir,files,current,now,inUse,rename,signal,from:pending.from,target:targetChannel,platform});
         installed=success({state:"installed",version:pending.offer.version,backup});
         return installed;
       }finally{installing=false;}

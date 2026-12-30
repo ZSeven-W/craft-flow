@@ -39140,27 +39140,48 @@ async function releaseBytes(url, limit2, signal, request = proxyFetch) {
   } while (offset < limit2);
   return Buffer.concat(parts);
 }
-function latest(rows, platform, channel) {
+function matchesPlatformDisplay(displayName, platform) {
+  if (typeof displayName !== "string") return false;
+  const isWin = /windows/i.test(displayName);
+  const isMac = /\bmac(?:os)?\b/i.test(displayName);
+  const isLinux = /linux/i.test(displayName);
+  if (platform === "win32") return isWin && !isMac && !isLinux;
+  if (platform === "linux") return !isWin && !isMac;
+  if (platform === "darwin") return !isWin && !isLinux;
+  return false;
+}
+function rankReleases(rows, platform, channel) {
   requireValid(Array.isArray(rows) && rows.length);
   const win = platform === "win32";
+  const linux = platform === "linux";
   const preview = channel === "preview";
-  const suffix = win ? "-windows-preview" : preview ? "-preview" : "";
-  requireValid(win && preview || platform === "darwin" && ["preview", "stable"].includes(channel), "unsupported");
+  requireValid(win && preview || (platform === "darwin" || linux) && ["preview", "stable"].includes(channel), "unsupported");
   const candidates = [];
-  for (const r2 of rows) {
-    if (!r2 || r2.draft !== false || r2.prerelease !== preview || !r2.published_at) continue;
-    const tag3 = String(r2.tag_name);
-    const version3 = tag3.slice(1, tag3.length - suffix.length);
-    if (!versionPattern.test(version3) || tag3 !== "v" + version3 + suffix) continue;
-    candidates.push({ r: r2, version: version3, tag: tag3 });
+  for (const r of rows) {
+    if (!r || r.draft !== false || !r.published_at) continue;
+    const tag2 = String(r.tag_name);
+    const assetName = (version2) => "Craft-Flow-" + version2 + (win ? "-Windows-x64-preview" : linux ? "-Linux" : preview ? "-Mac-preview" : "-Mac") + ".zip";
+    if (r.prerelease === preview) {
+      const suffix = win ? "-windows-preview" : linux ? preview ? "-linux-preview" : "" : preview ? "-preview" : "";
+      const version2 = tag2.slice(1, tag2.length - suffix.length);
+      if (!versionPattern.test(version2) || tag2 !== "v" + version2 + suffix) continue;
+      const name = assetName(version2);
+      if (linux && !preview && Array.isArray(r.assets) && !r.assets.some((a) => a?.name === name)) continue;
+      candidates.push({ r, version: version2, tag: tag2, name, channel });
+    } else if (linux && preview && r.prerelease === false) {
+      const version2 = tag2.slice(1);
+      if (!versionPattern.test(version2) || tag2 !== "v" + version2) continue;
+      const name = assetName(version2);
+      if (Array.isArray(r.assets) && !r.assets.some((a) => a?.name === name)) continue;
+      candidates.push({ r, version: version2, tag: tag2, name, channel: "stable" });
+    }
   }
-  requireValid(candidates.length, "network");
-  const { r, tag: tag2, version: version2 } = candidates.sort((a, b) => compare(b.version, a.version))[0];
-  const name = "Craft-Flow-" + version2 + (win ? "-Windows-x64-preview" : preview ? "-Mac-preview" : "-Mac") + ".zip";
-  return { r, version: version2, tag: tag2, name };
+  requireValid(candidates.length, linux && !preview ? "no_stable" : "network");
+  return candidates.sort((a, b) => compare(b.version, a.version) || (a.channel === b.channel ? 0 : b.channel === "stable" ? 1 : -1));
 }
 function selectRelease(rows, platform, channel) {
-  const { r, version: version2, tag: tag2, name } = latest(rows, platform, channel);
+  const candidates = rankReleases(rows, platform, channel);
+  const { r, version: version2, tag: tag2, name, channel: offerChannel } = candidates[0];
   const asset = (file, max) => {
     const url = "https://github.com/" + repository + "/releases/download/" + tag2 + "/" + file;
     const found = r.assets?.filter((a) => a.name === file);
@@ -39169,7 +39190,7 @@ function selectRelease(rows, platform, channel) {
     requireValid(item.state === "uploaded" && item.browser_download_url === url && Number.isSafeInteger(item.size) && item.size > 0 && item.size <= max && /^sha256:[0-9a-f]{64}$/.test(item.digest));
     return { url, size: item.size, hash: item.digest.slice(7) };
   };
-  return { version: version2, tag: tag2, name, zip: asset(name, maxZip), sums: asset("SHA256.txt", 8192) };
+  return { version: version2, tag: tag2, name, channel: offerChannel, hasStable: candidates.some((c) => c.channel === "stable"), zip: asset(name, maxZip), sums: asset("SHA256.txt", 8192) };
 }
 async function webRelease(platform, channel, get, signal) {
   const page = (await get(releasesPage, 2 * 1024 * 1024, signal)).toString("utf8");
@@ -39177,25 +39198,32 @@ async function webRelease(platform, channel, get, signal) {
   for (const block of page.split('<section id="release-').slice(1)) {
     const section = block.split("</section>")[0];
     const header = section.split(/<select-panel|data-test-selector="body-content"|class="markdown-body/)[0];
-    const tag3 = header.split('"')[0];
+    const tag2 = header.split('"')[0];
     const preview = header.includes(">Pre-release</span>");
-    if (!/^v[0-9.]+(?:-(?:windows-)?preview)?$/.test(tag3) || !header.includes('data-release-anchor="release-' + tag3 + '"') || !header.includes('href="/' + repository + "/releases/tag/" + tag3 + '"') || preview === header.includes(">Latest</span>") || !section.includes('src="' + releasesPage + "/expanded_assets/" + tag3 + '"')) continue;
-    rows.push({ tag_name: tag3, draft: false, prerelease: preview, published_at: true });
+    if (!/^v[0-9.]+(?:-(?:windows-|linux-)?preview)?$/.test(tag2) || !header.includes('data-release-anchor="release-' + tag2 + '"') || !header.includes('href="/' + repository + "/releases/tag/" + tag2 + '"') || preview && header.includes(">Latest</span>") || !section.includes('src="' + releasesPage + "/expanded_assets/" + tag2 + '"')) continue;
+    rows.push({ tag_name: tag2, draft: false, prerelease: preview, published_at: true });
   }
   requireValid(rows.length, "limit");
-  const { version: version2, tag: tag2, name } = latest(rows, platform, channel);
-  const html = (await get(releasesPage + "/expanded_assets/" + tag2, 512 * 1024, signal)).toString("utf8");
-  const items = html.split("<li ").slice(1).map((item) => item.split("</li>")[0]);
-  const asset = (file) => {
-    const url = releasesPage + "/download/" + tag2 + "/" + file;
-    const matches2 = items.filter((item) => item.includes('href="' + new URL(url).pathname + '"'));
-    requireValid(matches2.length === 1);
-    const controls2 = matches2[0].match(/<clipboard-copy\b[^>]+>/g) || [];
-    const digest5 = controls2[0]?.match(/\bvalue="sha256:([a-f0-9]{64})"/)?.[1];
-    requireValid(controls2.length === 1 && digest5 && controls2[0].includes('aria-label="Copy to clipboard digest for ' + file + '"') && matches2[0].includes(">sha256:" + digest5 + "</span>"));
-    return { url, size: null, hash: digest5 };
-  };
-  return { version: version2, tag: tag2, name, zip: asset(name), sums: asset("SHA256.txt"), web: true };
+  const candidates = rankReleases(rows, platform, channel);
+  for (const { version: version2, tag: tag2, name, channel: offerChannel } of candidates) {
+    signal?.throwIfAborted();
+    const html = (await get(releasesPage + "/expanded_assets/" + tag2, 512 * 1024, signal)).toString("utf8");
+    const items = html.split("<li ").slice(1).map((item) => item.split("</li>")[0]);
+    const zipUrl = releasesPage + "/download/" + tag2 + "/" + name;
+    const zipMatches = items.filter((item) => item.includes('href="' + new URL(zipUrl).pathname + '"'));
+    if (platform === "linux" && zipMatches.length === 0) continue;
+    const asset = (file) => {
+      const url = releasesPage + "/download/" + tag2 + "/" + file;
+      const matches2 = file === name ? zipMatches : items.filter((item) => item.includes('href="' + new URL(url).pathname + '"'));
+      requireValid(matches2.length === 1);
+      const controls2 = matches2[0].match(/<clipboard-copy\b[^>]+>/g) || [];
+      const digest5 = controls2[0]?.match(/\bvalue="sha256:([a-f0-9]{64})"/)?.[1];
+      requireValid(controls2.length === 1 && digest5 && controls2[0].includes('aria-label="Copy to clipboard digest for ' + file + '"') && matches2[0].includes(">sha256:" + digest5 + "</span>"));
+      return { url, size: null, hash: digest5 };
+    };
+    return { version: version2, tag: tag2, name, channel: offerChannel, hasStable: offerChannel === "stable", zip: asset(name), sums: asset("SHA256.txt"), web: true };
+  }
+  throw updateError(platform === "linux" && channel === "stable" ? "no_stable" : "network");
 }
 async function verifiedDownload(release, get = releaseBytes, signal) {
   const read = async (asset) => {
@@ -39227,12 +39255,17 @@ var basicFiles = [
   "dist/workflows/naked-eye-3d/run.py"
 ];
 var winFiles = ["dist/windows/flow-media.exe", "dist/windows/flow-ui.exe", "docs/WINDOWS_VERIFY.md", "verify-windows.ps1"];
+var linuxFiles = ["verify-linux.sh"];
 var packFile = /^dist\/(?:plaza\/packs|workflows)\/[a-z0-9][a-z0-9_-]{0,79}\/(?:flow\.json|run\.py|run\.mjs)$/;
 var mcp = { mcpServers: { studio: { command: "node", args: ["${PLUGIN_ROOT}/dist/server.cjs", "--data-dir=${PLUGIN_DATA}"], env: { NODE_USE_ENV_PROXY: "1" } } } };
 var json = (bytes) => JSON.parse(bytes.toString("utf8"));
 async function unpackUpdate(data, platform, version2, channel, signal) {
   requireValid(Buffer.isBuffer(data) && data.length <= maxZip);
-  const needed = /* @__PURE__ */ new Set([...basicFiles, ...platform === "win32" ? winFiles : []]);
+  const needed = /* @__PURE__ */ new Set([
+    ...basicFiles,
+    ...platform === "win32" ? winFiles : [],
+    ...platform === "linux" ? linuxFiles : []
+  ]);
   const files = /* @__PURE__ */ new Map();
   let total = 0;
   const archive = await import_yauzl.default.fromBufferPromise(data, { strictFileNames: true, validateEntrySizes: true });
@@ -39262,7 +39295,7 @@ async function unpackUpdate(data, platform, version2, channel, signal) {
   for (const file of needed) requireValid(files.has(file));
   requireValid([...files.keys()].some((name) => name.startsWith("dist/plaza/packs/") && name.endsWith("/flow.json")));
   const manifest = json(files.get("plugin.json"));
-  requireValid(manifest.name === "craft-flow" && manifest.version === version2 && typeof manifest.displayName === "string" && /preview/i.test(manifest.displayName) === (channel === "preview") && /windows/i.test(manifest.displayName) === (platform === "win32") && (0, import_node_util8.isDeepStrictEqual)(json(files.get("mcp_config.json")), mcp));
+  requireValid(manifest.name === "craft-flow" && manifest.version === version2 && typeof manifest.displayName === "string" && /preview/i.test(manifest.displayName) === (channel === "preview") && matchesPlatformDisplay(manifest.displayName, platform) && (platform !== "linux" || channel !== "preview" || /linux/i.test(manifest.displayName)) && (0, import_node_util8.isDeepStrictEqual)(json(files.get("mcp_config.json")), mcp));
   requireValid(files.get("dist/app.html").includes("Craft Flow") && files.get("dist/server.cjs").includes("studio_bootstrap"));
   if (platform === "win32") for (const name of winFiles.filter((file) => file.endsWith(".exe"))) {
     const exe = files.get(name), pe = exe.readUInt32LE(60);
@@ -39305,7 +39338,8 @@ function replacePlugin({ root, home: home3, dataDir, files, current, now, inUse,
     }
     safeDirectory(root);
     const manifest = json(smallFile(import_node_path21.default.join(root, "plugin.json")));
-    requireValid(manifest.name === "craft-flow" && manifest.version === current && /preview/i.test(manifest.displayName) === (from === "preview") && /windows/i.test(manifest.displayName) === (platform === "win32") && /preview/i.test(json(files.get("plugin.json")).displayName) === (target === "preview") && (from === target || platform === "darwin" && from === "preview" && target === "stable"), "changed");
+    const nextManifest = json(files.get("plugin.json"));
+    requireValid(manifest.name === "craft-flow" && manifest.version === current && /preview/i.test(manifest.displayName) === (from === "preview") && matchesPlatformDisplay(manifest.displayName, platform) && (platform !== "linux" || from !== "preview" || /linux/i.test(manifest.displayName)) && /preview/i.test(nextManifest.displayName) === (target === "preview") && matchesPlatformDisplay(nextManifest.displayName, platform) && (platform !== "linux" || target !== "preview" || /linux/i.test(nextManifest.displayName)) && (from === target || (platform === "darwin" || platform === "linux") && from === "preview" && target === "stable"), "changed");
     requireValid(!import_node_fs21.default.existsSync(import_node_path21.default.join(root, ".git")) && !import_node_fs21.default.existsSync(import_node_path21.default.join(root, "src")), "location");
     const local = smallFile(import_node_path21.default.join(root, "mcp_config.json"));
     const cfg = json(local), cmd = cfg?.mcpServers?.studio?.command;
@@ -39319,7 +39353,9 @@ function replacePlugin({ root, home: home3, dataDir, files, current, now, inUse,
     for (const [name, data] of files) {
       const file = import_node_path21.default.join(stage, name);
       import_node_fs21.default.mkdirSync(import_node_path21.default.dirname(file), { recursive: true });
-      import_node_fs21.default.writeFileSync(file, data, { flag: "wx", mode: 420 });
+      const executable = platform === "linux" && (name.endsWith(".sh") || name.endsWith(".py"));
+      import_node_fs21.default.writeFileSync(file, data, { flag: "wx", mode: executable ? 493 : 420 });
+      if (executable) import_node_fs21.default.chmodSync(file, 493);
       requireValid(import_node_fs21.default.readFileSync(file).equals(data), "disk");
     }
     signal?.throwIfAborted();
@@ -39367,20 +39403,22 @@ function createUpdater({
   inUse = () => false,
   rename = import_node_fs21.default.renameSync
 }) {
-  const base = { current, platform: platform === "win32" ? "Windows x64" : platform === "linux" ? "Linux" : "Mac" };
+  const base = { current, platform: platform === "darwin" ? "Mac" : platform === "linux" ? "Linux" : platform === "win32" && arch === "x64" ? "Windows x64" : void 0 };
   let cached2, checking, checkingStable, installing2 = false, installed, limitedUntil = 0;
   const success = (result) => ({ ...base, ...result });
   const fail4 = (reason) => success({ state: "error", reason });
   function channel() {
-    requireValid(platform === "darwin" || platform === "win32" && arch === "x64", "unsupported");
+    requireValid(platform === "darwin" || platform === "linux" || platform === "win32" && arch === "x64", "unsupported");
     requireValid(root === import_node_path21.default.join(home3, ".gemini", "config", "plugins", "craft-flow") && versionPattern.test(current) && !import_node_path21.default.resolve(dataDir).startsWith(root + import_node_path21.default.sep) && import_node_path21.default.resolve(dataDir) !== root, "location");
     safeDirectory(root);
     const info = json(smallFile(import_node_path21.default.join(root, "plugin.json")));
     requireValid(!import_node_fs21.default.existsSync(import_node_path21.default.join(root, ".git")) && !import_node_fs21.default.existsSync(import_node_path21.default.join(root, "src")), "location");
     requireValid(info.name === "craft-flow" && info.version === current, "changed");
-    requireValid(/windows/i.test(info.displayName) === (platform === "win32"), "location");
-    base.canSwitch = platform === "darwin" && /preview/i.test(info.displayName);
-    return /preview/i.test(info.displayName) ? "preview" : "stable";
+    requireValid(matchesPlatformDisplay(info.displayName, platform), "location");
+    const isPreview = /preview/i.test(info.displayName);
+    requireValid(!isPreview || platform !== "linux" || /linux/i.test(info.displayName), "location");
+    base.canSwitch = platform === "darwin" && isPreview;
+    return isPreview ? "preview" : "stable";
   }
   function eligible({ offer, from, channel: channel2 }) {
     const order = compare(offer.version, current);
@@ -39389,8 +39427,10 @@ function createUpdater({
   function display() {
     const { offer, from, channel: channel2, expires, id } = cached2;
     const newer = eligible(cached2);
+    const canSwitch = (platform === "darwin" ? from === "preview" : platform === "linux" && from === "preview" && !!offer.hasStable) && !(newer && from === "preview" && channel2 === "preview" && offer.channel === "stable");
     return success({
       channel: from,
+      canSwitch,
       switching: from !== channel2,
       web: !!offer.web,
       state: newer ? "available" : "current",
@@ -39400,7 +39440,7 @@ function createUpdater({
   }
   async function check(action, signal) {
     const from = channel();
-    requireValid(action !== "stable" || base.canSwitch, "unsupported");
+    requireValid(action !== "stable" || (platform === "darwin" || platform === "linux") && from === "preview", "unsupported");
     const target = action === "stable" ? "stable" : from;
     if (action === "auto" && cached2?.from === from && cached2.channel === target && now() < cached2.time + 6 * 36e5) {
       if (now() >= cached2.expires) {
@@ -39461,10 +39501,11 @@ function createUpdater({
             return { ...display(), reason: "download" };
           }
         }
+        const targetChannel = pending.offer.channel || pending.channel;
         phase = "invalid";
-        const files = await unpackUpdate(data, platform, pending.offer.version, pending.channel, signal);
+        const files = await unpackUpdate(data, platform, pending.offer.version, targetChannel, signal);
         phase = "disk";
-        const backup = replacePlugin({ root, home: home3, dataDir, files, current, now, inUse, rename, signal, from: pending.from, target: pending.channel, platform });
+        const backup = replacePlugin({ root, home: home3, dataDir, files, current, now, inUse, rename, signal, from: pending.from, target: targetChannel, platform });
         installed = success({ state: "installed", version: pending.offer.version, backup });
         return installed;
       } finally {
@@ -46060,18 +46101,18 @@ function commitProject(projectId, mutateFn, { setActive = false, expectedRev = n
   const ownLock = projectLock ? null : acquirePackLock(PROJECTS_DIR, `proj-${projectId}`);
   const activeLock = projectLock || ownLock;
   try {
-    const latest2 = loadProject(projectId, { strict: true });
-    if (!latest2) {
+    const latest = loadProject(projectId, { strict: true });
+    if (!latest) {
       throw new Error(`\u5DE5\u7A0B\u300C${projectId}\u300D\u5DF2\u4E0D\u5B58\u5728\u6216\u5DF2\u88AB\u5220\u9664\uFF0C\u5DF2\u4E2D\u6B62\u5199\u56DE\uFF08\u4E0D\u4F1A\u590D\u6D3B\u5DF2\u5220\u5DE5\u7A0B\uFF09\u3002`);
     }
-    if (Number.isInteger(expectedRev) && latest2.rev !== expectedRev) {
-      const err = new Error(`\u5DE5\u7A0B\u7248\u672C\u51B2\u7A81\uFF08\u9884\u671F rev ${expectedRev}\uFF0C\u78C1\u76D8\u6700\u65B0 rev ${latest2.rev}\uFF09\u3002`);
+    if (Number.isInteger(expectedRev) && latest.rev !== expectedRev) {
+      const err = new Error(`\u5DE5\u7A0B\u7248\u672C\u51B2\u7A81\uFF08\u9884\u671F rev ${expectedRev}\uFF0C\u78C1\u76D8\u6700\u65B0 rev ${latest.rev}\uFF09\u3002`);
       err.code = "REV_CONFLICT";
-      err.serverProject = latest2;
+      err.serverProject = latest;
       throw err;
     }
-    mutateFn(latest2);
-    return saveProject(latest2, setActive, { projectLock: activeLock });
+    mutateFn(latest);
+    return saveProject(latest, setActive, { projectLock: activeLock });
   } finally {
     if (ownLock) ownLock();
   }
@@ -46097,14 +46138,14 @@ function storeAudioTrack(project, result, { kind, title, prompt, voiceName, edit
     path: file,
     createdAt: (/* @__PURE__ */ new Date()).toISOString()
   };
-  const updated = commitProject(project.id, (latest2) => {
-    latest2.audioTracks = [...latest2.audioTracks || [], entry].slice(-20);
-    latest2.timeline ||= { clips: [] };
-    if (kind === "music" && !editTrackId && (workflow || !latest2.timeline.bgmPath)) {
-      latest2.timeline.bgmPath = file;
-      latest2.timeline.bgmStartSec = 0;
+  const updated = commitProject(project.id, (latest) => {
+    latest.audioTracks = [...latest.audioTracks || [], entry].slice(-20);
+    latest.timeline ||= { clips: [] };
+    if (kind === "music" && !editTrackId && (workflow || !latest.timeline.bgmPath)) {
+      latest.timeline.bgmPath = file;
+      latest.timeline.bgmStartSec = 0;
     }
-    if (kind === "tts" && !latest2.timeline.voicePath) latest2.timeline.voicePath = file;
+    if (kind === "tts" && !latest.timeline.voicePath) latest.timeline.voicePath = file;
   });
   return { audio: entry, project: updated };
 }
@@ -46553,17 +46594,17 @@ async function performExtract({
   } else {
     committed = commitProject(
       project.id,
-      (latest2) => {
-        latest2.mode = "extract";
-        if (title) latest2.title = title;
-        latest2.sourceImagePath = resolvedSource;
-        latest2.canvasWidth = nextCanvasW;
-        latest2.canvasHeight = nextCanvasH;
-        latest2.layers = savedLayers;
-        latest2.selectedLayerId = nextSelId;
-        latest2.polishedPath = null;
-        if (previewPath) latest2.latestPreviewPath = previewPath;
-        latest2.promptNote = result.textNote || "";
+      (latest) => {
+        latest.mode = "extract";
+        if (title) latest.title = title;
+        latest.sourceImagePath = resolvedSource;
+        latest.canvasWidth = nextCanvasW;
+        latest.canvasHeight = nextCanvasH;
+        latest.layers = savedLayers;
+        latest.selectedLayerId = nextSelId;
+        latest.polishedPath = null;
+        if (previewPath) latest.latestPreviewPath = previewPath;
+        latest.promptNote = result.textNote || "";
       },
       { setActive: false }
     );
@@ -46658,19 +46699,19 @@ async function performSvgLayering({
   } else {
     committed = commitProject(
       project.id,
-      (latest2) => {
-        latest2.mode = "svg";
-        if (title) latest2.title = title;
-        if (resolvedSource) latest2.sourceImagePath = resolvedSource;
-        latest2.canvasWidth = manifest.width || 1376;
-        latest2.canvasHeight = manifest.height || 768;
-        latest2.svgPath = svgFilePath;
-        latest2.svgPreviewPath = previewPath;
-        latest2.latestPreviewPath = previewPath;
-        latest2.svgPrompt = prompt || "";
-        latest2.svgAspectRatio = aspectRatio || "16:9";
-        latest2.polishedPath = null;
-        latest2.promptNote = result.textNote || "";
+      (latest) => {
+        latest.mode = "svg";
+        if (title) latest.title = title;
+        if (resolvedSource) latest.sourceImagePath = resolvedSource;
+        latest.canvasWidth = manifest.width || 1376;
+        latest.canvasHeight = manifest.height || 768;
+        latest.svgPath = svgFilePath;
+        latest.svgPreviewPath = previewPath;
+        latest.latestPreviewPath = previewPath;
+        latest.svgPrompt = prompt || "";
+        latest.svgAspectRatio = aspectRatio || "16:9";
+        latest.polishedPath = null;
+        latest.promptNote = result.textNote || "";
       },
       { setActive: false }
     );
@@ -46712,8 +46753,8 @@ async function performLayerEdit({
     let updatedLayer2 = null;
     const committed2 = commitProject(
       project.id,
-      (latest2) => {
-        const live = latest2.layers.find((l) => l.id === targetLayerId);
+      (latest) => {
+        const live = latest.layers.find((l) => l.id === targetLayerId);
         if (!live) throw new Error(`\u56FE\u5C42\u300C${layer.name}\u300D\u5DF2\u88AB\u5220\u9664\uFF0C\u65E0\u6CD5\u64A4\u9500\u3002`);
         if (!Array.isArray(live.history) || live.history.length === 0) {
           throw new Error(`\u56FE\u5C42\u300C${live.name}\u300D\u6682\u65E0\u53EF\u64A4\u9500\u7684\u5386\u53F2\u7248\u672C`);
@@ -46736,8 +46777,8 @@ async function performLayerEdit({
     if (renderPreview) {
       try {
         const previewPath = await renderProjectHeadlessPreview(committed2, "layer_revert_preview");
-        commitProject(project.id, (latest2) => {
-          latest2.latestPreviewPath = previewPath;
+        commitProject(project.id, (latest) => {
+          latest.latestPreviewPath = previewPath;
         }, { setActive: false });
       } catch {
       }
@@ -46755,8 +46796,8 @@ async function performLayerEdit({
     let updatedLayer2 = null;
     const committed2 = commitProject(
       project.id,
-      (latest2) => {
-        const live = latest2.layers.find((l) => l.id === targetLayerId);
+      (latest) => {
+        const live = latest.layers.find((l) => l.id === targetLayerId);
         if (!live) throw new Error(`\u56FE\u5C42\u300C${layer.name}\u300D\u5728\u88C1\u526A\u671F\u95F4\u5DF2\u88AB\u5220\u9664\uFF08\u88C1\u526A\u56FE\u5DF2\u4FDD\u7559\u4E8E ${outPath2}\uFF09\u3002`);
         if ((live.version || 1) !== initialLayerVersion || live.path !== initialLayerPath) {
           throw new Error(`\u56FE\u5C42\u300C${live.name}\u300D\u5728\u88C1\u526A\u671F\u95F4\u5DF2\u88AB\u4FEE\u6539\uFF0C\u5DF2\u4E2D\u6B62\u8986\u76D6\uFF08\u88C1\u526A\u56FE\u5DF2\u4FDD\u7559\u4E8E ${outPath2}\uFF09\u3002`);
@@ -46769,8 +46810,8 @@ async function performLayerEdit({
           live.height = info.height;
           live.contentBox = live.isBackground ? { x: 0, y: 0, w: info.width, h: info.height } : info.contentBox;
           if (live.isBackground) {
-            latest2.canvasWidth = info.width;
-            latest2.canvasHeight = info.height;
+            latest.canvasWidth = info.width;
+            latest.canvasHeight = info.height;
           }
         }
         updatedLayer2 = live;
@@ -46780,8 +46821,8 @@ async function performLayerEdit({
     if (renderPreview) {
       try {
         const previewPath = await renderProjectHeadlessPreview(committed2, "layer_crop_preview");
-        commitProject(project.id, (latest2) => {
-          latest2.latestPreviewPath = previewPath;
+        commitProject(project.id, (latest) => {
+          latest.latestPreviewPath = previewPath;
         }, { setActive: false });
       } catch {
       }
@@ -46815,8 +46856,8 @@ async function performLayerEdit({
     let updatedLayer2 = null;
     const committed2 = commitProject(
       project.id,
-      (latest2) => {
-        const live = latest2.layers.find((l) => l.id === targetLayerId);
+      (latest) => {
+        const live = latest.layers.find((l) => l.id === targetLayerId);
         if (!live) throw new Error(`\u56FE\u5C42\u300C${layer.name}\u300D\u5728\u66FF\u6362\u671F\u95F4\u5DF2\u88AB\u5220\u9664\uFF08\u6587\u4EF6\u5DF2\u4FDD\u7559\u4E8E ${nextPath}\uFF09\u3002`);
         live.history = [...live.history || [], live.path].slice(-8);
         live.path = nextPath;
@@ -46833,8 +46874,8 @@ async function performLayerEdit({
     if (renderPreview) {
       try {
         const previewPath = await renderProjectHeadlessPreview(committed2, "layer_replace_preview");
-        commitProject(project.id, (latest2) => {
-          latest2.latestPreviewPath = previewPath;
+        commitProject(project.id, (latest) => {
+          latest.latestPreviewPath = previewPath;
         }, { setActive: false });
       } catch {
       }
@@ -46875,8 +46916,8 @@ async function performLayerEdit({
   let updatedLayer = null;
   const committed = commitProject(
     project.id,
-    (latest2) => {
-      const live = latest2.layers.find((l) => l.id === targetLayerId);
+    (latest) => {
+      const live = latest.layers.find((l) => l.id === targetLayerId);
       if (!live) {
         throw new Error(`\u76EE\u6807\u56FE\u5C42\u300C${layer.name}\u300D\u5728 AI \u7F16\u8F91\u671F\u95F4\u5DF2\u88AB\u5220\u9664\uFF1B\u65B0\u751F\u6210\u56FE\u7247\u5DF2\u4FDD\u7559\u4E8E\uFF1A${outPath}`);
       }
@@ -46892,12 +46933,12 @@ async function performLayerEdit({
         live.width = result.width;
         live.height = result.height;
         if (operation === "outpaint" && live.isBackground) {
-          latest2.canvasWidth = result.width;
-          latest2.canvasHeight = result.height;
+          latest.canvasWidth = result.width;
+          latest.canvasHeight = result.height;
         }
       }
       if (result.contentBox) live.contentBox = result.contentBox;
-      latest2.selectedLayerId = live.id;
+      latest.selectedLayerId = live.id;
       updatedLayer = live;
     },
     { setActive: false }
@@ -46905,8 +46946,8 @@ async function performLayerEdit({
   if (renderPreview) {
     try {
       const previewPath = await renderProjectHeadlessPreview(committed, `layer_${operation}_preview`);
-      commitProject(project.id, (latest2) => {
-        latest2.latestPreviewPath = previewPath;
+      commitProject(project.id, (latest) => {
+        latest.latestPreviewPath = previewPath;
       }, { setActive: false });
     } catch {
     }
@@ -46953,10 +46994,10 @@ async function performAddLayer({ projectId, name, imagePath, dataUrl, autoCutout
   let newLayer = null;
   const committed = commitProject(
     project.id,
-    (latest2) => {
-      const liveIdx = (latest2.layers || []).length;
-      const w = dims.width || latest2.canvasWidth || 1024;
-      const h = dims.height || latest2.canvasHeight || 1024;
+    (latest) => {
+      const liveIdx = (latest.layers || []).length;
+      const w = dims.width || latest.canvasWidth || 1024;
+      const h = dims.height || latest.canvasHeight || 1024;
       newLayer = defaultLayerProps(
         {
           name: baseName || `Layer ${liveIdx}`,
@@ -46968,11 +47009,11 @@ async function performAddLayer({ projectId, name, imagePath, dataUrl, autoCutout
         },
         liveIdx
       );
-      latest2.layers = [...latest2.layers || [], newLayer];
-      latest2.selectedLayerId = newLayer.id;
+      latest.layers = [...latest.layers || [], newLayer];
+      latest.selectedLayerId = newLayer.id;
       if (liveIdx === 0) {
-        latest2.canvasWidth = w;
-        latest2.canvasHeight = h;
+        latest.canvasWidth = w;
+        latest.canvasHeight = h;
       }
     },
     { setActive: false }
@@ -46980,8 +47021,8 @@ async function performAddLayer({ projectId, name, imagePath, dataUrl, autoCutout
   if (renderPreview) {
     try {
       const previewPath = await renderProjectHeadlessPreview(committed, "add_layer_preview");
-      commitProject(project.id, (latest2) => {
-        latest2.latestPreviewPath = previewPath;
+      commitProject(project.id, (latest) => {
+        latest.latestPreviewPath = previewPath;
       }, { setActive: false });
     } catch {
     }
@@ -47020,9 +47061,9 @@ async function performPolish({ projectId, compositeDataUrl, prompt = "", imageSi
   import_node_fs31.default.writeFileSync(outPath, result.buffer);
   const committed = commitProject(
     project.id,
-    (latest2) => {
-      latest2.polishedPath = outPath;
-      if (beforePreviewPath && !latest2.latestPreviewPath) latest2.latestPreviewPath = beforePreviewPath;
+    (latest) => {
+      latest.polishedPath = outPath;
+      if (beforePreviewPath && !latest.latestPreviewPath) latest.latestPreviewPath = beforePreviewPath;
     },
     { setActive: false }
   );
@@ -47299,9 +47340,9 @@ async function performExport({ projectId, kind, targetDir, filename, dataUrl, sv
   const now = (/* @__PURE__ */ new Date()).toISOString();
   const committed = commitProject(
     project.id,
-    (latest2) => {
-      latest2.latestExports = [
-        ...latest2.latestExports || [],
+    (latest) => {
+      latest.latestExports = [
+        ...latest.latestExports || [],
         ...savedPaths.map((p) => ({ kind, path: p, createdAt: now }))
       ].slice(-16);
     },
@@ -47381,10 +47422,10 @@ function buildWorkflowPrimitives() {
       const stickers = Array.isArray(sliceRes?.stickers) ? sliceRes.stickers : [];
       const committed = commitProject(
         project.id,
-        (latest2) => {
-          latest2.stickerSheetPath = sheetPath;
-          latest2.stickers = stickers;
-          latest2.latestPreviewPath = sheetPath;
+        (latest) => {
+          latest.stickerSheetPath = sheetPath;
+          latest.stickers = stickers;
+          latest.latestPreviewPath = sheetPath;
         },
         { setActive: false }
       );
@@ -47416,9 +47457,9 @@ function buildWorkflowPrimitives() {
       import_node_fs31.default.writeFileSync(outPath, res.buffer);
       const committed = commitProject(
         project.id,
-        (latest2) => {
-          latest2.formFillPath = outPath;
-          latest2.latestPreviewPath = outPath;
+        (latest) => {
+          latest.formFillPath = outPath;
+          latest.latestPreviewPath = outPath;
         },
         { setActive: false }
       );
@@ -47483,8 +47524,8 @@ function buildWorkflowPrimitives() {
       };
       const committed = commitProject(
         project.id,
-        (latest2) => {
-          latest2.parallaxVideos = [...latest2.parallaxVideos || [], entry].slice(-12);
+        (latest) => {
+          latest.parallaxVideos = [...latest.parallaxVideos || [], entry].slice(-12);
         },
         { setActive: false }
       );
@@ -47541,10 +47582,10 @@ function buildWorkflowPrimitives() {
       };
       const committed = commitProject(
         project.id,
-        (latest2) => {
-          latest2.audioTracks = [...latest2.audioTracks || [], entry].slice(-20);
-          if (!latest2.timeline) latest2.timeline = { clips: [] };
-          latest2.timeline.voicePath = outPath;
+        (latest) => {
+          latest.audioTracks = [...latest.audioTracks || [], entry].slice(-20);
+          if (!latest.timeline) latest.timeline = { clips: [] };
+          latest.timeline.voicePath = outPath;
         },
         { setActive: false }
       );
@@ -47634,8 +47675,8 @@ function buildWorkflowPrimitives() {
       };
       const committed = commitProject(
         project.id,
-        (latest2) => {
-          latest2.videoClips = [...latest2.videoClips || [], clip].slice(-20);
+        (latest) => {
+          latest.videoClips = [...latest.videoClips || [], clip].slice(-20);
         },
         { setActive: false }
       );
@@ -47686,18 +47727,18 @@ function buildWorkflowPrimitives() {
       const useBgm = args.bgmPath !== void 0 || args.bgmStartSec !== void 0 || args.bgmFadeSec !== void 0;
       const beforeRender = commitProject(
         project.id,
-        (latest2) => {
-          if (!latest2.timeline) latest2.timeline = { clips: [] };
-          if (hasExplicitClips || derivedFromStickers) latest2.timeline.clips = clips;
+        (latest) => {
+          if (!latest.timeline) latest.timeline = { clips: [] };
+          if (hasExplicitClips || derivedFromStickers) latest.timeline.clips = clips;
           if (useBgm) {
-            if (args.bgmPath === void 0) bgmPath = latest2.timeline.bgmPath || null;
-            const sourceSec = latest2.audioTracks?.find((track2) => track2.path === bgmPath)?.durationSec;
-            Object.assign(latest2.timeline, resolveBgmTiming(latest2.timeline, bgmPath, args, sourceSec), { bgmPath });
+            if (args.bgmPath === void 0) bgmPath = latest.timeline.bgmPath || null;
+            const sourceSec = latest.audioTracks?.find((track2) => track2.path === bgmPath)?.durationSec;
+            Object.assign(latest.timeline, resolveBgmTiming(latest.timeline, bgmPath, args, sourceSec), { bgmPath });
           }
-          if (Number.isFinite(args.bgmVolume)) latest2.timeline.bgmVolume = bgmVolume;
-          if (args.voicePath !== void 0) latest2.timeline.voicePath = voicePath;
-          if (Number.isFinite(args.voiceVolume)) latest2.timeline.voiceVolume = voiceVolume;
-          if (Number.isFinite(args.transitionSec)) latest2.timeline.transitionSec = transitionSec;
+          if (Number.isFinite(args.bgmVolume)) latest.timeline.bgmVolume = bgmVolume;
+          if (args.voicePath !== void 0) latest.timeline.voicePath = voicePath;
+          if (Number.isFinite(args.voiceVolume)) latest.timeline.voiceVolume = voiceVolume;
+          if (Number.isFinite(args.transitionSec)) latest.timeline.transitionSec = transitionSec;
         },
         { setActive: false }
       );
@@ -47718,9 +47759,9 @@ function buildWorkflowPrimitives() {
       });
       const committed = commitProject(
         project.id,
-        (latest2) => {
-          if (!latest2.timeline) latest2.timeline = { clips: [] };
-          latest2.timeline.renderedPath = rendered.outPath;
+        (latest) => {
+          if (!latest.timeline) latest.timeline = { clips: [] };
+          latest.timeline.renderedPath = rendered.outPath;
         },
         { setActive: false }
       );
@@ -48910,11 +48951,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
         if (hasMode || hasExplode || hasDepth || hasSel) {
           payload.activeProject = commitProject(
             payload.activeProject.id,
-            (latest2) => {
-              if (hasMode) latest2.mode = args.mode;
-              if (hasExplode) latest2.explodeMode = args.explodeMode;
-              if (hasDepth) latest2.explodeDepth = Math.max(0, Math.min(120, Number(args.explodeDepth)));
-              if (hasSel) latest2.selectedLayerId = args.selectedLayerId;
+            (latest) => {
+              if (hasMode) latest.mode = args.mode;
+              if (hasExplode) latest.explodeMode = args.explodeMode;
+              if (hasDepth) latest.explodeDepth = Math.max(0, Math.min(120, Number(args.explodeDepth)));
+              if (hasSel) latest.selectedLayerId = args.selectedLayerId;
             },
             { setActive: true }
           );
@@ -49111,9 +49152,9 @@ ${unresolved.map((u) => `- ${u}`).join("\n")}
       let applied = [];
       const committed = commitProject(
         initialProj.id,
-        (latest2) => {
-          applied = applyPatchMutations(latest2);
-          if (previewPath) latest2.latestPreviewPath = previewPath;
+        (latest) => {
+          applied = applyPatchMutations(latest);
+          if (previewPath) latest.latestPreviewPath = previewPath;
         },
         { setActive: false, expectedRev }
       );
@@ -49419,10 +49460,10 @@ ${manifest.texts.map((t) => `- [${t.textIndex}] "${t.text}" (fill=${t.fill}, siz
         }
         committed = commitProject(
           project.id,
-          (latest2) => {
-            if (latest2.svgPath !== expectedSvgPath) {
+          (latest) => {
+            if (latest.svgPath !== expectedSvgPath) {
               throw new Error(
-                `SVG \u5E76\u53D1\u51B2\u7A81\uFF1A\u5DE5\u7A0B SVG \u8DEF\u5F84\u5DF2\u4ECE ${import_node_path33.default.basename(expectedSvgPath)} \u53D8\u66F4\u4E3A ${import_node_path33.default.basename(latest2.svgPath || "\u65E0")}\uFF0C\u5DF2\u4FDD\u7559\u6700\u65B0\u4FDD\u5B58\u7248\u672C\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5\u3002`
+                `SVG \u5E76\u53D1\u51B2\u7A81\uFF1A\u5DE5\u7A0B SVG \u8DEF\u5F84\u5DF2\u4ECE ${import_node_path33.default.basename(expectedSvgPath)} \u53D8\u66F4\u4E3A ${import_node_path33.default.basename(latest.svgPath || "\u65E0")}\uFF0C\u5DF2\u4FDD\u7559\u6700\u65B0\u4FDD\u5B58\u7248\u672C\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5\u3002`
               );
             }
             if (!import_node_fs31.default.existsSync(expectedSvgPath)) {
@@ -49447,22 +49488,22 @@ ${manifest.texts.map((t) => `- [${t.textIndex}] "${t.text}" (fill=${t.fill}, siz
             if (shouldWriteBackSeparate && nextOrigBuf) {
               origTx = beginZeroSpaceFileTx(originalSvgPath, nextOrigBuf, { preCommitCheck: assertEditLockOwned });
               applied.push(`writeBack(${import_node_path33.default.basename(originalSvgPath)})`);
-              latest2.externalSvgSyncedSha = nextOrigSha;
-              latest2.internalSvgSyncedSha = nextXmlSha;
+              latest.externalSvgSyncedSha = nextOrigSha;
+              latest.internalSvgSyncedSha = nextXmlSha;
             } else {
               if (rebasedFromExternalSha) {
-                latest2.externalSvgSyncedSha = rebasedFromExternalSha;
+                latest.externalSvgSyncedSha = rebasedFromExternalSha;
               }
               if (args.writeBack === true && originalSvgPath && pathsEqual(originalSvgPath, expectedSvgPath)) {
                 applied.push(`writeBack(${import_node_path33.default.basename(originalSvgPath)})`);
               }
             }
-            latest2.mode = "svg";
-            latest2.canvasWidth = manifest.width || latest2.canvasWidth;
-            latest2.canvasHeight = manifest.height || latest2.canvasHeight;
+            latest.mode = "svg";
+            latest.canvasWidth = manifest.width || latest.canvasWidth;
+            latest.canvasHeight = manifest.height || latest.canvasHeight;
             if (previewPath) {
-              latest2.latestPreviewPath = previewPath;
-              latest2.svgPreviewPath = previewPath;
+              latest.latestPreviewPath = previewPath;
+              latest.svgPreviewPath = previewPath;
             }
           },
           { setActive: false, expectedRev, projectLock: releaseEditLock }
@@ -49623,9 +49664,9 @@ ${list.map((i) => `- [${i.active ? "ON" : "off"}] ${i.name} (${i.role}) \`${i.pa
       };
       const committed = commitProject(
         project.id,
-        (latest2) => {
-          latest2.parallaxVideos = [...latest2.parallaxVideos || [], entry].slice(-12);
-          latest2.mode = "parallax";
+        (latest) => {
+          latest.parallaxVideos = [...latest.parallaxVideos || [], entry].slice(-12);
+          latest.mode = "parallax";
         },
         { setActive: false }
       );
@@ -49659,11 +49700,11 @@ ${list.map((i) => `- [${i.active ? "ON" : "off"}] ${i.name} (${i.role}) \`${i.pa
           const addedId = added.layer?.id;
           project = commitProject(
             project.id,
-            (latest2) => {
-              const target = latest2.layers.find((l) => l.id === addedId);
+            (latest) => {
+              const target = latest.layers.find((l) => l.id === addedId);
               if (target) {
                 target.scale = 0.72;
-                target.x = Math.round((i % 2 === 0 ? 1 : -1) * latest2.canvasWidth * 0.14);
+                target.x = Math.round((i % 2 === 0 ? 1 : -1) * latest.canvasWidth * 0.14);
               }
             },
             { setActive: false }
@@ -49672,9 +49713,9 @@ ${list.map((i) => `- [${i.active ? "ON" : "off"}] ${i.name} (${i.role}) \`${i.pa
       }
       if (signal?.aborted) throw new Error("Collage \u62FC\u8D34\u751F\u6210\u5DF2\u53D6\u6D88\u3002");
       const collagePreview = await renderProjectHeadlessPreview(project, "collage_preview");
-      project = commitProject(project.id, (latest2) => {
-        latest2.latestPreviewPath = collagePreview;
-        latest2.mode = "collage";
+      project = commitProject(project.id, (latest) => {
+        latest.latestPreviewPath = collagePreview;
+        latest.mode = "collage";
       }, { setActive: false });
       let polishedPath = null;
       if (args.runPolish) {
@@ -49737,11 +49778,11 @@ ${summarizeProjectMarkdown(project)}`
       const nextStickers = Array.isArray(sliced?.stickers) ? sliced.stickers : [];
       const committed = commitProject(
         project.id,
-        (latest2) => {
-          latest2.mode = "stickers";
-          latest2.stickerSheetPath = sheetPath;
-          latest2.stickers = nextStickers;
-          latest2.latestPreviewPath = sheetPath;
+        (latest) => {
+          latest.mode = "stickers";
+          latest.stickerSheetPath = sheetPath;
+          latest.stickers = nextStickers;
+          latest.latestPreviewPath = sheetPath;
         },
         { setActive: false }
       );
@@ -49771,12 +49812,12 @@ ${committed.stickers.map((s) => `- #${s.index} (${s.width}\xD7${s.height}): \`${
       import_node_fs31.default.writeFileSync(outPath, res.buffer);
       const committed = commitProject(
         project.id,
-        (latest2) => {
-          latest2.mode = "formfill";
-          latest2.formFillPath = outPath;
-          latest2.formFillText = args.text;
-          latest2.formFillMaterial = args.material;
-          latest2.latestPreviewPath = outPath;
+        (latest) => {
+          latest.mode = "formfill";
+          latest.formFillPath = outPath;
+          latest.formFillText = args.text;
+          latest.formFillMaterial = args.material;
+          latest.latestPreviewPath = outPath;
         },
         { setActive: false }
       );
@@ -49822,11 +49863,11 @@ ${committed.stickers.map((s) => `- #${s.index} (${s.width}\xD7${s.height}): \`${
       const savedBase = project.brushBasePath || null;
       const committed = commitProject(
         project.id,
-        (latest2) => {
-          latest2.mode = "brush";
-          if (savedBase) latest2.brushBasePath = savedBase;
-          latest2.brushResultPath = outPath;
-          latest2.latestPreviewPath = outPath;
+        (latest) => {
+          latest.mode = "brush";
+          if (savedBase) latest.brushBasePath = savedBase;
+          latest.brushResultPath = outPath;
+          latest.latestPreviewPath = outPath;
         },
         { setActive: false }
       );
@@ -49874,10 +49915,10 @@ ${committed.stickers.map((s) => `- #${s.index} (${s.width}\xD7${s.height}): \`${
         };
         const committed2 = commitProject(
           project.id,
-          (latest2) => {
-            latest2.mode = "blueprint";
-            latest2.sourceImagePath = srcPath;
-            latest2.blueprint = nextBlueprint;
+          (latest) => {
+            latest.mode = "blueprint";
+            latest.sourceImagePath = srcPath;
+            latest.blueprint = nextBlueprint;
           },
           { setActive: false }
         );
@@ -49901,14 +49942,14 @@ ${committed2.blueprint.items.map((it) => `- [${it.id}] ${it.name} (${it.category
         const nextItems = normalizeBlueprintItems(args.items);
         project = commitProject(
           project.id,
-          (latest2) => {
-            if (!latest2.blueprint) {
+          (latest) => {
+            if (!latest.blueprint) {
               throw new Error("Blueprint \u5E76\u53D1\u51B2\u7A81\uFF1A\u5F53\u524D\u5DE5\u7A0B\u7684 Blueprint \u65B9\u6848\u5DF2\u88AB\u6E05\u9664\u3002");
             }
-            if (!pathsEqual(latest2.blueprint.sourcePath, baseBpSourcePath) || (baseBlueprintId ? latest2.blueprint.blueprintId !== baseBlueprintId : Boolean(latest2.blueprint.blueprintId))) {
+            if (!pathsEqual(latest.blueprint.sourcePath, baseBpSourcePath) || (baseBlueprintId ? latest.blueprint.blueprintId !== baseBlueprintId : Boolean(latest.blueprint.blueprintId))) {
               throw new Error("Blueprint \u5E76\u53D1\u51B2\u7A81\uFF1A\u5F53\u524D\u5DE5\u7A0B\u5DF2\u5207\u6362\u4E3A\u65B0\u7684\u623F\u95F4\u89E3\u6790\u65B9\u6848\u6216\u66F4\u6362\u4E86\u623F\u95F4\u539F\u56FE\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5\u3002");
             }
-            latest2.blueprint.items = nextItems;
+            latest.blueprint.items = nextItems;
           },
           { setActive: false }
         );
@@ -49949,17 +49990,17 @@ ${committed2.blueprint.items.map((it) => `- [${it.id}] ${it.name} (${it.category
       try {
         committed = commitProject(
           project.id,
-          (latest2) => {
-            if (!latest2.blueprint) {
+          (latest) => {
+            if (!latest.blueprint) {
               throw new Error("Blueprint \u5E76\u53D1\u51B2\u7A81\uFF1A\u5F53\u524D\u5DE5\u7A0B\u7684 Blueprint \u65B9\u6848\u5728\u6E32\u67D3\u671F\u95F4\u5DF2\u88AB\u6E05\u9664\uFF0C\u5DF2\u653E\u5F03\u8FC7\u671F\u6E32\u67D3\u7ED3\u679C\u3002");
             }
-            const samePlan = pathsEqual(latest2.blueprint.sourcePath, baseBpSourcePath) && (baseBlueprintId ? latest2.blueprint.blueprintId === baseBlueprintId : !latest2.blueprint.blueprintId);
+            const samePlan = pathsEqual(latest.blueprint.sourcePath, baseBpSourcePath) && (baseBlueprintId ? latest.blueprint.blueprintId === baseBlueprintId : !latest.blueprint.blueprintId);
             if (!samePlan) {
               throw new Error("Blueprint \u5E76\u53D1\u51B2\u7A81\uFF1A\u5F53\u524D\u5DE5\u7A0B\u5728\u6E32\u67D3\u671F\u95F4\u5DF2\u91CD\u65B0\u89E3\u6790\u4E86\u65B0\u623F\u95F4\u6216\u66F4\u6362\u4E86\u539F\u56FE\uFF0C\u5DF2\u653E\u5F03\u65E7\u623F\u95F4\u7684\u8FC7\u671F\u6E32\u67D3\u7ED3\u679C\u3002");
             }
-            latest2.blueprint.diagramPath = diagramPath;
-            latest2.blueprint.renderedPath = outPath;
-            latest2.latestPreviewPath = outPath;
+            latest.blueprint.diagramPath = diagramPath;
+            latest.blueprint.renderedPath = outPath;
+            latest.latestPreviewPath = outPath;
           },
           { setActive: false }
         );
@@ -50111,11 +50152,11 @@ ${committed2.blueprint.items.map((it) => `- [${it.id}] ${it.name} (${it.category
       };
       const committed = commitProject(
         project.id,
-        (latest2) => {
-          latest2.videoClips = [...latest2.videoClips || [], clip].slice(-20);
-          if (!latest2.timeline) latest2.timeline = { clips: [] };
-          latest2.timeline.clips = [
-            ...latest2.timeline.clips || [],
+        (latest) => {
+          latest.videoClips = [...latest.videoClips || [], clip].slice(-20);
+          if (!latest.timeline) latest.timeline = { clips: [] };
+          latest.timeline.clips = [
+            ...latest.timeline.clips || [],
             { id: clip.id, label: clip.title, path: clip.path, durationSec: clip.durationSec, motion: "zoom-in" }
           ];
         },
@@ -50152,18 +50193,18 @@ ${committed2.blueprint.items.map((it) => `- [${it.id}] ${it.name} (${it.category
       ) : null;
       const preCommitted = commitProject(
         project.id,
-        (latest2) => {
-          if (!latest2.timeline) latest2.timeline = { clips: [] };
-          if (localizedClips) latest2.timeline.clips = localizedClips;
-          const bgmPath = args.bgmPath === void 0 ? latest2.timeline.bgmPath : normalizeTimelineRef(args.bgmPath, "bgm");
-          const sourceSec = latest2.audioTracks?.find((track2) => track2.path === bgmPath)?.durationSec;
-          Object.assign(latest2.timeline, resolveBgmTiming(latest2.timeline, bgmPath, args, sourceSec), { bgmPath });
-          if (Number.isFinite(args.bgmVolume)) latest2.timeline.bgmVolume = Number(args.bgmVolume);
-          if (args.voicePath !== void 0) latest2.timeline.voicePath = args.voicePath ? normalizeTimelineRef(args.voicePath, "voice") : null;
-          if (Number.isFinite(args.voiceVolume)) latest2.timeline.voiceVolume = Number(args.voiceVolume);
-          if (Number.isFinite(args.transitionSec)) latest2.timeline.transitionSec = Number(args.transitionSec);
-          if (typeof args.preserveClipAudio === "boolean") latest2.timeline.preserveClipAudio = args.preserveClipAudio;
-          latest2.mode = "timeline";
+        (latest) => {
+          if (!latest.timeline) latest.timeline = { clips: [] };
+          if (localizedClips) latest.timeline.clips = localizedClips;
+          const bgmPath = args.bgmPath === void 0 ? latest.timeline.bgmPath : normalizeTimelineRef(args.bgmPath, "bgm");
+          const sourceSec = latest.audioTracks?.find((track2) => track2.path === bgmPath)?.durationSec;
+          Object.assign(latest.timeline, resolveBgmTiming(latest.timeline, bgmPath, args, sourceSec), { bgmPath });
+          if (Number.isFinite(args.bgmVolume)) latest.timeline.bgmVolume = Number(args.bgmVolume);
+          if (args.voicePath !== void 0) latest.timeline.voicePath = args.voicePath ? normalizeTimelineRef(args.voicePath, "voice") : null;
+          if (Number.isFinite(args.voiceVolume)) latest.timeline.voiceVolume = Number(args.voiceVolume);
+          if (Number.isFinite(args.transitionSec)) latest.timeline.transitionSec = Number(args.transitionSec);
+          if (typeof args.preserveClipAudio === "boolean") latest.timeline.preserveClipAudio = args.preserveClipAudio;
+          latest.mode = "timeline";
         },
         { setActive: false }
       );
@@ -50188,9 +50229,9 @@ ${committed2.blueprint.items.map((it) => `- [${it.id}] ${it.name} (${it.category
         });
         committed = commitProject(
           project.id,
-          (latest2) => {
-            if (!latest2.timeline) latest2.timeline = { clips: [] };
-            latest2.timeline.renderedPath = rendered.outPath;
+          (latest) => {
+            if (!latest.timeline) latest.timeline = { clips: [] };
+            latest.timeline.renderedPath = rendered.outPath;
           },
           { setActive: false }
         );
@@ -50264,15 +50305,15 @@ ${committed2.blueprint.items.map((it) => `- [${it.id}] ${it.name} (${it.category
       }
       const committed = commitProject(
         project.id,
-        (latest2) => {
-          if (!latest2.timeline) latest2.timeline = { clips: [] };
-          if (srtPath) latest2.timeline.srtPath = srtPath;
-          latest2.timeline.srtText = srtText;
+        (latest) => {
+          if (!latest.timeline) latest.timeline = { clips: [] };
+          if (srtPath) latest.timeline.srtPath = srtPath;
+          latest.timeline.srtText = srtText;
           if (burned?.outPath) {
-            latest2.timeline.captionedPath = burned.outPath;
-            latest2.timeline.renderedPath = burned.outPath;
+            latest.timeline.captionedPath = burned.outPath;
+            latest.timeline.renderedPath = burned.outPath;
           }
-          latest2.mode = "timeline";
+          latest.mode = "timeline";
         },
         { setActive: false }
       );
@@ -50404,9 +50445,9 @@ ${committed2.blueprint.items.map((it) => `- [${it.id}] ${it.name} (${it.category
         try {
           commitProject(
             targetId,
-            (latest2) => {
-              latest2.workflowRuns = [
-                ...latest2.workflowRuns || [],
+            (latest) => {
+              latest.workflowRuns = [
+                ...latest.workflowRuns || [],
                 {
                   runId: partialData.runId,
                   workflowId: pack.id,
@@ -50521,18 +50562,18 @@ ${committed2.blueprint.items.map((it) => `- [${it.id}] ${it.name} (${it.category
       const shouldSetActiveForUi = name === "studio_run_flow_pack" && !useActiveScope;
       const updatedProj = commitProject(
         targetProjectId,
-        (latest2) => {
-          latest2.workflowRuns = [...latest2.workflowRuns || [], runRecord].slice(-24);
-          if (runResult.previewImagePath) latest2.latestPreviewPath = runResult.previewImagePath;
+        (latest) => {
+          latest.workflowRuns = [...latest.workflowRuns || [], runRecord].slice(-24);
+          if (runResult.previewImagePath) latest.latestPreviewPath = runResult.previewImagePath;
           if (runResult.videoPath && import_node_fs31.default.existsSync(runResult.videoPath)) {
             const isRenderedFinal = Boolean(
-              lastVideoStep && lastVideoStep.action === "timeline.render" && lastVideoStep.videoPath === runResult.videoPath || latest2.timeline?.renderedPath === runResult.videoPath
+              lastVideoStep && lastVideoStep.action === "timeline.render" && lastVideoStep.videoPath === runResult.videoPath || latest.timeline?.renderedPath === runResult.videoPath
             );
-            const alreadyClip = (latest2.videoClips || []).some((c) => c.path === runResult.videoPath);
+            const alreadyClip = (latest.videoClips || []).some((c) => c.path === runResult.videoPath);
             if (!alreadyClip) {
               const clip = {
                 id: `vid_${Date.now().toString(36)}`,
-                title: `${pack.zhName} \xB7 ${latest2.title}`,
+                title: `${pack.zhName} \xB7 ${latest.title}`,
                 provider: `flow:${pack.id}`,
                 model: pack.runtime,
                 prompt: runResult.summary,
@@ -50542,13 +50583,13 @@ ${committed2.blueprint.items.map((it) => `- [${it.id}] ${it.name} (${it.category
                 isFinalRender: isRenderedFinal,
                 createdAt: (/* @__PURE__ */ new Date()).toISOString()
               };
-              latest2.videoClips = [...latest2.videoClips || [], clip].slice(-20);
+              latest.videoClips = [...latest.videoClips || [], clip].slice(-20);
               if (!isRenderedFinal) {
-                if (!latest2.timeline) latest2.timeline = { clips: [] };
-                const alreadyInTl = (latest2.timeline.clips || []).some((c) => c.path === clip.path);
+                if (!latest.timeline) latest.timeline = { clips: [] };
+                const alreadyInTl = (latest.timeline.clips || []).some((c) => c.path === clip.path);
                 if (!alreadyInTl) {
-                  latest2.timeline.clips = [
-                    ...latest2.timeline.clips || [],
+                  latest.timeline.clips = [
+                    ...latest.timeline.clips || [],
                     { id: clip.id, label: clip.title, path: clip.path, durationSec: clip.durationSec, motion: "zoom-in" }
                   ];
                 }
@@ -51432,14 +51473,14 @@ ${committed2.blueprint.items.map((it) => `- [${it.id}] ${it.name} (${it.category
         const project = resolveOrCreateProject(projectId, "video", "Google Flow");
         clip.path = import_node_path33.default.join(projectDir(project.id), clip.id + ".mp4");
         import_node_fs31.default.copyFileSync(source, clip.path, import_node_fs31.default.constants.COPYFILE_EXCL);
-        const updated = commitProject(project.id, (latest2) => {
-          if (latest2.mode === "extract" && !latest2.layers?.length && !latest2.sourceImagePath && !latest2.svgPath) {
-            latest2.mode = "video";
+        const updated = commitProject(project.id, (latest) => {
+          if (latest.mode === "extract" && !latest.layers?.length && !latest.sourceImagePath && !latest.svgPath) {
+            latest.mode = "video";
           }
-          latest2.videoClips = [...latest2.videoClips || [], clip].slice(-20);
-          latest2.timeline ||= {};
-          latest2.timeline.clips = [
-            ...latest2.timeline.clips || [],
+          latest.videoClips = [...latest.videoClips || [], clip].slice(-20);
+          latest.timeline ||= {};
+          latest.timeline.clips = [
+            ...latest.timeline.clips || [],
             { id: clip.id, label: clip.title, path: clip.path, durationSec: clip.durationSec }
           ];
         });

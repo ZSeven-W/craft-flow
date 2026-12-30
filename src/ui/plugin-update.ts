@@ -33,6 +33,8 @@ function explanation(reason?: string) {
       return t("更新文件校验失败，已停止安装。请稍后重新检查。", "Verification failed. Installation stopped. Check again later.");
     case "limit":
       return t("GitHub 暂时限制了请求，请稍后重试。", "GitHub is limiting requests. Try again later.");
+    case "no_stable":
+      return t("尚未找到兼容的 Linux 正式版。", "No compatible Linux stable release is available yet.");
     case "expired":
       return t("版本信息已过期，请重新检查。", "This update offer expired. Check again.");
     case "unknown":
@@ -91,9 +93,8 @@ export function updatePanel(current: string, esc: (s: string) => string,
     } else if (r?.state === "current") details = r.switching
       ? t("正式版比当前预览版旧，已保留预览版。", "Stable is older. Keeping the current preview.")
       : t("当前已是此渠道的最新版本。", "Up to date on this channel.");
-    else if (r?.platform === "Linux" && r.reason === "unsupported") {
-      details = t("Linux 预览版需手动更新。请从 GitHub Releases 下载 Linux ZIP，备份旧版后替换插件目录。",
-        "Download the Linux preview ZIP from GitHub Releases. Back up the old plugin folder before replacing it.");
+    else if (r?.state === "error" && r.reason === "unsupported") {
+      details = explanation(r.reason);
       actions = "";
     } else if (r?.state === "error") details = explanation(r.reason);
     if (r?.web) details += t("（版本信息来自 GitHub 发布页）", " (via GitHub Releases)");

@@ -9,13 +9,16 @@ import {createUpdater,selectRelease,releaseBytes,unpackUpdate,verifiedDownload} 
 
 const hash=b=>createHash("sha256").update(b).digest("hex");
 const zipAvailable=!spawnSync("zip",["-v"],{stdio:"ignore"}).error;
+const pythonAvailable=!spawnSync("python3",["--version"],{stdio:"ignore"}).error;
+const canZip=zipAvailable||pythonAvailable;
 const config=fs.readFileSync(new URL("../mcp_config.json",import.meta.url));
 const api="https://api.github.com/repos/ZSeven-W/craft-flow/releases?per_page=50";
 
 function release(channel="preview",version="0.10.0",zip=Buffer.from("package")) {
-  const win=channel==="win",stable=channel==="stable";
-  const tag_name="v"+version+(win?"-windows-preview":stable?"":"-preview");
-  const file="Craft-Flow-"+version+(win?"-Windows-x64-preview":stable?"-Mac":"-Mac-preview")+".zip";
+  const win=channel==="win",linuxPreview=channel==="linux-preview",linuxStable=channel==="linux-stable";
+  const stable=channel==="stable" || linuxStable;
+  const tag_name="v"+version+(win?"-windows-preview":linuxPreview?"-linux-preview":stable?"":"-preview");
+  const file="Craft-Flow-"+version+(win?"-Windows-x64-preview":(linuxPreview||linuxStable)?"-Linux":stable?"-Mac":"-Mac-preview")+".zip";
   const sums=Buffer.from(hash(zip)+"  "+file+"\n");
   const data=new Map();
   const asset=(name,bytes)=>{
@@ -28,7 +31,7 @@ function release(channel="preview",version="0.10.0",zip=Buffer.from("package")) 
   return {data,row};
 }
 
-function setup(t,{win=false,stable=false,zip,override={}}={}) {
+function setup(t,{win=false,linux=false,stable=false,displayName,zip,override={}}={}) {
   const home=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),"cf-test-")));
   t.after(()=>fs.rmSync(home,{recursive:true,force:true}));
   const root=path.join(home,".gemini/config/plugins/craft-flow"),dataDir=path.join(home,"data");
@@ -36,11 +39,12 @@ function setup(t,{win=false,stable=false,zip,override={}}={}) {
   fs.mkdirSync(root,{recursive:true});
   fs.mkdirSync(dataDir);
   const current="0.9.9";
-  const displayName=win?"Craft Flow (Windows Preview)":stable?"Craft Flow":"Craft Flow (Preview)";
-  const original=JSON.stringify({name:"craft-flow",version:current,displayName});
+  const label=displayName??(win?"Craft Flow (Windows Preview)":linux?(stable?"Craft Flow (Linux)":"Craft Flow (Linux Preview)"):stable?"Craft Flow":"Craft Flow (Preview)");
+  const original=JSON.stringify({name:"craft-flow",version:current,displayName:label});
   fs.writeFileSync(manifest,original);
   fs.writeFileSync(path.join(root,"mcp_config.json"),config);
-  const {row,data}=release(win?"win":stable?"stable":"preview","0.10.0",zip);
+  const kind=win?"win":linux?(stable?"linux-stable":"linux-preview"):stable?"stable":"preview";
+  const {row,data}=release(kind,"0.10.0",zip);
   const calls=[];
   const get=async url=>{
     calls.push(url);
@@ -48,17 +52,17 @@ function setup(t,{win=false,stable=false,zip,override={}}={}) {
     assert.ok(data.has(url));
     return data.get(url);
   };
-  const options={home,root,dataDir,current,platform:win?"win32":"darwin",arch:"x64",get,...override};
+  const options={home,root,dataDir,current,platform:win?"win32":linux?"linux":"darwin",arch:"x64",get,...override};
   const update=createUpdater(options);
   const install=async args=>update({action:"install",id:(await update({action:"check"})).id,...args});
   return {home,root,dataDir,manifest,original,update,install,calls,row,data,options};
 }
 
-test("Linux identifies its manual update path without querying Mac or Windows releases",async t=>{
-  const f=setup(t,{override:{platform:"linux"}});
+test("unsupported platforms fail closed without querying GitHub",async t=>{
+  const f=setup(t,{override:{platform:"freebsd"}});
   for (const action of ["auto","check","stable"]) {
     const result=await f.update({action});
-    assert.equal(result.platform,"Linux");
+    assert.equal(result.platform,undefined);
     assert.equal(result.reason,"unsupported");
     assert.equal(result.id,undefined);
   }
@@ -163,10 +167,13 @@ test("no downgrade, no replay, and neither bad SHA256.txt nor a wrong local ZIP 
   assert.equal(fs.readFileSync(g.manifest,"utf8"),g.original);
 });
 
-function archive(t,win=false,extra={}){
+function archive(t,platform="darwin",extra={},symlink=null){
+  const win=platform===true||platform==="win32";
+  const linux=platform==="linux";
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),"cf-sample-"));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
-  const files={"plugin.json":JSON.stringify({name:"craft-flow",displayName:win?"Windows Preview":"Mac Preview",version:"0.10.0"}),
+  const defaultDisplay=win?"Windows Preview":linux?"Craft Flow (Linux Preview)":"Mac Preview";
+  const files={"plugin.json":JSON.stringify({name:"craft-flow",displayName:defaultDisplay,version:"0.10.0"}),
     "mcp_config.json":config,"dist/server.cjs":"studio_bootstrap","dist/app.html":"Craft Flow"};
   for(const file of ["00-START-HERE.txt","LICENSE","README.md","assets/logo.svg","dist/plaza/registry.json","dist/plaza/packs/sample/flow.json",
     "dist/workflows/naked-eye-3d/run.py","dist/workflows/naked-eye-3d/flow.json","docs/FLOW_PACK_AUTHORING.md","skills/craft-flow/SKILL.md"])
@@ -176,25 +183,61 @@ function archive(t,win=false,extra={}){
     exe.writeUInt16LE(0x5a4d);exe.writeUInt32LE(128,60);exe.writeUInt32LE(0x4550,128);exe.writeUInt16LE(0x8664,132);
     Object.assign(files,{"dist/windows/flow-media.exe":exe,"dist/windows/flow-ui.exe":exe,"verify-windows.ps1":"sample","docs/WINDOWS_VERIFY.md":"sample"});
   }
+  if(linux){
+    files["verify-linux.sh"]="#!/bin/sh\necho ok\n";
+  }
   Object.assign(files,extra);
   const names=[];
   for(const [name,bytes] of Object.entries(files)){
     const file=path.join(dir,"craft-flow",name);
     fs.mkdirSync(path.dirname(file),{recursive:true});
     fs.writeFileSync(file,bytes);
+    if(name.endsWith(".sh")||name.endsWith(".py"))fs.chmodSync(file,0o755);
     names.push("craft-flow/"+name);
   }
-  return execFileSync("zip",["-q","-X","-",...names],{cwd:dir,env:{PATH:process.env.PATH,COPYFILE_DISABLE:"1"}});
+  if(symlink){
+    const linkPath=path.join(dir,"craft-flow",symlink);
+    fs.mkdirSync(path.dirname(linkPath),{recursive:true});
+    fs.symlinkSync("/etc/passwd",linkPath);
+    names.push("craft-flow/"+symlink);
+  }
+  if(zipAvailable){
+    return execFileSync("zip",["-q","-X",...(symlink?["-y"]:[]),"-",...names],{cwd:dir,env:{PATH:process.env.PATH,COPYFILE_DISABLE:"1"}});
+  }
+  const pyZip=`
+import os, stat, sys, zipfile
+root = sys.argv[1]
+names = [line.strip() for line in sys.stdin if line.strip()]
+out = os.path.join(root, "__test__.zip")
+with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+    for rel in names:
+        full = os.path.join(root, rel)
+        st = os.lstat(full)
+        info = zipfile.ZipInfo(rel, date_time=(2000, 1, 1, 0, 0, 0))
+        info.compress_type = zipfile.ZIP_DEFLATED
+        info.create_system = 3
+        if stat.S_ISLNK(st.st_mode):
+            info.external_attr = (stat.S_IFLNK | 0o777) << 16
+            zf.writestr(info, os.readlink(full).encode("utf-8"))
+        else:
+            mode = stat.S_IMODE(st.st_mode)
+            info.external_attr = (stat.S_IFREG | mode) << 16
+            with open(full, "rb") as fh:
+                zf.writestr(info, fh.read())
+with open(out, "rb") as fh:
+    sys.stdout.buffer.write(fh.read())
+`;
+  return execFileSync("python3",["-c",pyZip,dir],{input:names.join("\n")+"\n",maxBuffer:16*1024*1024});
 }
 
-test("unexpected ZIP files, mismatched versions and modified launch config never reach staging",{skip:!zipAvailable},async t=>{
+test("unexpected ZIP files, mismatched versions and modified launch config never reach staging",{skip:!canZip},async t=>{
   for(const extra of [{"extra.txt":"x"},{"mcp_config.json":"{}"},{"plugin.json":"{}"}]){
     await assert.rejects(unpackUpdate(archive(t,false,extra),"darwin","0.10.0","preview"));
   }
   await assert.rejects(unpackUpdate(archive(t,true),"darwin","0.10.0","preview"));
 });
 
-for(const win of [false,true])test((win?"Windows":"Mac")+" preserves local settings and original launcher across swap, rollback and ZIP fallback",{skip:!zipAvailable},async t=>{
+for(const win of [false,true])test((win?"Windows":"Mac")+" preserves local settings and original launcher across swap, rollback and ZIP fallback",{skip:!canZip},async t=>{
   const zip=archive(t,win);
   let lock=true;
   const f=setup(t,{win,zip,override:{rename:(src,dst)=>{
@@ -218,7 +261,7 @@ for(const win of [false,true])test((win?"Windows":"Mac")+" preserves local setti
   assert.deepEqual(await f.update({action:"auto"}),result);
 });
 
-test("Mac stable upgrades verify the two-file checksum manifest and refuse a preview payload",{skip:!zipAvailable},async t=>{
+test("Mac stable upgrades verify the two-file checksum manifest and refuse a preview payload",{skip:!canZip},async t=>{
   const zip=archive(t,false,{"plugin.json":JSON.stringify({name:"craft-flow",displayName:"Craft Flow",version:"0.10.0"})});
   const f=setup(t,{stable:true,zip});
   const sums=f.row.assets.find(a=>a.name==="SHA256.txt");
@@ -254,7 +297,7 @@ function webFixture({row,data},change=s=>s){
   return {get,calls};
 }
 
-for(const win of [true,false])test("quota fallback pins both public digests on "+(win?"Windows":"Mac"),{skip:!zipAvailable},async t=>{
+for(const win of [true,false])test("quota fallback pins both public digests on "+(win?"Windows":"Mac"),{skip:!canZip},async t=>{
   const zip=archive(t,win),source=release(win?"win":"preview","0.10.0",zip);
   const {get,calls}=webFixture(source);
   const f=setup(t,{win,override:{get}});
@@ -273,7 +316,7 @@ for(const win of [true,false])test("quota fallback pins both public digests on "
   assert.equal((await setup(t,{win,override:{get}}).install()).reason,"checksum");
 });
 
-test("Mac preview requires an explicit stable offer, allows equal versions, and never downgrades",{skip:!zipAvailable},async t=>{
+test("Mac preview requires an explicit stable offer, allows equal versions, and never downgrades",{skip:!canZip},async t=>{
   for(const version of ["0.9.8","0.9.9","0.10.0"]){
     const zip=archive(t,false,{"plugin.json":JSON.stringify({name:"craft-flow",displayName:"Craft Flow",version})});
     const {row,data}=release("stable",version,zip);
@@ -308,4 +351,230 @@ test("unknown sizes stay bounded and ordinary network errors never trigger web d
   const {update}=setup(t,{override:{get:async()=>{count++;throw new Error();}}});
   assert.equal((await update({action:"auto"})).reason,"network");
   assert.equal(count,1);
+});
+
+test("Linux discovers preview and stable releases, ignores Mac-only stable releases, and prefers stable on equal version",()=>{
+  const rows=[
+    release("stable","1.2.0").row,
+    release("linux-preview","0.10.0").row,
+    release("linux-stable","0.10.0").row,
+    release("linux-stable","0.9.9").row,
+    release("win","0.15.0").row,
+    release("preview","0.14.0").row,
+  ];
+  const prev=selectRelease(rows,"linux","preview");
+  assert.equal(prev.version,"0.10.0");
+  assert.equal(prev.tag,"v0.10.0");
+  assert.equal(prev.channel,"stable");
+  assert.equal(prev.name,"Craft-Flow-0.10.0-Linux.zip");
+
+  const newerPrev=selectRelease([...rows,release("linux-preview","0.11.0").row],"linux","preview");
+  assert.equal(newerPrev.version,"0.11.0");
+  assert.equal(newerPrev.tag,"v0.11.0-linux-preview");
+  assert.equal(newerPrev.channel,"preview");
+
+  const stable=selectRelease(rows,"linux","stable");
+  assert.equal(stable.version,"0.10.0");
+  assert.equal(stable.tag,"v0.10.0");
+  assert.throws(()=>selectRelease([release("linux-preview","0.11.0").row],"linux","stable"),{updateReason:"no_stable"});
+  assert.throws(()=>selectRelease([release("stable","1.2.0").row,release("linux-preview","0.11.0").row],"linux","stable"),{updateReason:"no_stable"});
+  assert.throws(()=>selectRelease([release("linux-preview","0.11.0").row],"darwin","preview"));
+  assert.throws(()=>selectRelease([release("linux-preview","0.11.0").row],"win32","preview"));
+});
+
+test("Linux unpackUpdate validates cross-OS boundaries, displayName variants, unexpected files and symlinks",{skip:!canZip},async t=>{
+  const linuxPreviewZip=archive(t,"linux");
+  const linuxStableZip=archive(t,"linux",{"plugin.json":JSON.stringify({name:"craft-flow",displayName:"Craft Flow (Linux)",version:"0.10.0"})});
+  const genericStableZip=archive(t,"linux",{"plugin.json":JSON.stringify({name:"craft-flow",displayName:"Craft Flow",version:"0.10.0"})});
+
+  assert.ok((await unpackUpdate(linuxPreviewZip,"linux","0.10.0","preview")).has("verify-linux.sh"));
+  assert.ok((await unpackUpdate(linuxStableZip,"linux","0.10.0","stable")).has("verify-linux.sh"));
+  assert.ok((await unpackUpdate(genericStableZip,"linux","0.10.0","stable")).has("verify-linux.sh"));
+
+  // Cross-OS rejections: Linux must reject Mac and Windows ZIPs; Mac and Windows must reject Linux ZIPs.
+  await assert.rejects(unpackUpdate(archive(t,"darwin"),"linux","0.10.0","preview"));
+  await assert.rejects(unpackUpdate(archive(t,"win32"),"linux","0.10.0","preview"));
+  await assert.rejects(unpackUpdate(archive(t,"linux",{"plugin.json":JSON.stringify({name:"craft-flow",displayName:"Craft Flow (Preview)",version:"0.10.0"})}),"linux","0.10.0","preview"));
+  await assert.rejects(unpackUpdate(linuxPreviewZip,"darwin","0.10.0","preview"));
+  await assert.rejects(unpackUpdate(linuxStableZip,"darwin","0.10.0","stable"));
+  await assert.rejects(unpackUpdate(linuxPreviewZip,"win32","0.10.0","preview"));
+
+  // Unexpected files and symlinks rejected.
+  await assert.rejects(unpackUpdate(archive(t,"linux",{"extra.txt":"x"}),"linux","0.10.0","preview"));
+  await assert.rejects(unpackUpdate(archive(t,"linux",{}, "evil-link"),"linux","0.10.0","preview"));
+});
+
+test("Linux atomic swap preserves verify-linux.sh mode 0755, local config, rollback and quota fallback",{skip:!canZip},async t=>{
+  const zip=archive(t,"linux");
+  let lock=true;
+  const f=setup(t,{linux:true,zip,override:{rename:(src,dst)=>{
+    if(lock && path.basename(src)==="next")throw new Error("busy");
+    fs.renameSync(src,dst);
+  }}});
+  const local=JSON.parse(config);
+  local.mcpServers.studio.command=path.resolve("tools/node");
+  fs.writeFileSync(path.join(f.root,"mcp_config.json"),JSON.stringify(local));
+  assert.equal((await f.install()).reason,"disk");
+  assert.equal(fs.readFileSync(f.manifest,"utf8"),f.original);
+  lock=false;
+  const result=await f.install();
+  assert.equal(result.state,"installed");
+  assert.equal(fs.statSync(path.join(f.root,"verify-linux.sh")).mode & 0o777,0o755);
+  assert.equal(fs.statSync(path.join(f.root,"dist/workflows/naked-eye-3d/run.py")).mode & 0o777,0o755);
+  assert.equal(fs.statSync(path.join(f.root,"plugin.json")).mode & 0o111,0);
+  assert.equal(fs.statSync(path.join(f.root,"dist/server.cjs")).mode & 0o111,0);
+  assert.equal(fs.readFileSync(path.join(f.root,"mcp_config.json"),"utf8"),JSON.stringify(local));
+  assert.equal(fs.readFileSync(path.join(f.home,".gemini/config/craft-flow-backups",result.backup,"craft-flow/plugin.json"),"utf8"),f.original);
+
+  // Quota HTML fallback on Linux preview.
+  const webSource=release("linux-preview","0.10.0",zip);
+  const w=setup(t,{linux:true,override:webFixture(webSource)});
+  const offer=await w.update({action:"check"});
+  assert.ok(offer.web && offer.id);
+  assert.equal((await w.update({action:"install",id:offer.id})).state,"installed");
+
+  // Bad SHA-256 rejected on Linux.
+  const bad=setup(t,{linux:true,zip});
+  bad.row.assets[1].digest="sha256:"+"0".repeat(64);
+  assert.equal((await bad.install()).reason,"checksum");
+});
+
+test("Linux preview upgrades seamlessly to newer stable and supports explicit preview-to-stable switching",{skip:!canZip},async t=>{
+  // Automatic upgrade from 0.9.9 linux-preview to 0.10.0 linux-stable.
+  const stableZip=archive(t,"linux",{"plugin.json":JSON.stringify({name:"craft-flow",displayName:"Craft Flow (Linux)",version:"0.10.0"})});
+  const stableRel=release("linux-stable","0.10.0",stableZip);
+  const autoUp=setup(t,{linux:true,override:{get:async url=>url===api?Buffer.from(JSON.stringify([stableRel.row,release("linux-preview","0.9.9").row])):stableRel.data.get(url)}});
+  const offer=await autoUp.update({action:"auto"});
+  assert.equal(offer.state,"available");
+  assert.equal(offer.tag,"v0.10.0");
+  assert.equal(offer.canSwitch,false);
+  assert.equal(offer.switching,false);
+  assert.equal((await autoUp.update({action:"install",id:offer.id})).state,"installed");
+  assert.equal(JSON.parse(fs.readFileSync(autoUp.manifest,"utf8")).displayName,"Craft Flow (Linux)");
+
+  // Linux rejects generic Mac preview displayName on the installed manifest.
+  const wrongInstalled=setup(t,{linux:true,displayName:"Craft Flow (Preview)"});
+  assert.equal((await wrongInstalled.update({action:"check"})).reason,"location");
+  assert.deepEqual(wrongInstalled.calls,[]);
+
+  // Explicit preview -> stable switching for equal version 0.9.9 and no downgrade for 0.9.8.
+  for(const version of ["0.9.8","0.9.9"]){
+    const zip=archive(t,"linux",{"plugin.json":JSON.stringify({name:"craft-flow",displayName:"Craft Flow",version})});
+    const rel=release("linux-stable",version,zip);
+    const f=setup(t,{linux:true,override:{get:async url=>url===api?Buffer.from(JSON.stringify([rel.row,release("linux-preview","0.9.9").row])):rel.data.get(url)}});
+    const check=await f.update({action:"check"});
+    assert.equal(check.state,"current");
+    assert.equal(check.canSwitch,true);
+    const sw=await f.update({action:"stable"});
+    assert.equal(sw.switching,true);
+    assert.equal(sw.channel,"preview");
+    if(version==="0.9.8"){assert.equal(sw.state,"current");assert.ok(!sw.id);continue;}
+    assert.equal((await f.update({action:"install",id:sw.id})).state,"installed");
+    assert.equal(JSON.parse(fs.readFileSync(f.manifest,"utf8")).displayName,"Craft Flow");
+  }
+
+  // Linux preview hides switch and returns distinct no_stable when only Mac-only stable releases exist.
+  const noStable=setup(t,{linux:true,override:{get:async url=>url===api?Buffer.from(JSON.stringify([release("stable","1.2.0").row,release("linux-preview","0.9.9").row])):Buffer.alloc(0)}});
+  const noStableCheck=await noStable.update({action:"check"});
+  assert.equal(noStableCheck.state,"current");
+  assert.equal(noStableCheck.canSwitch,false);
+  const noStableSw=await noStable.update({action:"stable"});
+  assert.equal(noStableSw.state,"error");
+  assert.equal(noStableSw.reason,"no_stable");
+  assert.equal(noStableSw.canSwitch,false);
+
+  // Linux stable cannot switch to preview via action:"stable".
+  const st=setup(t,{linux:true,stable:true});
+  assert.equal((await st.update({action:"stable"})).reason,"unsupported");
+  assert.deepEqual(st.calls,[]);
+});
+
+test("Linux webRelease skips Mac-only Latest releases and supports non-Latest stable releases",{skip:!canZip},async t=>{
+  const base="https://github.com/ZSeven-W/craft-flow/releases";
+  const makeWeb=(entries,data)=>{
+    const html=entries.map(({row,latest})=>
+      '<section id="release-'+row.tag_name+'" data-release-anchor="release-'+row.tag_name+'">'+
+      '<a href="/ZSeven-W/craft-flow/releases/tag/'+row.tag_name+'"><span>'+
+      (row.prerelease?"Pre-release":latest?"Latest":"Release")+'</span></a>'+
+      '<include-fragment src="'+base+'/expanded_assets/'+row.tag_name+'"></include-fragment></section>'
+    ).join("");
+    const assets=new Map(entries.map(({row})=>[
+      base+"/expanded_assets/"+row.tag_name,
+      Buffer.from(row.assets.map(a=>
+        '<li class="asset"><a href="'+new URL(a.browser_download_url).pathname+'"></a>'+
+        '<span>'+a.digest+'</span><clipboard-copy aria-label="Copy to clipboard digest for '+a.name+
+        '" value="'+a.digest+'"></clipboard-copy></li>').join(""))
+    ]));
+    return async url=>{
+      if(url===api)throw Object.assign(new Error(),{updateReason:"limit"});
+      if(url===base)return Buffer.from(html);
+      if(assets.has(url))return assets.get(url);
+      if(data.has(url))return data.get(url);
+      throw new Error("unexpected request: "+url);
+    };
+  };
+
+  // (a) Mac-only v0.10.0 (Latest) + v0.10.0-linux-preview (Pre-release) on Linux preview.
+  const previewZip=archive(t,"linux");
+  const macOnly10=release("stable","0.10.0");
+  const linuxPrev10=release("linux-preview","0.10.0",previewZip);
+  const fA=setup(t,{linux:true,override:{get:makeWeb(
+    [{row:macOnly10.row,latest:true},{row:linuxPrev10.row,latest:false}],
+    new Map([...macOnly10.data,...linuxPrev10.data])
+  )}});
+  const offerA=await fA.update({action:"check"});
+  assert.ok(offerA.web && offerA.state==="available");
+  assert.equal(offerA.tag,"v0.10.0-linux-preview");
+  assert.equal((await fA.update({action:"install",id:offerA.id})).state,"installed");
+
+  // (b) Mac-only v0.11.0 (Latest) + Linux-enabled v0.10.0 (non-Latest) on Linux stable / action:"stable".
+  const stableZip=archive(t,"linux",{"plugin.json":JSON.stringify({name:"craft-flow",displayName:"Craft Flow (Linux)",version:"0.10.0"})});
+  const macOnly11=release("stable","0.11.0");
+  const linuxStable10=release("linux-stable","0.10.0",stableZip);
+  const fB=setup(t,{linux:true,override:{get:makeWeb(
+    [{row:macOnly11.row,latest:true},{row:linuxStable10.row,latest:false}],
+    new Map([...macOnly11.data,...linuxStable10.data])
+  )}});
+  const offerB=await fB.update({action:"stable"});
+  assert.ok(offerB.web && offerB.state==="available");
+  assert.equal(offerB.tag,"v0.10.0");
+  assert.equal(offerB.switching,true);
+  assert.equal((await fB.update({action:"install",id:offerB.id})).state,"installed");
+  assert.equal(JSON.parse(fs.readFileSync(fB.manifest,"utf8")).displayName,"Craft Flow (Linux)");
+
+  // (c) >10 newer Mac-only stable entries ahead of a compatible Linux release under API rate limit.
+  const macOnlyNewer=Array.from({length:12},(_,i)=>({
+    row:release("stable","0."+(22-i)+".0").row,
+    latest:i===0
+  }));
+  const fC=setup(t,{linux:true,override:{get:makeWeb(
+    [...macOnlyNewer,{row:linuxStable10.row,latest:false}],
+    new Map(linuxStable10.data)
+  )}});
+  const offerC=await fC.update({action:"stable"});
+  assert.ok(offerC.web && offerC.state==="available");
+  assert.equal(offerC.tag,"v0.10.0");
+  assert.equal(offerC.switching,true);
+
+  // (d) Web quota fallback with only Mac-only stable entries + linux-preview.
+  const linuxPrev9=release("linux-preview","0.9.9",archive(t,"linux",{"plugin.json":JSON.stringify({name:"craft-flow",displayName:"Craft Flow (Linux Preview)",version:"0.9.9"})}));
+  const fD=setup(t,{linux:true,override:{get:makeWeb(
+    [{row:macOnly11.row,latest:true},{row:linuxPrev9.row,latest:false}],
+    new Map([...macOnly11.data,...linuxPrev9.data])
+  )}});
+  const checkD=await fD.update({action:"check"});
+  assert.ok(checkD.web && checkD.state==="current");
+  assert.equal(checkD.canSwitch,false);
+  const stableD=await fD.update({action:"stable"});
+  assert.equal(stableD.state,"error");
+  assert.equal(stableD.reason,"no_stable");
+  assert.equal(stableD.canSwitch,false);
+});
+
+test("rebuilt UI bundle handles no_stable distinctly from network errors",()=>{
+  const app=fs.readFileSync(path.join(process.cwd(),"dist","app.html"),"utf8");
+  const match=app.match(/case\s*"no_stable":([\s\S]*?)case\s*"expired":/);
+  assert.ok(match,"expected no_stable case before expired in dist/app.html");
+  assert.ok(match[1].includes("No compatible Linux stable release is available yet."));
+  assert.ok(!match[1].includes("Could not reach GitHub"));
 });
