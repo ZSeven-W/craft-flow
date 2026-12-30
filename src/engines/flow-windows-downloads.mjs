@@ -92,8 +92,9 @@ function folderPreference(dataDir,write,platform,paths,validDownloads,{pick,chec
         }
       }else throw folderError();
       return label();
-    }catch{
+    }catch(err){
       signal?.throwIfAborted();
+      if(err?.downloadPickerMissing)throw err;
       throw folderError();
     }finally{choosing=false;}
   }

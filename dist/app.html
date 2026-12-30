@@ -30640,8 +30640,14 @@ container holding the app. Specify either width or maxWidth, and either height o
       try {
         const result = await host.call({ action });
         if (nonce === version2 && result.downloads) downloads = result.downloads;
-      } catch {
-        if (nonce === version2) failure2 = browserHint("\u65E0\u6CD5\u8BBE\u7F6E\u4E0B\u8F7D\u4F4D\u7F6E\u3002\u8BF7\u9009\u62E9 Chrome \u4F7F\u7528\u7684\u672C\u5730\u6587\u4EF6\u5939\uFF0C\u6216\u6062\u590D\u9ED8\u8BA4\u4F4D\u7F6E\u3002", "Could not set the folder. Choose Chrome\u2019s local download folder or reset to the default.");
+      } catch (err) {
+        if (nonce === version2) {
+          const missingPicker = err?.structuredContent?.errorCode === "DOWNLOAD_PICKER_MISSING" || String(err?.message || "").includes("[DOWNLOAD_PICKER_MISSING]");
+          failure2 = missingPicker ? t(
+            "\u672A\u68C0\u6D4B\u5230\u7CFB\u7EDF\u6587\u4EF6\u5939\u9009\u62E9\u5668\uFF08zenity \u6216 kdialog\uFF09\u3002\u8BF7\u5B89\u88C5 zenity\uFF08Ubuntu/GNOME: sudo apt install zenity\uFF09\u6216 kdialog\uFF08Arch/KDE: sudo pacman -S kdialog\uFF09\u540E\u91CD\u8BD5\u3002",
+            "No native folder picker found (zenity or kdialog). Install zenity (Ubuntu/GNOME: sudo apt install zenity) or kdialog (Arch/KDE: sudo pacman -S kdialog) and try again."
+          ) : browserHint("\u65E0\u6CD5\u8BBE\u7F6E\u4E0B\u8F7D\u4F4D\u7F6E\u3002\u8BF7\u9009\u62E9 Chrome \u4F7F\u7528\u7684\u672C\u5730\u6587\u4EF6\u5939\uFF0C\u6216\u6062\u590D\u9ED8\u8BA4\u4F4D\u7F6E\u3002", "Could not set the folder. Choose Chrome\u2019s local download folder or reset to the default.");
+        }
       } finally {
         if (nonce === version2) {
           pending = "";
@@ -38185,7 +38191,7 @@ ${t("\u8BF7\u57FA\u4E8E\u6211\u5728 Craft Flow \u91CC\u9009\u4E2D\u7684\u5F53\u5
             <button class="cf-chip" id="btn-refresh-runtime" style="height:22px;padding:0 8px;font-size:10.5px;">${t("\u91CD\u65B0\u68C0\u6D4B", "Re-check")}</button>
           </div>
           <div class="mono" style="font-size:10.5px;color:var(--cf-text-2);line-height:1.65;">
-            Node.js: <strong>v${esc2(rh.nodeVersion)}</strong>${rh.nodeSupported ? "" : t(" (\u9700 \u226520)", " (need \u226520)")} \xB7
+            Node.js: <strong>v${esc2(rh.nodeVersion)}</strong>${rh.nodeSupported ? "" : rh.platform === "linux" ? t(" (\u9700 \u226522 \u4E14\u652F\u6301 WebSocket)", " (need \u226522 with WebSocket)") : t(" (\u9700 \u226520)", " (need \u226520)")} \xB7
             Python/Pillow: <strong>${rh.pillowSupported ? `v${esc2(rh.pillowVersion)}` : rh.hasPillow ? `v${esc2(rh.pillowVersion)}${t(" (\u9700 \u22659.1)", " (need \u22659.1)")}` : t("\u7F3A\u5931", "Missing")}</strong><br/>
             FFmpeg: <strong>${rh.ffmpegPath ? t("\u5DF2\u5C31\u7EEA", "Ready") : t("\u672A\u68C0\u6D4B\u5230", "Not found")}</strong> \xB7
             ${t("Chrome (SVG \u6805\u683C)", "Chrome (SVG Raster)")}: <strong>${rh.chromePath ? t("\u5DF2\u5C31\u7EEA", "Ready") : t("\u672A\u68C0\u6D4B\u5230", "Not found")}</strong>
