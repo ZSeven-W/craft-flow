@@ -5,6 +5,7 @@
  *  - Tab 2: "Workflow Plaza" (Curated Plaza catalog, category filter, source audit modal, 1-click install/uninstall, GitHub/local import)
  */
 
+import { bindRecipeEvents, renderRecipeDrawer, communityUrl, submissionUrl } from "./flow-share";
 import type { PanelHost } from "./studio-panels";
 import {
   t,
@@ -24,10 +25,10 @@ function resolveWorkflowDesc(w: any, plazaPacks: any[]): string {
 }
 
 function getDraftValues(state: any, pack: any): Record<string, any> {
-  if (!state.workflowInputs) state.workflowInputs = {};
-  if (!state.workflowInputs[pack.id]) {
+  if (!state.workflowInputs) state.workflowInputs = Object.create(null);
+  if (!Object.prototype.hasOwnProperty.call(state.workflowInputs, pack.id)) {
     const isExternal = pack.source && pack.source !== "builtin";
-    const init: Record<string, any> = {};
+    const init: Record<string, any> = Object.create(null);
     for (const f of pack.inputs || []) {
       // SECURITY: Never prefill manifest default path for external pack image inputs!
       if (isExternal && f.type === "image") {
@@ -38,7 +39,7 @@ function getDraftValues(state: any, pack: any): Record<string, any> {
         init[f.id] = f.type === "boolean" ? (f.required ? undefined : false) : f.type === "number" ? (f.required ? "" : f.min ?? 1) : "";
       }
     }
-    state.workflowInputs[pack.id] = init;
+    Object.defineProperty(state.workflowInputs, pack.id, { value: init, enumerable: true, configurable: true, writable: true });
   }
   return state.workflowInputs[pack.id];
 }
@@ -58,7 +59,9 @@ export function renderFlowsView(host: PanelHost): string {
   };
   const plazaPacks: any[] = plaza.packs || [];
   const activeTab = state.flowsTab === "plaza" ? "plaza" : "installed";
-  const importOpen = Boolean(state.showPlazaImport || (state.plazaImportInput && state.plazaImportInput.trim()));
+  const activePack = workflows.find(w => w.id === state.selectedWorkflowId) || workflows[0];
+  const importOpen = state.recipeDraft?.from === "import";
+  const drawer = renderRecipeDrawer(host, activePack);
 
   const topHeader = `
     <div class="cf-plaza-header">
@@ -85,16 +88,17 @@ export function renderFlowsView(host: PanelHost): string {
                 )}</button>`
               : ""
           }
-          <button class="cf-btn cf-btn-ghost" id="btn-wf-refresh" style="height:28px;font-size:11.5px;">${t("刷新", "Refresh")}</button>
+          ${activeTab === "installed" ? `<button class="cf-btn cf-btn-ghost" id="btn-wf-refresh">${t("刷新", "Refresh")}</button>` : ""}
+          <button class="cf-btn cf-btn-ghost" id="btn-wf-save-as">${t("保存为工作流", "Save as workflow")}</button>
           <button class="cf-btn cf-btn-primary" id="btn-wf-open-create" style="height:28px;font-size:11.5px;">${icons.plus} ${t("新建", "New")}</button>
         </div>
       </div>
-      ${activeTab === "installed" ? renderInstalledShelf(host, workflows) : renderPlazaToolbar(host, plaza, importOpen)}
+      ${drawer || (activeTab === "installed" ? renderInstalledShelf(host, workflows) : renderPlazaToolbar(host, plaza))}
     </div>
   `;
 
   const createDrawer = state.showCreateWorkflow ? renderCreateDrawer(host) : "";
-  const body =
+  const body = drawer ? "" :
     activeTab === "plaza"
       ? `<div id="cf-plaza-grid-wrap">${renderPlazaGrid(host, plazaPacks)}</div>`
       : renderInstalledRunner(host, workflows);
@@ -122,34 +126,32 @@ function renderAuthorChip(esc: (s: any) => string, item: any): string {
 function renderKeylessBadge(item: any, compact = false): string {
   if (!item?.noApiKey) return "";
   return `<span class="cf-keyless-pill mono" title="${t(
-    "100% 本地运行，无需配置任何付费 API Key",
-    "Runs 100% locally — zero paid API keys required"
-  )}">${compact ? t("免 Key", "No Key") : t("免 Key 本地", "No API Key")}</span>`;
+    "工作流无需 API Key。另行生成素材可能消耗积分。",
+    "No API key required. Generating source assets separately may use credits."
+  )}">${compact ? t("免 Key", "No Key") : t("免 Key", "No API Key")}</span>`;
 }
 
 function renderCommunityBadge(item: any): string {
-  if (!item?.community) return "";
+  if (!item?.community && item?.origin !== "community") return "";
   return `<span class="cf-community-pill mono">${t("社区", "Community")}</span>`;
 }
 
 function renderPlazaFooterCta(esc: (s: any) => string): string {
-  const submitUrl = "https://github.com/ZSeven-W/craft-flow/issues/new?template=flow-pack-submission.yml";
-  const guideUrl = "https://github.com/ZSeven-W/craft-flow/blob/main/docs/COMMUNITY_PLAZA.md";
   return `
     <div class="cf-plaza-footer-cta">
       <div class="cf-plaza-footer-copy">
         <span class="cf-plaza-footer-title">${t("开放社区广场", "Open Community Plaza")}</span>
         <span class="cf-plaza-footer-sub">${t(
-          "欢迎投稿免 Key 本地工作流或 L1/L2 流水线，上线即保留你的 GitHub / X 署名。",
-          "Submit a zero-API-key local workflow or L1/L2 pipeline — featured packs carry your GitHub / X credit."
+          "欢迎在 GitHub 分享需求或提交工作流，审核通过后可在广场展示。",
+          "Share a workflow idea or submit a pack for review on GitHub."
         )}</span>
       </div>
       <div class="cf-plaza-footer-actions">
-        <button type="button" class="cf-btn cf-btn-ghost" data-ext-url="${esc(guideUrl)}" style="height:28px;font-size:11.5px;">${t(
+        <button type="button" class="cf-btn cf-btn-ghost" data-ext-url="${esc(communityUrl)}" style="height:28px;font-size:11.5px;">${t(
           "投稿指南",
           "Author Guide"
         )}</button>
-        <button type="button" class="cf-btn" data-ext-url="${esc(submitUrl)}" style="height:28px;font-size:11.5px;">${t(
+        <button type="button" class="cf-btn" data-ext-url="${esc(submissionUrl)}" style="height:28px;font-size:11.5px;">${t(
           "投稿到广场 →",
           "Submit Pack →"
         )}</button>
@@ -176,7 +178,7 @@ function renderInstalledShelf(host: PanelHost, workflows: any[]): string {
         <div class="cf-flow-card ${isSel ? "is-active" : ""}" data-wf-select="${esc(w.id)}">
           <div class="cf-flow-card-top">
             <div class="cf-flow-card-id">
-              <span class="cf-flow-badge mono">${esc(w.badge)}</span>
+              <span class="cf-flow-badge mono">${esc(w.badge || "FLOW")}</span>
               <strong class="cf-flow-card-title">${esc(pickPackTitle(w))}</strong>
             </div>
             <button
@@ -203,30 +205,26 @@ function renderInstalledShelf(host: PanelHost, workflows: any[]): string {
   return `<div class="cf-flow-shelf">${packCards}</div>`;
 }
 
-function renderPlazaToolbar(host: PanelHost, plaza: any, importOpen: boolean): string {
+function renderPlazaToolbar(host: PanelHost, plaza: any): string {
   const { state, esc } = host;
   const cat = state.plazaCategory || "all";
-  const categories = plaza.categories || [
-    { id: "all", label: t("全部", "All"), enLabel: "All" },
-  ];
-
-  const importDrawer = importOpen
-    ? `
-      <div class="cf-plaza-import-drawer">
-        <div class="cf-path-bar">
-          <input
-            id="inp-plaza-import"
-            class="cf-input mono"
-            placeholder="${esc(t("粘贴 GitHub 目录 / flow.json 链接，或输入本机工作流目录路径…", "Paste GitHub folder / flow.json URL or local workflow directory path…"))}"
-            value="${esc(state.plazaImportInput || "")}"
-          />
-          <button class="cf-btn cf-btn-primary" id="btn-plaza-import" style="height:30px;white-space:nowrap;">${t("导入安装", "Import")}</button>
-        </div>
-      </div>
-    `
-    : "";
-
+  const categories = [...(plaza.categories || [{ id: "all", label: "全部", enLabel: "All" }])];
+  if (!categories.some(c => c.id === "community")) {
+    categories.splice(1, 0, { id: "community", label: "社区", enLabel: "Community" });
+  }
+  const status = plaza.communityStatus;
+  const updated = status?.updatedAt ? new Date(status.updatedAt) : null;
+  const time = updated && Number.isFinite(updated.getTime()) ? updated.toLocaleString(isEn() ? "en" : "zh-CN") : "";
+  const message = state.refreshingCommunity ? t("正在读取社区目录…", "Getting community workflows…")
+    : status?.state === "error" ? (time ? t("刷新失败，仍显示上次缓存", "Refresh failed. Showing the cached catalog") : t("社区暂时不可用，仍可使用本地工作流。", "Community unavailable. Local workflows are still available."))
+    : status?.state === "fresh" ? t("社区已更新", "Community updated")
+    : status?.state === "cached" ? t("社区缓存", "Cached community catalog")
+    : t("刷新后可查看 GitHub 社区工作流。", "Refresh to see community workflows from GitHub.");
   return `
+    <div class="cf-community-row">
+      <span id="cf-community-status" role="status" class="${status?.state === "error" ? "cf-recipe-warn" : ""}">${esc(message)}${!state.refreshingCommunity && time ? " · " + esc(time) : ""}</span>
+      <button type="button" class="cf-btn cf-btn-ghost" id="btn-plaza-refresh-community" ${state.refreshingCommunity ? "disabled" : ""}>${t("刷新社区", "Refresh community")}</button>
+    </div>
     <div class="cf-plaza-filter-row">
       <div class="cf-chip-row cf-plaza-cats">
         ${categories
@@ -245,7 +243,6 @@ function renderPlazaToolbar(host: PanelHost, plaza: any, importOpen: boolean): s
         value="${esc(state.plazaSearch || "")}"
       />
     </div>
-    ${importDrawer}
   `;
 }
 
@@ -256,7 +253,11 @@ function renderPlazaCard(host: PanelHost, p: any, spotlight = false): string {
   const useCase = pickPackUseCase(p);
   const keywords = pickPackTags(p).slice(0, 2);
   const authorHtml = renderAuthorChip(esc, p);
-  const statusPill = p.noApiKey
+  const community = p.origin === "community";
+  const digestAttr = community ? ` data-community-sha256="${esc(p.sha256 || "")}"` : "";
+  const canUpdate = community && p.updateAvailable;
+  const conflict = community && p.localConflict;
+  const statusPill = community ? renderCommunityBadge(p) : p.noApiKey
     ? renderKeylessBadge(p, true)
     : p.community
     ? renderCommunityBadge(p)
@@ -264,15 +265,18 @@ function renderPlazaCard(host: PanelHost, p: any, spotlight = false): string {
     ? `<span class="cf-plaza-quiet-pill mono">${t("L2 需审阅", "L2 Audit")}</span>`
     : "";
 
-  const metaParts = [authorHtml, ...keywords.map((k: string) => `<span>${esc(k)}</span>`)];
+  const version = canUpdate && p.installedVersion ? `v${p.installedVersion} → v${p.version}` : `v${p.version}`;
+  const metaParts = [authorHtml, ...(community ? [`<span class="mono">${esc(version)}</span>`, renderKeylessBadge(p, true)] : []), ...keywords.map((k: string) => `<span>${esc(k)}</span>`)];
 
   return `
     <article class="cf-plaza-card ${spotlight ? "is-spotlight" : ""} ${p.installed ? "is-installed" : ""}" ${
+      community ? `data-community-state="${conflict ? "conflict" : canUpdate ? "update" : p.installed ? "installed" : "available"}"` : ""
+    } ${
       useCase ? `title="${esc(useCase)}"` : ""
     }>
       <div class="cf-plaza-card-head">
         <div class="cf-plaza-card-title-wrap">
-          <span class="cf-flow-badge mono">${esc(p.badge)}</span>
+          <span class="cf-flow-badge mono">${esc(p.badge || "FLOW")}</span>
           <h4 class="cf-plaza-card-title">${esc(title)}</h4>
         </div>
         ${statusPill}
@@ -284,16 +288,18 @@ function renderPlazaCard(host: PanelHost, p: any, spotlight = false): string {
         ${metaParts.join('<span class="cf-meta-dot" aria-hidden="true">·</span>')}
       </div>
 
+      ${conflict ? `<span class="cf-recipe-warn">${t("本地存在同名或已修改的工作流，已阻止覆盖。", "A local copy has the same ID or was edited. Overwrite blocked.")}</span>` : ""}
       <div class="cf-plaza-foot">
-        <button type="button" class="cf-plaza-src-btn" data-wf-inspect="${esc(p.id)}">${t("查看源码", "Source")}</button>
+        <button type="button" class="cf-plaza-src-btn" data-wf-inspect="${esc(p.id)}"${digestAttr}>${canUpdate ? t("查看新版源码", "New source") : t("查看源码", "Source")}</button>
         <div class="cf-plaza-foot-right">
           ${
-            p.installed
+            conflict ? "" : canUpdate ? `<button type="button" class="cf-btn cf-btn-primary cf-plaza-install-btn" data-plaza-install="${esc(p.id)}"${digestAttr}>${t("升级", "Update")}</button>`
+              : p.installed
               ? `
                 ${p.canUninstall ? `<button type="button" class="cf-icon-btn" data-plaza-uninstall="${esc(p.id)}" title="${esc(t("从本机卸载", "Uninstall"))}">${icons.trash}</button>` : ""}
                 <button type="button" class="cf-btn cf-plaza-open-btn" data-plaza-open="${esc(p.id)}">${t("去运行 →", "Open →")}</button>
               `
-              : `<button type="button" class="cf-btn cf-btn-primary cf-plaza-install-btn" data-plaza-install="${esc(p.id)}">${icons.plus} ${t("安装", "Install")}</button>`
+              : `<button type="button" class="cf-btn cf-btn-primary cf-plaza-install-btn" data-plaza-install="${esc(p.id)}"${digestAttr}>${icons.plus} ${t("安装", "Install")}</button>`
           }
         </div>
       </div>
@@ -307,7 +313,9 @@ function renderPlazaGrid(host: PanelHost, packs: any[]): string {
   const q = (state.plazaSearch || "").trim().toLowerCase();
 
   const filtered = packs.filter((p) => {
-    if (cat === "keyless") {
+    if (cat === "community") {
+      if (p.origin !== "community") return false;
+    } else if (cat === "keyless") {
       if (!p.noApiKey) return false;
     } else if (cat !== "all" && p.category !== cat) {
       return false;
@@ -351,7 +359,7 @@ function renderPlazaGrid(host: PanelHost, packs: any[]): string {
       sections.push(`
         <section class="cf-plaza-section">
           <div class="cf-plaza-section-head">
-            <span class="cf-plaza-section-title">${t("免 Key 本地 · 配合 Google Flow 积分即用", "Zero-API-Key · Ready Locally")}</span>
+            <span class="cf-plaza-section-title">${t("免 Key 工作流", "No API key required")}</span>
             <span class="cf-plaza-section-count mono">${keylessPacks.length}</span>
           </div>
           <div class="cf-plaza-grid cf-plaza-grid-spotlight">
@@ -435,11 +443,11 @@ function renderCreateDrawer(host: PanelHost): string {
 
 // Source choice is local to the current project. Never carry a paid path across modes.
 function popoutSource(state: any, pack: any) {
-  if (pack.source !== "builtin" || pack.id !== "naked-eye-3d") return null;
+  if (pack.builtinPreset !== "naked-eye-3d" && (pack.source !== "builtin" || pack.id !== "naked-eye-3d")) return null;
   const id = state.project?.id || "";
-  if (state.popoutDraft?.id !== id) {
+  if (state.popoutDraft?.id !== id || state.popoutDraft.packId !== pack.id) {
     const hasLayers = state.project?.layers?.filter((l: any) => l.visible !== false && l.path).length >= 2;
-    state.popoutDraft = { id, mode: hasLayers ? "layers" : "pair" };
+    state.popoutDraft = { id, packId: pack.id, mode: hasLayers ? "layers" : "pair" };
     const values = getDraftValues(state, pack);
     values.imagePath = values.backgroundPath = values.foregroundPath = "";
   }
@@ -529,7 +537,7 @@ function renderInstalledRunner(host: PanelHost, workflows: any[]): string {
               <span>${esc(fLabel)}</span>
               <span class="cf-slider-val" id="val-wf-${esc(f.id)}">${esc(cur)}</span>
             </div>
-            <input type="range" data-wf-slider="${esc(f.id)}" min="${min}" max="${max}" step="${step}" value="${esc(cur)}" />
+            <input type="range" data-wf-slider="${esc(f.id)}" min="${esc(min)}" max="${esc(max)}" step="${esc(step)}" value="${esc(cur)}" />
           </div>
         `;
       }
@@ -607,7 +615,7 @@ function renderInstalledRunner(host: PanelHost, workflows: any[]): string {
 
   const extractHint = (() => {
     if (source) return renderPopoutSource(host, source, vals);
-    if (activePack.id === "flow-storyboard-reel") {
+    if ((activePack.builtinPreset || activePack.id) === "flow-storyboard-reel") {
       const clipCount =
         (proj?.timeline?.clips?.length || 0) ||
         (proj?.videoClips || []).filter((c: any) => !c.isFinalRender && c.provider !== "flow:flow-storyboard-reel").length ||
@@ -625,7 +633,7 @@ function renderInstalledRunner(host: PanelHost, workflows: any[]): string {
             );
       return `<div class="cf-flow-context-pill">${esc(text)}</div>`;
     }
-    if (activePack.id === "wechat-sticker-pack") {
+    if ((activePack.builtinPreset || activePack.id) === "wechat-sticker-pack") {
       const hasImg = Boolean(
         proj?.stickerSheetPath ||
           proj?.sourceImagePath ||
@@ -674,7 +682,7 @@ function renderInstalledRunner(host: PanelHost, workflows: any[]): string {
         <div class="cf-card-head">
           <div style="min-width:0;">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span class="cf-flow-badge mono">${esc(activePack.badge)}</span>
+              <span class="cf-flow-badge mono">${esc(activePack.badge || "FLOW")}</span>
               <h3 class="cf-card-title">${esc(runnerHeading)}</h3>
               ${renderKeylessBadge(activePack)}
               ${renderCommunityBadge(activePack)}
@@ -682,7 +690,8 @@ function renderInstalledRunner(host: PanelHost, workflows: any[]): string {
             </div>
             <p class="cf-card-sub">${esc(resolveWorkflowDesc(activePack, plazaPacks))}</p>
           </div>
-          <div style="display:flex;gap:5px;flex-shrink:0;">
+          <div class="cf-recipe-controls">
+            <button class="cf-chip" id="btn-wf-share">${t("分享", "Share")}</button>
             <button class="cf-chip" data-wf-inspect="${esc(activePack.id)}">${t("看源码", "Inspect Source")}</button>
             ${activePack.source === "user" ? `<button class="cf-icon-btn" data-plaza-uninstall="${esc(activePack.id)}" title="${esc(t("卸载工作流", "Delete"))}">${icons.trash}</button>` : ""}
           </div>
@@ -757,7 +766,10 @@ function renderInstalledRunner(host: PanelHost, workflows: any[]): string {
                   <div class="mono" style="font-size:10.5px;color:var(--cf-text-2);display:flex;align-items:center;gap:6px;overflow:hidden;">
                     <span class="cf-role-pill">${esc(o.kind)}</span>
                     <span style="white-space:nowrap;">${esc(o.label)}</span>
-                    <span style="color:var(--cf-text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(basename(o.path))}</span>
+                    ${o.kind === "file" && o.path ? `
+                      <input class="cf-input cf-output-path mono" readonly aria-label="${t("文件路径", "File path")}" value="${esc(o.path)}"/>
+                      <button type="button" class="cf-chip" data-copy-output-path>${t("复制路径", "Copy path")}</button>` :
+                      `<span style="color:var(--cf-text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(basename(o.path))}</span>`}
                   </div>
                 `
                   )
@@ -789,6 +801,20 @@ export function bindFlowsEvents(host: PanelHost) {
   }
   const activePack = workflows.find((w) => w.id === selectedId) || null;
 
+  bindRecipeEvents(host, activePack, activePack ? getDraftValues(state, activePack) : {});
+  document.querySelectorAll<HTMLButtonElement>("[data-copy-output-path]").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const path = btn.previousElementSibling as HTMLInputElement;
+      try {
+        await navigator.clipboard.writeText(path.value);
+        toast(t("已复制完整文件路径。", "Copied the full file path."), "accent");
+      } catch {
+        path.select();
+        toast(t("请手动复制已选中的路径。", "Copy the selected path manually."), "info");
+      }
+    });
+  });
+
   // Lazy load latest workflow output preview & video (strictly for selectedId!)
   const runs = state.project?.workflowRuns || [];
   const lastRun = runs.filter((r: any) => r.workflowId === selectedId).slice(-1)[0] || null;
@@ -805,20 +831,30 @@ export function bindFlowsEvents(host: PanelHost) {
 
   // Dual Tab switchers
   document.getElementById("btn-flows-tab-installed")?.addEventListener("click", () => {
+    state.recipeDraft = null;
     state.flowsTab = "installed";
     render();
   });
   document.getElementById("btn-flows-tab-plaza")?.addEventListener("click", () => {
+    state.recipeDraft = null;
     state.flowsTab = "plaza";
     render();
   });
 
   function bindPlazaCardActions(scopeEl: ParentNode = document) {
     const runPlazaInstall = async (payload: Record<string, unknown>, label: string, openOnDone = false) => {
+      if (payload.communitySha256 !== undefined) {
+        const current = state.plaza?.packs?.find((p: any) => p.origin === "community" && p.id === payload.workflowId);
+        if (!current || current.localConflict || !current.sha256 || current.sha256 !== payload.communitySha256) {
+          toast(t("社区条目已更改或与本地冲突，请刷新社区。", "The community item changed or conflicts with a local copy. Refresh the catalog."), "error");
+          return false;
+        }
+      }
       try {
         const res = await callTool("studio_manage_flow_packs", { action: "install", ...payload });
         if (Array.isArray(res.workflows)) state.workflows = res.workflows;
         if (res.plaza) state.plaza = res.plaza;
+        if (state.workflowInputs && res.installed?.id) delete state.workflowInputs[res.installed.id];
         if (openOnDone && res.installed?.id) {
           state.selectedWorkflowId = res.installed.id;
           state.flowsTab = "installed";
@@ -894,7 +930,10 @@ export function bindFlowsEvents(host: PanelHost) {
         if (btn.disabled) return;
         const id = btn.dataset.plazaInstall!;
         btn.disabled = true;
-        const ok = await runPlazaInstall({ workflowId: id, pin: false }, id, false);
+        const communitySha256 = btn.dataset.communitySha256;
+        const ok = await runPlazaInstall({
+          workflowId: id, pin: false, ...(communitySha256 !== undefined && { communitySha256 }),
+        }, id, false);
         if (!ok) btn.disabled = false;
       });
     });
@@ -952,6 +991,7 @@ export function bindFlowsEvents(host: PanelHost) {
           const res = await callTool("studio_manage_flow_packs", {
             action: "inspect_source",
             workflowId: id,
+            ...(btn.dataset.communitySha256 !== undefined && { communitySha256: btn.dataset.communitySha256 }),
           });
           if (openSourceModal && res.source) {
             openSourceModal(res.source);
@@ -1007,11 +1047,20 @@ export function bindFlowsEvents(host: PanelHost) {
     });
   }
 
-  document.getElementById("btn-plaza-toggle-import")?.addEventListener("click", () => {
-    state.showPlazaImport = !state.showPlazaImport;
+  document.getElementById("btn-plaza-refresh-community")?.addEventListener("click", async () => {
+    if (state.refreshingCommunity) return;
+    state.refreshingCommunity = true;
     render();
-    if (state.showPlazaImport) {
-      (document.getElementById("inp-plaza-import") as HTMLInputElement | null)?.focus();
+    try {
+      const res = await callTool("studio_refresh_workflows", { community: "refresh" });
+      if (Array.isArray(res.workflows)) state.workflows = res.workflows;
+      if (res.workflowRoots) state.workflowRoots = res.workflowRoots;
+      if (res.plaza) state.plaza = res.plaza;
+    } catch (err: any) {
+      toast(err?.message || t("刷新社区失败", "Could not refresh community"), "error");
+    } finally {
+      state.refreshingCommunity = false;
+      render();
     }
   });
 
@@ -1037,7 +1086,9 @@ export function bindFlowsEvents(host: PanelHost) {
         if (Array.isArray(res.workflows)) state.workflows = res.workflows;
         if (res.plaza) state.plaza = res.plaza;
         state.plazaImportInput = "";
+        state.recipeDraft = null;
         if (res.installed?.id) {
+          if (state.workflowInputs) delete state.workflowInputs[res.installed.id];
           state.selectedWorkflowId = res.installed.id;
           state.flowsTab = "installed";
         }
@@ -1155,6 +1206,7 @@ export function bindFlowsEvents(host: PanelHost) {
   });
 
   document.getElementById("btn-wf-open-create")?.addEventListener("click", () => {
+    state.recipeDraft = null;
     state.showCreateWorkflow = !state.showCreateWorkflow;
     render();
   });
@@ -1214,7 +1266,7 @@ export function bindFlowsEvents(host: PanelHost) {
     }
   });
 
-  if (activePack && state.flowsTab !== "plaza") {
+  if (activePack && !state.recipeDraft && state.flowsTab !== "plaza") {
     const vals = getDraftValues(state, activePack);
     const source = popoutSource(state, activePack);
     document.getElementById("btn-wf-copy-prompt")?.addEventListener("click", async () => {

@@ -4,6 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import { proxyFetch } from "./http.mjs";
 import {
+  communityCatalog, communityInstallState, fetchCommunityPack, selectedCommunityItem,
+} from "./community-catalog.mjs";
+import {
   acquirePackLock,
   computePackTreeDigest,
   computeRawDirFingerprint,
@@ -92,7 +95,8 @@ function optionalHttpsUrl(rawUrl) {
   }
 }
 
-export async function loadPlazaCatalog(dataDir, { remoteUrl = "", cwd = process.cwd() } = {}) {
+export async function loadPlazaCatalog(dataDir, options = {}) {
+  const { remoteUrl = "", cwd = process.cwd() } = options;
   const base = readBundledRegistry();
   let remoteError = null;
   const packsMap = new Map();
@@ -108,6 +112,11 @@ export async function loadPlazaCatalog(dataDir, { remoteUrl = "", cwd = process.
       community: Boolean(p.community),
       origin: "official",
     });
+  }
+
+  const community = await communityCatalog(dataDir, options);
+  for (const item of community.packs) {
+    if (!packsMap.has(item.id)) packsMap.set(item.id, item);
   }
 
   if (remoteUrl && remoteUrl.trim()) {
@@ -162,15 +171,17 @@ export async function loadPlazaCatalog(dataDir, { remoteUrl = "", cwd = process.
 
   const packs = Array.from(packsMap.values()).map((item) => {
     const inst = installedById.get(item.id);
+    const communityState = item.origin === "community" ? communityInstallState(item, discovered, inst) : null;
     return {
+      ...communityState,
       ...item,
-      installed: Boolean(inst),
+      installed: Boolean(inst && !communityState?.localConflict),
       installedSource: inst?.source || null,
       installedPackSha256: inst?.packSha256 || null,
-      installedValid: inst ? inst.valid : true,
-      pinned: Boolean(inst?.pinned),
-      trusted: inst ? inst.trusted : item.runtime !== "script" || Boolean(item.builtin),
-      canUninstall: Boolean(inst && inst.source === "user"),
+      installedValid: !communityState?.localConflict && (inst ? inst.valid : true),
+      pinned: Boolean(inst?.pinned && !communityState?.localConflict),
+      trusted: !communityState?.localConflict && (inst ? inst.trusted : item.runtime !== "script" || Boolean(item.builtin)),
+      canUninstall: Boolean(inst && inst.source === "user" && !communityState?.localConflict),
     };
   });
 
@@ -182,7 +193,22 @@ export async function loadPlazaCatalog(dataDir, { remoteUrl = "", cwd = process.
     packs,
     conflicts: discovered.conflicts || [],
     remoteError,
+    communityStatus: community.status,
     userWorkflowsDir: USER_WORKFLOWS_DIR,
+  };
+}
+
+export async function inspectCommunityFlowPack(dataDir, workflowId, options = {}) {
+  const { item, bytes, manifest } = await fetchCommunityPack(dataDir, workflowId, options);
+  validateManifestBeforeInstall(manifest, item.id);
+  const manifestText = bytes.toString("utf8");
+  return {
+    ...item, source: "community", trusted: false, installed: false, canTrust: false,
+    fileCount: 1, packSha256: item.sha256, hasBinaryFiles: false, hasTruncatedFiles: false,
+    fullTextLoaded: true, manifestPath: item.sourceUrl, manifestText,
+    files: [{ relPath: "flow.json", sizeBytes: bytes.length, sha256: item.sha256,
+      isBinary: false, reviewable: true, truncated: false, totalChars: manifestText.length, content: manifestText }],
+    scriptFilename: null, scriptSource: null,
   };
 }
 
@@ -571,6 +597,9 @@ export async function installFlowPack(
     sourceUrl = "",
     localDir = "",
     remoteRegistryUrl = "",
+    communitySha256 = "",
+    communityRequest,
+    signal,
     expectedId = "",
     overwrite = false,
     expectedPrevSha = "",
@@ -584,12 +613,48 @@ export async function installFlowPack(
   let installedId = "";
   let installedDir = "";
   let manifest = null;
+  let communityItem = null;
   let releasePackLock = null;
   let swapState = { backupDir: null, backedUpTarget: false, publishedTarget: false, publishedDigest: null };
   const stagingDir = path.join(USER_WORKFLOWS_DIR, `.staging-${crypto.randomBytes(5).toString("hex")}`);
 
   try {
-    if (sourceUrl && sourceUrl.trim()) {
+    if (communitySha256) {
+      if (sourceUrl || remoteRegistryUrl || localDir || !workflowId || (expectedId && expectedId !== workflowId)) {
+        throw new Error("社区安装只接受当前卡片的 ID 和摘要，不能混用其他来源。");
+      }
+      const selected = selectedCommunityItem(dataDir, workflowId, communitySha256);
+      const target = path.join(USER_WORKFLOWS_DIR, workflowId);
+      const verifyTarget = () => {
+        const discovered = discoverFlowPacks(dataDir, cwd);
+        const installed = discovered.workflows.find(w => w.id === workflowId);
+        const state = communityInstallState(selected, discovered, installed);
+        if (state.localConflict) throw new Error("本机已有同名工作流或本地内容已修改，已保留原文件。");
+        if (installed && !state.updateAvailable) throw new Error("已安装当前版本，无需重复安装。");
+        if (overwrite && (!installed || discovered.state.communityInstalls?.[workflowId]?.fingerprint !== expectedPrevSha)) {
+          throw new Error("本机工作流已变更，或缺少确认的目录摘要，请重新检查。");
+        }
+        assertInstallTargetOverwriteSafe(target, workflowId, { overwrite, expectedPrevSha, requirePrevSha: true });
+      };
+      // Report the usual PACK_EXISTS confirmation before downloading. Recheck
+      // all mutable inputs under the same lock as ordinary pack installs.
+      verifyTarget();
+      const incoming = await fetchCommunityPack(dataDir, workflowId, { communitySha256, communityRequest, signal });
+      communityItem = incoming.item;
+      manifest = incoming.manifest;
+      installedId = workflowId;
+      installedDir = target;
+      validateManifestBeforeInstall(manifest, installedId);
+      fs.mkdirSync(stagingDir, { mode: 0o700 });
+      fs.writeFileSync(path.join(stagingDir, "flow.json"), incoming.bytes, { flag: "wx", mode: 0o600 });
+      releasePackLock = acquirePackLock(USER_WORKFLOWS_DIR, installedId);
+      selectedCommunityItem(dataDir, workflowId, communitySha256);
+      verifyTarget();
+      signal?.throwIfAborted();
+      swapState = atomicSwapDirectory(stagingDir, installedDir, {
+        packId: installedId, overwrite, expectedPrevSha, requirePrevSha: true,
+      });
+    } else if (sourceUrl && sourceUrl.trim()) {
       const { flowJsonUrl, baseDirUrl } = parseGithubToRawBase(sourceUrl);
       const res = await proxyFetch(flowJsonUrl, { timeoutMs: 25_000, maxBytes: 1024 * 1024, httpsOnly: true });
       if (!res.ok) {
@@ -712,7 +777,7 @@ export async function installFlowPack(
       }
     } else if (workflowId && workflowId.trim()) {
       const plazaDir = getPlazaDir();
-      const catalog = await loadPlazaCatalog(dataDir, { remoteUrl: remoteRegistryUrl || "", cwd });
+      const catalog = await loadPlazaCatalog(dataDir, { remoteUrl: remoteRegistryUrl || "", cwd, community: "off" });
       const item = (catalog.packs || []).find((p) => p.id === workflowId.trim());
       if (!item) throw new Error(`广场中未找到工作流：${workflowId}`);
       if (item.origin === "official" && item.builtin) {
@@ -756,6 +821,15 @@ export async function installFlowPack(
     // Persist workflow state via serialized cross-process mutateWorkflowState so concurrent untrust/pin across slugs is NEVER overwritten!
     if (installedId) {
       mutateWorkflowState(dataDir, (wfState) => {
+        if (communityItem) {
+          wfState.communityInstalls ??= {};
+          wfState.communityInstalls[installedId] = {
+            sourceUrl: communityItem.sourceUrl, version: communityItem.version,
+            sha256: communityItem.sha256, fingerprint: swapState.publishedDigest,
+          };
+        } else if (swapState.publishedTarget && wfState.communityInstalls) {
+          delete wfState.communityInstalls[installedId];
+        }
         if (pin && !wfState.pinnedIds.includes(installedId)) {
           wfState.pinnedIds.push(installedId);
         }
@@ -850,6 +924,7 @@ export function uninstallFlowPack(dataDir, workflowId) {
       mutateWorkflowState(dataDir, (wfState) => {
         wfState.pinnedIds = wfState.pinnedIds.filter((x) => x !== id);
         delete wfState.trustedScripts[id];
+        if (wfState.communityInstalls) delete wfState.communityInstalls[id];
       });
     } catch (stateErr) {
       if (releaseLock.isStillHeld() && !fs.existsSync(realTarget) && fs.existsSync(trashDir)) {

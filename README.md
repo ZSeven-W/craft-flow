@@ -51,7 +51,7 @@ To create new images or videos with **Google Flow credits**, sign in to Flow in 
 | 👤 **Multi-Gmail switching with isolated drafts** | Switch between Gmail accounts right inside the panel (remembers up to 10 recent accounts via masked address and hash). Each account keeps its own prompt draft. |
 | 🧊 **4-Layer RGBA 3D Explode &amp; Live SVG** | Arrange layers, inspect 3D exploded depth, double-click live `<text>` typography in layered SVGs, and trim timelines locally — or connect Gemini API / Vertex AI for automated extraction, 8K alpha upscale and AI edits. |
 | 🎵 **Lyria 4 &amp; Flow Music + Scene Builder** | Try keyless music on Mac or in the Windows and Linux previews. A Mac test with Chrome imported a new song into the timeline. On Windows 11, we tested importing an existing song. The separately billed Gemini API also supports Lyria 4 generation and segment edits. |
-| 🧩 **Open Workflow Plaza &amp; SHA-256 Audit** | Ships with 12 creative modules and 8 curated Flow Packs (including Naked-Eye 3D and Native RGBA Stickers). Review external scripts before running them. Craft Flow uses SHA-256 to check whether files in the pack have changed. |
+| 🧩 **Open Workflow Plaza &amp; SHA-256 Audit** | 0.5.11 includes 12 creative modules and 8 curated packs. Review external scripts before running them. SHA-256 detects changes. The [development branch](docs/COMMUNITY_PLAZA.md) adds two packs, optional community sync and workflow sharing. |
 
 ## Visual Gallery
 

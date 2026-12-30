@@ -193,9 +193,14 @@ See the complete reference implementation in [`dist/workflows/naked-eye-3d/`](..
 
 ---
 
-## Sharing &amp; Submitting to the Workflow Plaza
+## Sharing and submitting to the Workflow Plaza
 
-1. Push your Flow Pack folder (containing `flow.json` and optional entry script; for multi-file remote L2 packs, list extra relative helper paths in `"files": ["helpers.py"]`) to any public GitHub repository.
-2. Run `node scripts/validate-flow-pack.mjs <your-pack-dir>` (or `npm run validate:packs` inside this repo) to check schema, syntax, security hygiene, and `noApiKey: true` compliance.
-3. Any Craft Flow user can install it immediately by pasting the **HTTPS** GitHub folder URL (e.g. `https://github.com/<owner>/<repo>/tree/main/packs/<slug>`) into the **Workflow Plaza** import bar — or via `manage_flow_packs({ action: "install", sourceUrl: "..." })`.
-4. To feature your pack in the curated Plaza catalog with clickable GitHub / X author attribution, see the **[Community Plaza Submission Guide](./COMMUNITY_PLAZA.md)** or submit via the **Flow Pack Submission** issue template.
+**Share without writing code.** In **Workflows → Save as workflow**, select your project, a completed run or a configured workflow. Preview the steps, fees and JSON. Choose **Copy text** or **Download JSON**. Recipients open **Plaza → Import**, preview the content and save a new copy. They supply their own inputs before running. Check names, fixed text and credits before sharing. Never include private media, paths or credentials.
+
+**分享自己的做法。** 在「工作流 → 保存为工作流」选择工程、上次成功运行或当前表单，预览步骤、费用和 JSON。复制文本或下载文件，朋友在「广场 → 导入」预览后即可另存为独立副本。对方需自行替换素材并点击运行。发布前请检查名称、固定文案和署名，移除私有素材、路径和凭据。
+
+**Community catalog** · [Browse the examples](https://github.com/ZSeven-W/craft-flow-community) or [submit an idea](https://github.com/ZSeven-W/craft-flow-community/issues/new?template=flow-pack-submission.yml). For an eligible single-step local timeline or parallax template, follow the [contribution guide](https://github.com/ZSeven-W/craft-flow-community/blob/main/CONTRIBUTING.md). The catalog validates a single declarative flow.json per pack, then a maintainer reviews it. Click **Refresh community** to pick up approved changes.
+
+**社区投稿** · [提交需求或模板](https://github.com/ZSeven-W/craft-flow-community/issues/new?template=flow-pack-submission.yml)。首批只收单步、本地运行的时间线和视差工作流。通过自动校验与人工审核后，用户点「刷新社区」就能看到。多步骤、含脚本或需要付费 API 的工作流请走[主仓提案](https://github.com/ZSeven-W/craft-flow/issues/new?template=flow-pack-submission.yml)。
+
+**Other sources** · Run `node scripts/validate-flow-pack.mjs <your-pack-dir>` in the source checkout before sharing a custom workflow folder. For multi-file L2 packs, list relative helper files in `files`. You can share a public HTTPS GitHub folder URL for manual import. The user must review and approve external scripts before they run.

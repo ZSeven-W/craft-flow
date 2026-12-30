@@ -3544,6 +3544,548 @@ input[type="range"]::-moz-range-thumb {
 .cf-flow-checks > div { display:flex; gap:4px 12px; flex-wrap:wrap; }
 .cf-tasks .cf-task-notice, .cf-flow-checks .cf-task-notice { color:var(--cf-accent-hover); }
 .cf-flow-owner .cf-flow-account-project { overflow-wrap:anywhere; white-space:normal; }
+
+/* Zero-API-key Flow Pack badges, author attribution, starter Flow prompt & airy Editorial Plaza (strictly zero green) */
+.cf-keyless-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.55;
+  letter-spacing: 0.02em;
+  color: var(--cf-amber);
+  background: var(--cf-amber-soft);
+  border: 1px solid rgba(227, 160, 72, 0.36);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.cf-community-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.55;
+  color: var(--cf-blue);
+  background: var(--cf-blue-soft);
+  border: 1px solid rgba(91, 147, 230, 0.32);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.cf-plaza-quiet-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--cf-amber);
+  border: 1px solid rgba(227, 160, 72, 0.3);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.cf-author-link {
+  display: inline;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cf-text-2);
+  font-size: inherit;
+  cursor: pointer;
+  text-decoration: none;
+  transition: color 140ms var(--cf-ease);
+}
+.cf-author-link:hover {
+  color: var(--cf-accent-hover);
+  text-decoration: underline;
+}
+.cf-flow-prompt-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--cf-r-sm);
+  background: var(--cf-well);
+  border: 1px solid var(--cf-line-strong);
+  box-shadow: inset 2px 0 0 rgba(232, 84, 50, 0.65);
+}
+.cf-flow-prompt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 10px;
+  color: var(--cf-amber);
+  letter-spacing: 0.03em;
+}
+.cf-flow-prompt-body {
+  font-size: 11.5px;
+  line-height: 1.52;
+  color: var(--cf-text);
+  user-select: text;
+  white-space: pre-wrap;
+}
+
+/* ── Editorial Workflow Header & Plaza Gallery ── */
+.cf-plaza-header {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 2px 6px;
+}
+.cf-plaza-nav-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.cf-plaza-nav-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.cf-plaza-heading {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--cf-text);
+}
+.cf-plaza-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.cf-btn-ghost {
+  background: transparent;
+  border-color: var(--cf-line);
+  color: var(--cf-text-2);
+}
+.cf-btn-ghost:hover,
+.cf-btn-ghost.is-active {
+  background: var(--cf-control);
+  border-color: var(--cf-line-strong);
+  color: var(--cf-text);
+}
+.cf-plaza-filter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 2px;
+}
+.cf-plaza-cats {
+  gap: 6px;
+}
+.cf-plaza-search {
+  width: 210px;
+  height: 29px;
+  background: var(--cf-panel);
+}
+.cf-plaza-import-drawer {
+  padding: 11px 13px;
+  border-radius: var(--cf-r);
+  background: var(--cf-panel);
+  border: 1px solid var(--cf-line-strong);
+}
+
+/* Installed shelf calm tidy */
+.cf-flow-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cf-flow-card-id {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.cf-flow-card-title {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--cf-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cf-flow-card-desc {
+  font-size: 11.5px;
+  color: var(--cf-text-2);
+  line-height: 1.48;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cf-flow-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+.cf-flow-meta-txt {
+  font-size: 10.5px;
+  color: var(--cf-text-3);
+}
+
+/* Plaza sections & generous airy cards */
+.cf-plaza-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  padding-bottom: 8px;
+}
+.cf-plaza-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cf-plaza-section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 2px;
+}
+.cf-plaza-section-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--cf-text-2);
+}
+.cf-plaza-section-count {
+  font-size: 10.5px;
+  color: var(--cf-text-3);
+}
+
+.cf-plaza-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 16px;
+}
+.cf-plaza-grid-spotlight {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.cf-plaza-card {
+  position: relative;
+  padding: 18px 20px 15px;
+  gap: 11px;
+  border-radius: 13px;
+  background: var(--cf-panel);
+  border: 1px solid var(--cf-line);
+  box-shadow: var(--cf-spec);
+  transition: border-color 160ms var(--cf-ease), background 160ms var(--cf-ease),
+    transform 160ms var(--cf-ease), box-shadow 160ms var(--cf-ease);
+}
+.cf-plaza-card:hover {
+  background: var(--cf-raised);
+  border-color: var(--cf-line-strong);
+  transform: translateY(-1px);
+  box-shadow: var(--cf-spec), var(--cf-shadow-2);
+}
+.cf-plaza-card.is-spotlight {
+  padding: 20px 22px 16px;
+  background: linear-gradient(180deg, rgba(227, 160, 72, 0.055), transparent 58px), var(--cf-panel);
+  border-color: rgba(227, 160, 72, 0.24);
+}
+.cf-plaza-card.is-spotlight:hover {
+  border-color: rgba(227, 160, 72, 0.45);
+  background: linear-gradient(180deg, rgba(227, 160, 72, 0.08), transparent 64px), var(--cf-raised);
+}
+.cf-plaza-card.is-installed {
+  border-color: var(--cf-line);
+  background: var(--cf-panel);
+}
+.cf-plaza-card.is-spotlight.is-installed {
+  border-color: rgba(227, 160, 72, 0.24);
+  background: linear-gradient(180deg, rgba(227, 160, 72, 0.055), transparent 58px), var(--cf-panel);
+}
+.cf-plaza-card.is-installed:hover {
+  border-color: var(--cf-line-strong);
+}
+.cf-plaza-card.is-spotlight.is-installed:hover {
+  border-color: rgba(227, 160, 72, 0.45);
+}
+.cf-plaza-card.is-installed .cf-flow-badge {
+  background: rgba(232, 84, 50, 0.13);
+  border-color: rgba(232, 84, 50, 0.28);
+  color: var(--cf-accent-hover);
+}
+.cf-plaza-card.is-spotlight .cf-flow-badge {
+  background: var(--cf-amber-soft);
+  border-color: rgba(227, 160, 72, 0.38);
+  color: var(--cf-amber);
+}
+
+.cf-plaza-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.cf-plaza-card-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.cf-plaza-card-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.014em;
+  line-height: 1.35;
+  color: var(--cf-text);
+}
+.cf-plaza-card.is-spotlight .cf-plaza-card-title {
+  font-size: 15px;
+}
+
+.cf-plaza-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.62;
+  color: var(--cf-text-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cf-plaza-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--cf-text-3);
+  line-height: 1.4;
+}
+.cf-meta-dot {
+  opacity: 0.55;
+}
+
+.cf-plaza-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--cf-line);
+}
+.cf-plaza-foot-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cf-plaza-src-btn {
+  padding: 4px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--cf-text-3);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: color 140ms var(--cf-ease);
+}
+.cf-plaza-src-btn:hover {
+  color: var(--cf-text);
+}
+.cf-plaza-open-btn,
+.cf-plaza-install-btn {
+  height: 29px;
+  padding: 0 13px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.cf-plaza-open-btn {
+  background: var(--cf-control);
+  border-color: var(--cf-line-strong);
+  color: var(--cf-text);
+}
+.cf-plaza-open-btn:hover {
+  border-color: var(--cf-line-warm);
+  background: var(--cf-hover);
+}
+
+.cf-plaza-empty {
+  padding: 44px 24px;
+  text-align: center;
+  color: var(--cf-text-2);
+  font-size: 12.5px;
+}
+
+/* Quiet editorial community footer below cards */
+.cf-plaza-footer-cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: var(--cf-panel);
+  border: 1px dashed var(--cf-line-strong);
+}
+.cf-plaza-footer-copy {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+.cf-plaza-footer-title {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--cf-text);
+  white-space: nowrap;
+}
+.cf-plaza-footer-sub {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--cf-text-2);
+}
+.cf-plaza-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 780px) {
+  .cf-plaza-grid,
+  .cf-plaza-grid-spotlight {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .cf-plaza-search {
+    width: 100%;
+  }
+  .cf-plaza-card,
+  .cf-plaza-card.is-spotlight {
+    padding: 15px 16px 13px;
+  }
+}
+
+/* Workflow sharing, reusable settings and opt-in community refresh */
+.cf-plaza-header,
+.cf-plaza-header + .cf-flow-runner-grid,
+.cf-plaza-header + #cf-plaza-grid-wrap {
+  flex: none;
+  min-width: 0;
+}
+.cf-plaza-nav-actions .cf-btn,
+.cf-community-row .cf-btn,
+.cf-recipe-controls .cf-btn {
+  min-height: 28px;
+  height: auto;
+  font-size: 11.5px;
+  padding-block: 5px;
+}
+.cf-recipe,
+.cf-recipe .cf-field,
+.cf-flow-runner-grid > .cf-card,
+.cf-flow-card,
+.cf-plaza-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cf-recipe,
+.cf-community-row {
+  font-size: 12px;
+  line-height: 1.55;
+}
+.cf-recipe > .cf-card-head,
+.cf-flow-runner-grid .cf-card-head,
+.cf-plaza-foot,
+.cf-plaza-foot-right {
+  flex-wrap: wrap;
+}
+.cf-community-row,
+.cf-recipe-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cf-community-row {
+  color: var(--cf-text-2);
+  justify-content: space-between;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--cf-line);
+  font-size: 11.5px;
+}
+.cf-recipe-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px,100%),1fr));
+  gap: 10px 12px;
+}
+.cf-recipe-fields .cf-select {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+}
+.cf-recipe-controls .cf-card-sub {
+  flex: 1 1 260px;
+}
+.cf-recipe .cf-ai-textarea {
+  min-height: 110px;
+  font-size: 11px;
+  user-select: text;
+}
+.cf-recipe-overview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  background: var(--cf-well);
+  padding: 14px;
+  border-radius: var(--cf-r);
+  color: var(--cf-text-2);
+}
+.cf-recipe-overview > div { flex: 1 1 180px; min-width: 0; }
+.cf-recipe-overview > :last-child { flex: 2 1 260px; }
+.cf-recipe-overview > :first-child {
+  flex: 1 0 100%;
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--cf-line);
+}
+.cf-recipe-overview h4,
+.cf-recipe-overview h5 {
+  margin: 0 0 3px;
+  font-size: 12px;
+  color: var(--cf-text);
+}
+.cf-recipe-overview h4 { font-size: 15px; }
+.cf-recipe-overview ol { margin: 0; padding-left: 1.4em; }
+.cf-recipe p { margin: 3px 0 0; }
+.cf-recipe-warn { color: var(--cf-amber); font-size: 11.5px; }
+.cf-recipe-share {
+  border-top: 1px solid var(--cf-line);
+  padding-top: 11px;
+}
+.cf-recipe details > summary {
+  color: var(--cf-text-2);
+  cursor: pointer;
+  padding-block: 6px;
+}
+.cf-recipe .cf-path-bar { flex-wrap: wrap; }
+.cf-recipe .cf-path-bar .cf-input { flex: 1 1 200px; }
+.cf-output-path { min-width: 0; height: 25px; font-size: 11px; user-select: text; }
+.cf-output-path + .cf-chip { flex: none; }
 </style>
   </head>
   <body>
@@ -31550,6 +32092,351 @@ container holding the app. Specify either width or maxWidth, and either height o
     }
   }
 
+  // src/ui/modules/flow-share.ts
+  var communityUrl = "https://github.com/ZSeven-W/craft-flow-community";
+  var submissionUrl = communityUrl + "/issues/new?template=flow-pack-submission.yml";
+  var english = /* @__PURE__ */ new Map([
+    ["\u672A\u8BC6\u522B\u7684\u56FE\u7247\u8FD0\u955C\u5DF2\u6309\u6E32\u67D3\u5668\u9ED8\u8BA4\u503C\u6539\u4E3A\u63A8\u8FD1\u3002", "Unknown camera moves use the default zoom-in."],
+    ["\u4FDD\u7559\u4E86\u89C6\u9891\u88C1\u5207\u65F6\u95F4\uFF0C\u8BF7\u9009\u62E9\u8DB3\u591F\u957F\u7684\u66FF\u6362\u7247\u6BB5\u3002\u56FE\u7247\u6CBF\u7528\u88C1\u5207\u540E\u7684\u955C\u5934\u65F6\u957F\u3002", "Video trim points are preserved. Choose long enough clips. Photos use the trimmed duration."],
+    ["\u4FDD\u7559\u4E86\u8D85\u51FA\u5F53\u524D\u793E\u533A\u6295\u7A3F\u8303\u56F4\u7684\u955C\u5934\u8BBE\u7F6E\uFF0C\u53EF\u5728\u672C\u5730\u590D\u7528\u3002", "Some shot settings are supported locally only."],
+    ["\u914D\u4E50\u548C\u65C1\u767D\u672A\u5BFC\u51FA\uFF0C\u8BF7\u5728\u65B0\u5DE5\u7A0B\u4E2D\u91CD\u65B0\u6DFB\u52A0\u3002", "Add music and narration again in the new project."],
+    ["\u53EA\u4FDD\u7559\u955C\u5934\u548C\u8F6C\u573A\uFF0C\u4F7F\u7528\u65F6\u95F4\u7EBF\u9ED8\u8BA4\u7684 1280\xD7720 \u8F93\u51FA\u3002\u5B57\u5E55\u3001\u539F\u59CB\u7D20\u6750\u548C\u751F\u6210\u8FC7\u7A0B\u4E0D\u968F\u6A21\u677F\u5BFC\u51FA\u3002", "The template keeps shot settings and transitions at 1280\xD7720. Captions, source media and generation history stay in the original project."],
+    ["\u6CBF\u7528\u6700\u8FD1\u6E32\u67D3\u7684\u753B\u5E45\u3002\u5B57\u5E55\u3001\u539F\u59CB\u7D20\u6750\u548C\u751F\u6210\u8FC7\u7A0B\u4E0D\u968F\u6A21\u677F\u5BFC\u51FA\u3002", "Keeps the most recent render size. Captions, original media and generation history stay in the project."],
+    ["\u672A\u8BB0\u5F55\u53EF\u8BC6\u522B\u7684\u89C6\u5DEE\u8FD0\u955C\uFF0C\u9ED8\u8BA4\u4F7F\u7528\u73AF\u7ED5\u3002", "Unknown parallax motion defaults to orbit."],
+    ["\u539F\u7247\u6CA1\u6709\u8BB0\u5F55\u89C6\u5DEE\u5F3A\u5EA6\uFF0C\u9ED8\u8BA4\u4F7F\u7528 100%\u3002", "Parallax intensity was unavailable and defaults to 100%."],
+    ["\u4FDD\u7559\u4E86\u8D85\u51FA\u5F53\u524D\u793E\u533A\u6295\u7A3F\u8303\u56F4\u7684\u89C6\u5DEE\u8BBE\u7F6E\uFF0C\u53EF\u5728\u672C\u5730\u590D\u7528\u3002", "Some parallax settings are supported locally only."],
+    ["\u53EA\u63D0\u53D6\u6700\u8FD1\u4E00\u6B21\u89C6\u5DEE\u8FD0\u955C\u3002\u8FD0\u884C\u65F6\u4F7F\u7528\u5F53\u524D\u5DE5\u7A0B\u7684\u753B\u5E03\u548C\u81F3\u5C11\u4E24\u4E2A\u53EF\u89C1\u56FE\u5C42\u3002", "Reuses the latest parallax motion. Requires at least two visible layers in the current project."],
+    ["\u4EC5\u63D0\u53D6\u751F\u6210\u6B65\u9AA4\uFF0C\u539F\u63D0\u793A\u8BCD\u3001\u7D20\u6750\u548C\u540E\u7EED\u7F16\u8F91\u5747\u672A\u5BFC\u51FA\u3002\u8FD0\u884C\u4F1A\u8C03\u7528\u4ED8\u8D39 API\uFF0C\u5F53\u524D\u5E7F\u573A\u6682\u4E0D\u63A5\u53D7\u6B64\u7C7B\u6295\u7A3F\u3002", "Only the generation step is included. Original prompts, assets and edits stay private. Paid workflows are currently excluded from the catalog."],
+    ["\u5DE5\u7A0B\u672A\u4FDD\u7559\u751F\u6210\u5206\u8FA8\u7387\uFF0C\u5C06\u4F7F\u7528\u5DE5\u4F5C\u6D41\u9ED8\u8BA4\u503C\u3002", "The original resolution is unknown. Workflow defaults apply."],
+    ["\u672A\u8BB0\u5F55\u53EF\u8BC6\u522B\u7684 SVG \u6BD4\u4F8B\uFF0C\u9ED8\u8BA4\u4F7F\u7528 16:9\u3002", "Unknown SVG aspect ratio defaults to 16:9."],
+    ["\u539F\u59CB\u6570\u91CF\u548C\u98CE\u683C\u672A\u8BB0\u5F55\u3002\u6570\u91CF\u6309\u53EF\u7528\u5207\u7247\u6570\u9884\u586B\uFF0C\u65E0\u6CD5\u63A8\u65AD\u65F6\u9884\u586B 4 \u5F20\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u98CE\u683C\u3002", "Sticker count uses the available slices or defaults to four. Choose a new style."],
+    ["\u6309\u540C\u6279\u62C6\u56FE\u7ED3\u679C\u63A8\u7B97\u56FE\u5C42\u6570\uFF0C\u753B\u5E45\u4F7F\u7528\u81EA\u52A8\u6A21\u5F0F\u3002", "Layer count is estimated from one batch. Aspect ratio is automatic."],
+    ["\u6BCF\u6B21\u53EA\u63D0\u53D6\u4E00\u79CD\u64CD\u4F5C\u3002\u5176\u4ED6\u6A21\u5757\u53EF\u5355\u72EC\u4FDD\u5B58\u4E3A\u6A21\u677F\u3002", "Save other operations as separate templates."],
+    ["\u4EC5\u4FDD\u7559\u6570\u503C\u3001\u5F00\u5173\u548C\u9009\u9879\u3002\u8BF7\u91CD\u65B0\u586B\u5199\u6587\u5B57\u548C\u7D20\u6750\u3002\u5206\u4EAB\u524D\u8BF7\u68C0\u67E5\u6B65\u9AA4\u5185\u7684\u56FA\u5B9A\u6587\u6848\u4E0E\u7F72\u540D\u3002", "Only numbers, switches and choices are kept. Add new text and media. Check fixed text and credits before sharing."],
+    ["\u8FD0\u884C\u65F6\u4F7F\u7528\u5F53\u524D\u5DE5\u7A0B\u3002", "Runs in the current project."],
+    ["\u9ED8\u8BA4\u5728\u65B0\u5DE5\u7A0B\u8FD0\u884C\u3002", "Runs in a new project by default."],
+    ["\u542B\u53EF\u80FD\u4EA7\u751F\u8D39\u7528\u7684\u6B65\u9AA4\u3002\u9884\u89C8\u548C\u4FDD\u5B58\u5747\u4E0D\u6267\u884C\u3002", "Previewing and saving never run the workflow."],
+    ["\u6CA1\u6709\u53EF\u63D0\u53D6\u7684\u5BF9\u5E94\u6B65\u9AA4\u3002\u8BF7\u5148\u7F16\u6392\u65F6\u95F4\u7EBF\u3001\u6E32\u67D3\u89C6\u5DEE\u89C6\u9891\u6216\u5B8C\u6210 SVG\u3001\u8D34\u7EB8\u3001\u56FE\u5C42\u751F\u6210\u3002", "No matching step found. Edit a timeline, render parallax or create an SVG, stickers or layers first."],
+    ["\u65F6\u95F4\u7EBF\u542B\u6709\u7F3A\u5931\u7D20\u6750\u7684\u955C\u5934\uFF0C\u8BF7\u8865\u9F50\u540E\u518D\u63D0\u53D6\u3002", "Replace missing timeline media before capturing the template."],
+    ["\u5206\u4EAB\u5185\u5BB9\u4E0D\u662F\u5B8C\u6574\u7684 JSON\u3002", "Paste the complete workflow JSON."],
+    ["\u4EC5\u652F\u6301\u7248\u672C 1 \u7684\u5DE5\u4F5C\u6D41 JSON\u3002", "Only version 1 workflow JSON is supported."],
+    ["\u5DE5\u4F5C\u6D41\u683C\u5F0F\u4E0D\u6B63\u786E\uFF0C\u8BF7\u68C0\u67E5\u5206\u4EAB\u5185\u5BB9\u3002", "Check the format of the shared workflow."],
+    ["\u53EA\u80FD\u5206\u4EAB\u968F\u63D2\u4EF6\u63D0\u4F9B\u7684\u5185\u7F6E\u811A\u672C\u9884\u8BBE\u3002", "Only bundled script presets can be shared."],
+    ["\u65E7\u8BB0\u5F55\u7F3A\u5C11\u7248\u672C\u4FE1\u606F\u6216\u5DE5\u4F5C\u6D41\u5DF2\u7ECF\u53D8\u5316\u3002\u8BF7\u9009\u62E9\u5F53\u524D\u5DE5\u4F5C\u6D41\uFF0C\u91CD\u65B0\u786E\u8BA4\u53C2\u6570\u3002", "The saved run lacks version information or the workflow changed. Use the selected workflow and review its settings."],
+    ["\u5206\u4EAB\u5185\u5BB9\u53EF\u80FD\u542B\u8DEF\u5F84\u3001\u7F51\u5740\u3001\u90AE\u7BB1\u6216\u51ED\u636E\u3002\u8BF7\u79FB\u9664\u540E\u518D\u8BD5\u3002", "Remove paths, links, email addresses and credentials before sharing."]
+  ]);
+  function localized(message) {
+    if (!isEn()) return message;
+    if (message.startsWith("\u4EC5\u5F15\u7528\u672C\u673A\u5185\u7F6E\u7684 ")) return "Only a preset reference is shared. The script stays on this computer.";
+    return english.get(message) || message;
+  }
+  function stepLabel(step) {
+    const actions = /* @__PURE__ */ new Map([
+      ["timeline.render", t("\u6E32\u67D3\u65F6\u95F4\u7EBF", "Render timeline")],
+      ["compositor.parallax", t("\u6E32\u67D3\u56FE\u5C42\u89C6\u5DEE", "Render parallax")],
+      ["nb3.svg", t("\u751F\u6210\u53EF\u7F16\u8F91 SVG", "Generate editable SVG")],
+      ["nb3.stickers", t("\u751F\u6210\u8D34\u7EB8", "Generate stickers")],
+      ["nb3.extract", t("\u62C6\u5206\u56FE\u5C42", "Extract layers")],
+      ["nb3.formfill", t("\u586B\u5145\u8868\u5355", "Fill form")],
+      ["nb3.polish", t("\u7CBE\u4FEE\u56FE\u7247", "Polish image")],
+      ["nb3.edit", t("\u7F16\u8F91\u56FE\u5C42", "Edit layer")],
+      ["video.generate", t("\u751F\u6210\u89C6\u9891", "Generate video")],
+      ["audio.music", t("\u751F\u6210\u97F3\u4E50", "Generate music")],
+      ["audio.tts", t("\u5408\u6210\u8BED\u97F3", "Synthesize speech")]
+    ]);
+    return step.replace(/^[a-z0-9]+[.][a-z]+/, (key) => actions.get(key) || key);
+  }
+  function renderPreview(host, draft, recipe) {
+    const { esc: esc3 } = host;
+    const steps = isEn() && recipe.enSteps || recipe.steps;
+    const inputs = isEn() && recipe.enInputs || recipe.inputs;
+    const video = steps.some((step) => /^(timeline[.]render|compositor[.]parallax)/.test(step));
+    const cost = recipe.paid ? t("\u5305\u542B API \u6B65\u9AA4\uFF0C\u8FD0\u884C\u65F6\u53EF\u80FD\u53E6\u884C\u6536\u8D39\u3002", "Includes API steps that may incur charges when run.") : t("\u6B64\u6A21\u677F\u672A\u58F0\u660E\u6536\u8D39 API \u6B65\u9AA4\u3002\u53E6\u884C\u751F\u6210\u7D20\u6750\u53EF\u80FD\u6D88\u8017\u79EF\u5206\u3002", "No paid API steps listed. Generating assets separately may use credits.");
+    return `
+    <div class="cf-recipe-overview">
+      <div>
+        <h4>${esc3(recipe.name)}</h4>
+        ${recipe.author ? `<span class="cf-card-sub">${t("\u4F5C\u8005", "By")} ${esc3(recipe.author)}</span>` : ""}
+      </div>
+      <div>
+        <h5>${t("\u5DE5\u4F5C\u6D41\u6B65\u9AA4", "Steps")}</h5>
+        <ol>${steps.map((step) => `<li>${esc3(stepLabel(step))}</li>`).join("")}</ol>
+      </div>
+      <div>
+        <h5>${t("\u6240\u9700\u8F93\u5165", "Inputs")}</h5>
+        ${inputs.map(esc3).join(" \xB7 ") || t("\u65E0\u989D\u5916\u8F93\u5165", "None")}
+      </div>
+      <div>
+        <h5>${t("\u8D39\u7528\u4E0E\u4F9D\u8D56", "Costs & requirements")}</h5>
+        <span class="${recipe.paid ? "cf-recipe-warn" : ""}">${cost}</span>
+        ${video ? `<p>${t("\u672C\u673A\u6E32\u67D3\u89C6\u9891\u9700 FFmpeg\u3002", "Local video rendering requires FFmpeg.")}</p>` : ""}
+        ${recipe.script ? `<p class="cf-recipe-warn">${t("\u5F15\u7528\u5185\u7F6E\u811A\u672C\u3002\u53E6\u5B58\u540E\u9700\u91CD\u65B0\u5BA1\u9605\u6E90\u7801\u5E76\u6388\u6743\u3002", "Uses a built-in script. Review and trust the saved copy before running it.")}</p>` : ""}
+        ${recipe.notes.map((note) => `<p>${esc3(localized(note))}</p>`).join("")}
+      </div>
+    </div>
+    <div class="cf-recipe-controls">
+      <button type="button" class="cf-btn cf-btn-primary" id="btn-recipe-save">${draft.from === "import" ? t("\u4FDD\u5B58\u5E76\u505A\u540C\u6B3E", "Save & remix") : t("\u4FDD\u5B58\u5230\u6211\u7684\u5DE5\u4F5C\u6D41", "Save to My Flows")}</button>
+      <button type="button" class="cf-btn cf-btn-ghost" id="btn-recipe-edit">${draft.from === "import" ? t("\u91CD\u65B0\u5BFC\u5165", "Back to import") : t("\u7F16\u8F91\u4FE1\u606F", "Edit details")}</button>
+      <span class="cf-card-sub">${t("\u521B\u5EFA\u72EC\u7ACB\u526F\u672C\uFF0C\u586B\u5165\u53EF\u590D\u7528\u7684\u53C2\u6570\u3002\u66FF\u6362\u7D20\u6750\u540E\u624B\u52A8\u8FD0\u884C\u3002", "Creates a copy with reusable settings. Add your assets and run it manually.")}</span>
+    </div>
+    <div class="cf-recipe-share">
+      <div class="cf-recipe-controls">
+        <strong>${t("\u5206\u4EAB\u5DE5\u4F5C\u6D41", "Share workflow")}</strong>
+        <button type="button" class="cf-btn" id="btn-recipe-copy">${t("\u590D\u5236\u5206\u4EAB\u6587\u672C", "Copy text")}</button>
+        <button type="button" class="cf-btn" id="btn-recipe-download">${t("\u4E0B\u8F7D JSON", "Download JSON")}</button>
+        <button type="button" class="cf-btn cf-btn-ghost" data-ext-url="${submissionUrl}">${recipe.script || recipe.paid ? t("\u5411\u793E\u533A\u63D0\u5EFA\u8BAE \u2197", "Suggest an idea \u2197") : t("\u5411\u793E\u533A\u6295\u7A3F \u2197", "Submit to community \u2197")}</button>
+      </div>
+      <p class="cf-card-sub">${t("\u670B\u53CB\u53EF\u5728\u300C\u5E7F\u573A \u2192 \u5BFC\u5165\u300D\u7C98\u8D34\u6587\u672C\u6216\u9009\u62E9\u6587\u4EF6\u3002\u6295\u7A3F\u4F1A\u6253\u5F00 GitHub \u516C\u5F00\u8868\u5355\uFF0C\u63D0\u4EA4\u524D\u8BF7\u68C0\u67E5\u5185\u5BB9\u3002", "Friends can paste the text or choose the file in Plaza \u2192 Import. Review the contents before submitting to the public GitHub form.")}</p>
+      <details id="recipe-contents">
+        <summary>${t("\u67E5\u770B\u5206\u4EAB\u5185\u5BB9", "Review shared text")}</summary>
+        <textarea id="recipe-text" class="cf-ai-textarea mono" readonly spellcheck="false" aria-label="${t("\u5206\u4EAB\u5185\u5BB9", "Shared text")}">${esc3(recipe.text)}</textarea>
+      </details>
+    </div>`;
+  }
+  function renderImport(host, draft) {
+    const { state: state2, esc: esc3 } = host;
+    return `
+    <label class="cf-field">
+      <span class="cf-field-label">${t("\u5206\u4EAB\u6587\u672C", "Shared text")}</span>
+      <textarea class="cf-ai-textarea mono" id="inp-recipe-text" spellcheck="false" placeholder="${t("\u7C98\u8D34\u4ECE Craft Flow \u590D\u5236\u7684\u5DE5\u4F5C\u6D41 JSON\uFF0C\u6216\u5728\u4E0B\u65B9\u9009\u62E9\u6587\u4EF6\u2026", "Paste a Craft Flow workflow JSON or choose a file below\u2026")}">${esc3(draft.text)}</textarea>
+    </label>
+    <div class="cf-recipe-controls">
+      <button type="button" class="cf-btn cf-btn-primary" id="btn-recipe-preview">${t("\u9884\u89C8\u5DE5\u4F5C\u6D41", "Preview workflow")}</button>
+      <button type="button" class="cf-btn" id="btn-recipe-file">${t("\u9009\u62E9 JSON \u6587\u4EF6", "Choose JSON file")}</button>
+      <input hidden type="file" id="inp-recipe-file" accept=".json,application/json"/>
+      <span class="cf-card-sub">${t("\u5148\u67E5\u770B\u6B65\u9AA4\u548C\u8D39\u7528\uFF0C\u786E\u8BA4\u540E\u518D\u4FDD\u5B58\u3002", "Check the steps and costs before saving.")}</span>
+    </div>
+    <details class="cf-recipe-share" ${state2.plazaImportInput ? "open" : ""}>
+      <summary>${t("\u4ECE GitHub \u6216\u672C\u5730\u76EE\u5F55\u5B89\u88C5\u5B8C\u6574\u5DE5\u4F5C\u6D41\u5305", "Install a full pack from GitHub or a local folder")}</summary>
+      <div class="cf-path-bar">
+        <input id="inp-plaza-import" class="cf-input mono" placeholder="${t("GitHub \u76EE\u5F55\u3001flow.json \u94FE\u63A5\u6216\u672C\u673A\u5DE5\u4F5C\u6D41\u76EE\u5F55\u8DEF\u5F84", "GitHub folder, flow.json URL or local workflow folder")}" value="${esc3(state2.plazaImportInput || "")}"/>
+        <button type="button" class="cf-btn" id="btn-plaza-import">${t("\u5B89\u88C5\u5DE5\u4F5C\u6D41\u5305", "Install pack")}</button>
+      </div>
+    </details>`;
+  }
+  function renderCapture(host, draft, activePack) {
+    const { state: state2, esc: esc3 } = host;
+    const sources = [
+      ["project", t("\u4ECE\u5F53\u524D\u5DE5\u7A0B\u63D0\u53D6\u6A21\u677F", "Template from current project"), !state2.project?.id],
+      ["run", t("\u6700\u8FD1\u4E00\u6B21\u6210\u529F\u8FD0\u884C", "Last successful run"), !state2.project?.id],
+      ["pack", t("\u9009\u4E2D\u7684\u5DE5\u4F5C\u6D41\u4E0E\u8868\u5355\u53C2\u6570", "Selected workflow & form settings"), !activePack]
+    ];
+    const kinds = [
+      ["auto", t("\u81EA\u52A8\u8BC6\u522B", "Auto-detect")],
+      ["timeline", t("\u65F6\u95F4\u7EBF \xB7 \u672C\u5730", "Timeline \xB7 local")],
+      ["parallax", t("\u56FE\u5C42\u89C6\u5DEE \xB7 \u672C\u5730", "Layer parallax \xB7 local")],
+      ["svg", t("\u53EF\u7F16\u8F91 SVG \xB7 API", "Editable SVG \xB7 API")],
+      ["stickers", t("\u8D34\u7EB8 \xB7 API", "Stickers \xB7 API")],
+      ["extract", t("\u62C6\u5C42 \xB7 API", "Layer extraction \xB7 API")]
+    ];
+    return `
+    <div class="cf-recipe-fields">
+      <label class="cf-field">
+        <span class="cf-field-label">${t("\u6765\u6E90", "Source")}</span>
+        <select class="cf-select" id="sel-recipe-from">
+          ${sources.map(([id, label, disabled]) => `<option value="${id}" ${draft.from === id ? "selected" : ""} ${disabled ? "disabled" : ""}>${label}</option>`).join("")}
+        </select>
+      </label>
+      ${draft.from === "project" ? `
+        <label class="cf-field">
+          <span class="cf-field-label">${t("\u63D0\u53D6\u64CD\u4F5C", "Operation")}</span>
+          <select class="cf-select" id="sel-recipe-kind">
+            ${kinds.map(([id, label]) => `<option value="${id}" ${draft.kind === id ? "selected" : ""}>${label}</option>`).join("")}
+          </select>
+        </label>` : ""}
+      ${draft.from === "pack" ? `<div class="cf-field"><span class="cf-field-label">${t("\u5F53\u524D\u5DE5\u4F5C\u6D41", "Current workflow")}</span><strong>${esc3(pickPackTitle(activePack))}</strong></div>` : ""}
+      <label class="cf-field">
+        <span class="cf-field-label">${t("\u5DE5\u4F5C\u6D41\u540D\u79F0", "Workflow name")}</span>
+        <input class="cf-input" id="inp-recipe-name" maxlength="70" value="${esc3(draft.name)}" placeholder="${t("\u7559\u7A7A\u81EA\u52A8\u547D\u540D", "Automatic if blank")}"/>
+      </label>
+      <label class="cf-field">
+        <span class="cf-field-label">${t("\u7F72\u540D", "Author")}</span>
+        <input class="cf-input" id="inp-recipe-author" maxlength="48" value="${esc3(draft.author)}" placeholder="${t("\u53EF\u9009\uFF0C\u5206\u4EAB\u65F6\u516C\u5F00", "Optional, shared publicly")}"/>
+      </label>
+    </div>
+    <div class="cf-recipe-controls">
+      <button type="button" class="cf-btn cf-btn-primary" id="btn-recipe-preview">${t("\u9884\u89C8\u5DE5\u4F5C\u6D41", "Preview workflow")}</button>
+      <span class="cf-card-sub">${t("\u7D20\u6750\u548C\u8868\u5355\u91CC\u586B\u5199\u7684\u6587\u5B57\u7559\u5728\u672C\u673A\u3002\u5206\u4EAB\u524D\u8BF7\u68C0\u67E5\u6B65\u9AA4\u4E2D\u7684\u56FA\u5B9A\u6587\u6848\u3002", "Files and text you typed stay local. Check fixed text in the steps before sharing.")}</span>
+    </div>`;
+  }
+  function renderRecipeDrawer(host, activePack) {
+    const draft = host.state.recipeDraft;
+    if (!draft) return "";
+    const title = draft.recipe ? t("\u5DE5\u4F5C\u6D41\u9884\u89C8", "Workflow preview") : draft.from === "import" ? t("\u5BFC\u5165\u5DE5\u4F5C\u6D41", "Import workflow") : t("\u4FDD\u5B58\u4E3A\u5DE5\u4F5C\u6D41", "Save as workflow");
+    return `
+    <section class="cf-card cf-recipe" aria-labelledby="cf-recipe-title" aria-busy="${Boolean(draft.busy)}">
+      <div class="cf-card-head">
+        <h3 id="cf-recipe-title" class="cf-card-title">${title}</h3>
+        <button type="button" class="cf-chip" id="btn-recipe-close">${t("\u8FD4\u56DE", "Back")}</button>
+      </div>
+      ${draft.busy ? `<p role="status">${t("\u6B63\u5728\u5904\u7406\u5DE5\u4F5C\u6D41\u2026", "Processing workflow\u2026")}</p>` : draft.recipe ? renderPreview(host, draft, draft.recipe) : draft.from === "import" ? renderImport(host, draft) : renderCapture(host, draft, activePack)}
+      ${draft.error ? `<p class="cf-recipe-warn" role="alert">${host.esc(draft.error)}</p>` : ""}
+    </section>`;
+  }
+  function portableSettings(pack, values) {
+    return Object.fromEntries((pack.inputs || []).flatMap((field) => {
+      const value = values[field.id];
+      if (field.type === "boolean" && typeof value === "boolean" || field.type === "number" && Number.isFinite(value) || field.type === "select" && field.options?.some((option) => (option?.value ?? option) === value)) {
+        return [[field.id, value]];
+      }
+      return [];
+    }));
+  }
+  function previewArgs(state2, draft, activePack, values) {
+    if (draft.from === "import") {
+      if (draft.text.length > 128 * 1024) throw new Error(t("\u5206\u4EAB\u6587\u672C\u8D85\u8FC7 128 KB\u3002", "Shared text exceeds 128 KB."));
+      if (!draft.text.trim()) throw new Error(t("\u8BF7\u7C98\u8D34\u5206\u4EAB\u6587\u672C\u6216\u9009\u62E9 JSON \u6587\u4EF6\u3002", "Paste shared text or choose a JSON file."));
+      return { text: draft.text };
+    }
+    const details = {
+      ...draft.name.trim() && { name: draft.name.trim() },
+      ...draft.author.trim() && { author: draft.author.trim() }
+    };
+    if (draft.from === "pack") {
+      if (!activePack) throw new Error(t("\u5148\u9009\u62E9\u4E00\u4E2A\u5DE5\u4F5C\u6D41\u3002", "Select a workflow first."));
+      return { ...details, workflowId: activePack.id, inputs: portableSettings(activePack, values) };
+    }
+    const projectId = state2.project?.id;
+    if (!projectId) throw new Error(t("\u8BF7\u5148\u6253\u5F00\u5DE5\u7A0B\u6216\u6539\u7528\u9009\u4E2D\u7684\u5DE5\u4F5C\u6D41\u3002", "Open a project or use the selected workflow."));
+    if (draft.from === "project") {
+      if (state2.dirty) throw new Error(t("\u5DE5\u7A0B\u6B63\u5728\u4FDD\u5B58\uFF0C\u8BF7\u7A0D\u540E\u518D\u9884\u89C8\u3002", "The project has unsaved edits. Preview once saved."));
+      return { ...details, projectId, kind: draft.kind };
+    }
+    const run = [...state2.project.workflowRuns || []].reverse().find((r) => r.status === "completed");
+    if (!run?.runId) throw new Error(t("\u5F53\u524D\u5DE5\u7A0B\u8FD8\u6CA1\u6709\u6210\u529F\u8BB0\u5F55\uFF0C\u8BF7\u6539\u9009\u5176\u4ED6\u6765\u6E90\u3002", "No successful runs in this project yet. Choose another source."));
+    return { ...details, projectId, runId: run.runId };
+  }
+  function bindRecipeEvents(host, activePack, values) {
+    const { state: state2, callTool: callTool2, render: render2, toast } = host;
+    const el = (id) => document.getElementById(id);
+    const draft = state2.recipeDraft;
+    const open2 = (from) => {
+      state2.showCreateWorkflow = false;
+      return state2.recipeDraft = { from, kind: "auto", name: "", author: "", text: "" };
+    };
+    async function processDraft(current, work) {
+      if (current !== state2.recipeDraft || current.busy) return;
+      current.busy = true;
+      current.error = "";
+      render2();
+      try {
+        await work();
+      } catch (error62) {
+        current.error = localized(error62?.message || "") || t("\u65E0\u6CD5\u5904\u7406\u5DE5\u4F5C\u6D41\uFF0C\u8BF7\u68C0\u67E5\u540E\u91CD\u8BD5\u3002", "Check the workflow and try again.");
+      } finally {
+        current.busy = false;
+        if (current === state2.recipeDraft) render2();
+      }
+    }
+    function preview(current) {
+      return processDraft(current, async () => {
+        const { recipe: recipe2 } = await callTool2("studio_manage_flow_packs", {
+          action: "recipe_preview",
+          from: current.from,
+          ...previewArgs(state2, current, activePack, values)
+        });
+        if (!recipe2?.text || !recipe2.sha256) throw new Error(t("\u9884\u89C8\u5185\u5BB9\u4E0D\u5B8C\u6574\uFF0C\u8BF7\u91CD\u8BD5\u3002", "Incomplete preview. Try again."));
+        current.recipe = recipe2;
+      });
+    }
+    el("btn-wf-save-as")?.addEventListener("click", () => {
+      open2(state2.project?.id || !activePack ? "project" : "pack");
+      render2();
+    });
+    el("btn-wf-share")?.addEventListener("click", () => preview(open2("pack")));
+    el("btn-plaza-toggle-import")?.addEventListener("click", () => {
+      if (draft?.from === "import") state2.recipeDraft = null;
+      else open2("import");
+      render2();
+      el("inp-recipe-text")?.focus();
+    });
+    if (!draft) return;
+    el("btn-recipe-close")?.addEventListener("click", () => {
+      state2.recipeDraft = null;
+      render2();
+    });
+    el("sel-recipe-from")?.addEventListener("change", (event) => {
+      draft.from = event.target.value;
+      draft.error = "";
+      render2();
+    });
+    el("sel-recipe-kind")?.addEventListener("change", (event) => {
+      draft.kind = event.target.value;
+    });
+    for (const key of ["name", "author", "text"]) {
+      el("inp-recipe-" + key)?.addEventListener("input", (event) => {
+        draft[key] = event.target.value;
+      });
+    }
+    el("btn-recipe-file")?.addEventListener("click", () => el("inp-recipe-file")?.click());
+    el("inp-recipe-file")?.addEventListener("change", (event) => {
+      const file2 = event.target.files?.[0];
+      if (!file2) return;
+      return processDraft(draft, async () => {
+        draft.text = "";
+        if (file2.size > 128 * 1024) throw new Error(t("\u6587\u4EF6\u8FC7\u5927\uFF0C\u8BF7\u9009\u62E9 128 KB \u4EE5\u5185\u7684\u5DE5\u4F5C\u6D41 JSON\u3002", "Choose a workflow JSON file up to 128 KB."));
+        draft.text = await file2.text();
+      });
+    });
+    el("btn-recipe-preview")?.addEventListener("click", () => preview(draft));
+    const recipe = draft.recipe;
+    if (!recipe) return;
+    el("btn-recipe-edit")?.addEventListener("click", () => {
+      if (draft.from !== "import") {
+        draft.name = recipe.name;
+        draft.author = recipe.author || "";
+      }
+      draft.recipe = void 0;
+      draft.error = "";
+      render2();
+    });
+    el("btn-recipe-copy")?.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(recipe.text);
+        toast(t("\u5DF2\u590D\u5236\u5206\u4EAB\u6587\u672C\u3002", "Copied workflow text."), "accent");
+      } catch {
+        if (state2.recipeDraft !== draft || draft.recipe !== recipe) return;
+        el("recipe-contents")?.setAttribute("open", "");
+        el("recipe-text")?.select();
+        toast(t("\u526A\u8D34\u677F\u4E0D\u53EF\u7528\uFF0C\u8BF7\u624B\u52A8\u590D\u5236\u5DF2\u9009\u4E2D\u7684\u6587\u672C\u3002", "Clipboard unavailable. Copy the selected text manually."), "info");
+      }
+    });
+    el("btn-recipe-download")?.addEventListener("click", () => {
+      try {
+        const url2 = URL.createObjectURL(new Blob([recipe.text], { type: "application/json" }));
+        const link = document.createElement("a");
+        link.download = recipe.filename;
+        link.href = url2;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url2), 1e3);
+      } catch {
+        toast(t("\u6B64\u7A97\u53E3\u4E0D\u652F\u6301\u4E0B\u8F7D\uFF0C\u8BF7\u590D\u5236\u5206\u4EAB\u6587\u672C\u3002", "Downloads are unavailable here. Copy the text instead."), "info");
+      }
+    });
+    el("btn-recipe-save")?.addEventListener("click", () => processDraft(draft, async () => {
+      const result = await callTool2("studio_manage_flow_packs", {
+        action: "recipe_save",
+        text: recipe.text,
+        sha256: recipe.sha256
+      });
+      const id = result.created?.id;
+      if (!id || !result.workflows?.some((w2) => w2.id === id)) {
+        throw new Error(t("\u8BF7\u5237\u65B0\u300C\u6211\u7684\u5DE5\u4F5C\u6D41\u300D\u786E\u8BA4\u4FDD\u5B58\u7ED3\u679C\u3002", "Refresh My Flows to check the saved copy."));
+      }
+      state2.workflows = result.workflows;
+      if (result.plaza) state2.plaza = result.plaza;
+      if (result.workflowRoots) state2.workflowRoots = result.workflowRoots;
+      if (state2.workflowInputs) delete state2.workflowInputs[id];
+      toast(t("\u5DF2\u4FDD\u5B58\u526F\u672C\u3002\u8BF7\u68C0\u67E5\u53C2\u6570\u5E76\u66FF\u6362\u7D20\u6750\u3002", "Copy saved. Check the settings and add your assets."), "accent");
+      if (state2.recipeDraft !== draft) return;
+      state2.recipeDraft = null;
+      state2.selectedWorkflowId = id;
+      state2.flowsTab = "installed";
+      render2();
+      document.querySelector(".cf-flow-runner-grid")?.scrollIntoView({ block: "start" });
+    }));
+  }
+
   // src/ui/modules/flows-panel.ts
   function resolveWorkflowDesc(w2, plazaPacks) {
     if (!w2) return "";
@@ -31558,10 +32445,10 @@ container holding the app. Specify either width or maxWidth, and either height o
     return pickPackDesc(match?.enDescription ? { ...w2, enDescription: match.enDescription } : w2);
   }
   function getDraftValues(state2, pack) {
-    if (!state2.workflowInputs) state2.workflowInputs = {};
-    if (!state2.workflowInputs[pack.id]) {
+    if (!state2.workflowInputs) state2.workflowInputs = /* @__PURE__ */ Object.create(null);
+    if (!Object.prototype.hasOwnProperty.call(state2.workflowInputs, pack.id)) {
       const isExternal = pack.source && pack.source !== "builtin";
-      const init = {};
+      const init = /* @__PURE__ */ Object.create(null);
       for (const f2 of pack.inputs || []) {
         if (isExternal && f2.type === "image") {
           init[f2.id] = "";
@@ -31571,7 +32458,7 @@ container holding the app. Specify either width or maxWidth, and either height o
           init[f2.id] = f2.type === "boolean" ? f2.required ? void 0 : false : f2.type === "number" ? f2.required ? "" : f2.min ?? 1 : "";
         }
       }
-      state2.workflowInputs[pack.id] = init;
+      Object.defineProperty(state2.workflowInputs, pack.id, { value: init, enumerable: true, configurable: true, writable: true });
     }
     return state2.workflowInputs[pack.id];
   }
@@ -31584,41 +32471,45 @@ container holding the app. Specify either width or maxWidth, and either height o
     const { state: state2, esc: esc3, icons } = host;
     const workflows = state2.workflows || [];
     const plaza = state2.plaza || {
-      categories: [{ id: "all", label: t("\u5168\u90E8\u7CBE\u9009", "All Featured"), enLabel: "All Featured" }],
+      categories: [{ id: "all", label: t("\u5168\u90E8", "All"), enLabel: "All" }],
       packs: []
     };
     const plazaPacks = plaza.packs || [];
     const activeTab = state2.flowsTab === "plaza" ? "plaza" : "installed";
+    const activePack = workflows.find((w2) => w2.id === state2.selectedWorkflowId) || workflows[0];
+    const importOpen = state2.recipeDraft?.from === "import";
+    const drawer = renderRecipeDrawer(host, activePack);
     const topHeader = `
-    <div class="cf-card">
-      <div class="cf-card-head" style="flex-wrap:wrap;">
-        <div>
-          <h3 class="cf-card-title">${t("\u5DE5\u4F5C\u6D41\u4E2D\u5FC3 \xB7 Flow Packs & \u5E7F\u573A", "Workflows \xB7 Flow Packs & Plaza")}</h3>
-          <p class="cf-card-sub">${t(
-      `\u5728\u5E7F\u573A\u4E00\u952E\u5B89\u88C5\u7CBE\u9009\u6D41\u6C34\u7EBF\uFF0C\u6216\u7BA1\u7406\u672C\u5730 <span class="mono">~/.craft-flow/workflows/</span> \u6269\u5C55\u5DE5\u4F5C\u6D41\u3002`,
-      `Install curated pipelines from Plaza, or manage local packs in <span class="mono">~/.craft-flow/workflows/</span>.`
-    )}</p>
-        </div>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+    <div class="cf-plaza-header">
+      <div class="cf-plaza-nav-row">
+        <div class="cf-plaza-nav-left">
+          <h3 class="cf-plaza-heading">${t("\u5DE5\u4F5C\u6D41", "Workflows")}</h3>
           <div class="cf-seg">
             <button class="cf-seg-btn ${activeTab === "installed" ? "is-active" : ""}" id="btn-flows-tab-installed">${t(
-      `\u6211\u7684\u5DE5\u4F5C\u6D41 (${workflows.length})`,
+      `\u6211\u7684 (${workflows.length})`,
       `My Flows (${workflows.length})`
     )}</button>
             <button class="cf-seg-btn ${activeTab === "plaza" ? "is-active" : ""}" id="btn-flows-tab-plaza">${t(
-      `\u5DE5\u4F5C\u6D41\u5E7F\u573A (${plazaPacks.length})`,
-      `Workflow Plaza (${plazaPacks.length})`
+      `\u5E7F\u573A (${plazaPacks.length})`,
+      `Plaza (${plazaPacks.length})`
     )}</button>
           </div>
-          <button class="cf-btn" id="btn-wf-refresh">${t("\u5237\u65B0", "Refresh")}</button>
-          <button class="cf-btn cf-btn-primary" id="btn-wf-open-create">${icons.plus} ${t("\u65B0\u5EFA\u6A21\u677F", "New Pack")}</button>
+        </div>
+        <div class="cf-plaza-nav-actions">
+          ${activeTab === "plaza" ? `<button class="cf-btn cf-btn-ghost ${importOpen ? "is-active" : ""}" id="btn-plaza-toggle-import" style="height:28px;font-size:11.5px;">${t(
+      "\u5BFC\u5165",
+      "Import"
+    )}</button>` : ""}
+          ${activeTab === "installed" ? `<button class="cf-btn cf-btn-ghost" id="btn-wf-refresh">${t("\u5237\u65B0", "Refresh")}</button>` : ""}
+          <button class="cf-btn cf-btn-ghost" id="btn-wf-save-as">${t("\u4FDD\u5B58\u4E3A\u5DE5\u4F5C\u6D41", "Save as workflow")}</button>
+          <button class="cf-btn cf-btn-primary" id="btn-wf-open-create" style="height:28px;font-size:11.5px;">${icons.plus} ${t("\u65B0\u5EFA", "New")}</button>
         </div>
       </div>
-      ${activeTab === "installed" ? renderInstalledShelf(host, workflows) : renderPlazaToolbar(host, plaza)}
+      ${drawer || (activeTab === "installed" ? renderInstalledShelf(host, workflows) : renderPlazaToolbar(host, plaza))}
     </div>
   `;
     const createDrawer = state2.showCreateWorkflow ? renderCreateDrawer(host) : "";
-    const body = activeTab === "plaza" ? `<div id="cf-plaza-grid-wrap">${renderPlazaGrid(host, plazaPacks)}</div>` : renderInstalledRunner(host, workflows);
+    const body = drawer ? "" : activeTab === "plaza" ? `<div id="cf-plaza-grid-wrap">${renderPlazaGrid(host, plazaPacks)}</div>` : renderInstalledRunner(host, workflows);
     return `
     <div class="cf-module-shell">
       <div class="cf-module-main">
@@ -31629,36 +32520,77 @@ container holding the app. Specify either width or maxWidth, and either height o
     </div>
   `;
   }
+  function renderAuthorChip(esc3, item) {
+    const author = String(item?.author || "Official");
+    const url2 = typeof item?.authorUrl === "string" && /^https:\/\//i.test(item.authorUrl) ? item.authorUrl : "";
+    if (url2) {
+      return `<button type="button" class="cf-author-link" data-ext-url="${esc3(url2)}" title="${esc3(url2)}">${esc3(author)} \u2197</button>`;
+    }
+    return `<span>${esc3(author)}</span>`;
+  }
+  function renderKeylessBadge(item, compact = false) {
+    if (!item?.noApiKey) return "";
+    return `<span class="cf-keyless-pill mono" title="${t(
+      "\u5DE5\u4F5C\u6D41\u65E0\u9700 API Key\u3002\u53E6\u884C\u751F\u6210\u7D20\u6750\u53EF\u80FD\u6D88\u8017\u79EF\u5206\u3002",
+      "No API key required. Generating source assets separately may use credits."
+    )}">${compact ? t("\u514D Key", "No Key") : t("\u514D Key", "No API Key")}</span>`;
+  }
+  function renderCommunityBadge(item) {
+    if (!item?.community && item?.origin !== "community") return "";
+    return `<span class="cf-community-pill mono">${t("\u793E\u533A", "Community")}</span>`;
+  }
+  function renderPlazaFooterCta(esc3) {
+    return `
+    <div class="cf-plaza-footer-cta">
+      <div class="cf-plaza-footer-copy">
+        <span class="cf-plaza-footer-title">${t("\u5F00\u653E\u793E\u533A\u5E7F\u573A", "Open Community Plaza")}</span>
+        <span class="cf-plaza-footer-sub">${t(
+      "\u6B22\u8FCE\u5728 GitHub \u5206\u4EAB\u9700\u6C42\u6216\u63D0\u4EA4\u5DE5\u4F5C\u6D41\uFF0C\u5BA1\u6838\u901A\u8FC7\u540E\u53EF\u5728\u5E7F\u573A\u5C55\u793A\u3002",
+      "Share a workflow idea or submit a pack for review on GitHub."
+    )}</span>
+      </div>
+      <div class="cf-plaza-footer-actions">
+        <button type="button" class="cf-btn cf-btn-ghost" data-ext-url="${esc3(communityUrl)}" style="height:28px;font-size:11.5px;">${t(
+      "\u6295\u7A3F\u6307\u5357",
+      "Author Guide"
+    )}</button>
+        <button type="button" class="cf-btn" data-ext-url="${esc3(submissionUrl)}" style="height:28px;font-size:11.5px;">${t(
+      "\u6295\u7A3F\u5230\u5E7F\u573A \u2192",
+      "Submit Pack \u2192"
+    )}</button>
+      </div>
+    </div>
+  `;
+  }
   function renderInstalledShelf(host, workflows) {
     const { state: state2, esc: esc3 } = host;
     const plazaPacks = state2.plaza?.packs || [];
     const selectedId = state2.selectedWorkflowId && workflows.some((w2) => w2.id === state2.selectedWorkflowId) ? state2.selectedWorkflowId : workflows[0]?.id || null;
     const packCards = workflows.map((w2) => {
       const isSel = w2.id === selectedId;
-      const levelLabel = w2.runtime === "script" ? w2.source === "builtin" ? t("L2 \u811A\u672C", "L2 Official Script") : t("L2 \u811A\u672C", "L2 External Script") : t("L1 \u58F0\u660E\u5F0F", "L1 Declarative");
+      const statusMeta = w2.noApiKey ? renderKeylessBadge(w2, true) : `<span class="cf-flow-meta-txt mono">${esc3(w2.runtime === "script" ? "L2" : "L1")} \xB7 ${esc3(sourceLabel(w2.source))}</span>`;
       return `
         <div class="cf-flow-card ${isSel ? "is-active" : ""}" data-wf-select="${esc3(w2.id)}">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-            <div style="display:flex;align-items:center;gap:6px;min-width:0;">
-              <span class="cf-flow-badge mono">${esc3(w2.badge)}</span>
-              <strong style="font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc3(pickPackTitle(w2))}</strong>
+          <div class="cf-flow-card-top">
+            <div class="cf-flow-card-id">
+              <span class="cf-flow-badge mono">${esc3(w2.badge || "FLOW")}</span>
+              <strong class="cf-flow-card-title">${esc3(pickPackTitle(w2))}</strong>
             </div>
             <button
               class="cf-chip ${w2.pinned ? "is-active" : ""}"
               data-wf-pin="${esc3(w2.id)}"
               data-wf-pinned="${w2.pinned ? "1" : "0"}"
-              style="height:20px;padding:0 6px;font-size:10px;"
+              style="height:20px;padding:0 7px;font-size:10px;flex-shrink:0;"
               title="${esc3(w2.pinned ? t("\u53D6\u6D88\u9489\u9009\u5DE6\u4FA7\u680F", "Unpin from left rail") : t("\u9489\u9009\u5230\u5DE6\u4FA7\u4E3B\u8F68", "Pin to left rail"))}"
-            >${w2.pinned ? t("\u5DF2\u9489\u9009", "Unpin") : t("\u9489\u9009", "Pin to Rail")}</button>
+            >${w2.pinned ? t("\u5DF2\u9489\u9009", "Pinned") : t("\u9489\u9009", "Pin")}</button>
           </div>
-          <div style="font-size:11px;color:var(--cf-text-2);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">
-            ${esc3(resolveWorkflowDesc(w2, plazaPacks) || pickPackTitle(w2))}
-          </div>
-          <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:2px;">
-            <span class="cf-role-pill">${esc3(levelLabel)}</span>
-            <span class="cf-layer-badge mono">${esc3(sourceLabel(w2.source))}</span>
-            ${!w2.trusted ? `<span class="cf-layer-badge mono" style="color:var(--cf-amber);border-color:rgba(227,160,72,0.45);">${t("\u5F85\u4FE1\u4EFB", "Audit Required")}</span>` : ""}
-            ${!w2.valid ? `<span class="cf-layer-badge mono" style="color:var(--cf-accent);">${t("\u914D\u7F6E\u5F02\u5E38", "Invalid Config")}</span>` : ""}
+          <div class="cf-flow-card-desc">${esc3(resolveWorkflowDesc(w2, plazaPacks) || pickPackTitle(w2))}</div>
+          <div class="cf-flow-card-meta">
+            ${statusMeta}
+            ${w2.noApiKey ? `<span class="cf-flow-meta-txt mono">${esc3(sourceLabel(w2.source))}</span>` : ""}
+            ${renderCommunityBadge(w2)}
+            ${!w2.trusted ? `<span class="cf-layer-badge mono" style="color:var(--cf-amber);border-color:rgba(227,160,72,0.45);">${t("\u5F85\u5BA1\u9605", "Audit")}</span>` : ""}
+            ${!w2.valid ? `<span class="cf-layer-badge mono" style="color:var(--cf-accent);">${t("\u5F02\u5E38", "Invalid")}</span>` : ""}
           </div>
         </div>
       `;
@@ -31668,44 +32600,91 @@ container holding the app. Specify either width or maxWidth, and either height o
   function renderPlazaToolbar(host, plaza) {
     const { state: state2, esc: esc3 } = host;
     const cat = state2.plazaCategory || "all";
-    const categories = plaza.categories || [
-      { id: "all", label: t("\u5168\u90E8\u7CBE\u9009", "All Featured"), enLabel: "All Featured" }
-    ];
+    const categories = [...plaza.categories || [{ id: "all", label: "\u5168\u90E8", enLabel: "All" }]];
+    if (!categories.some((c2) => c2.id === "community")) {
+      categories.splice(1, 0, { id: "community", label: "\u793E\u533A", enLabel: "Community" });
+    }
+    const status2 = plaza.communityStatus;
+    const updated = status2?.updatedAt ? new Date(status2.updatedAt) : null;
+    const time3 = updated && Number.isFinite(updated.getTime()) ? updated.toLocaleString(isEn() ? "en" : "zh-CN") : "";
+    const message = state2.refreshingCommunity ? t("\u6B63\u5728\u8BFB\u53D6\u793E\u533A\u76EE\u5F55\u2026", "Getting community workflows\u2026") : status2?.state === "error" ? time3 ? t("\u5237\u65B0\u5931\u8D25\uFF0C\u4ECD\u663E\u793A\u4E0A\u6B21\u7F13\u5B58", "Refresh failed. Showing the cached catalog") : t("\u793E\u533A\u6682\u65F6\u4E0D\u53EF\u7528\uFF0C\u4ECD\u53EF\u4F7F\u7528\u672C\u5730\u5DE5\u4F5C\u6D41\u3002", "Community unavailable. Local workflows are still available.") : status2?.state === "fresh" ? t("\u793E\u533A\u5DF2\u66F4\u65B0", "Community updated") : status2?.state === "cached" ? t("\u793E\u533A\u7F13\u5B58", "Cached community catalog") : t("\u5237\u65B0\u540E\u53EF\u67E5\u770B GitHub \u793E\u533A\u5DE5\u4F5C\u6D41\u3002", "Refresh to see community workflows from GitHub.");
     return `
-    <div style="display:flex;flex-direction:column;gap:10px;">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-        <div class="cf-chip-row">
-          ${categories.map(
-      (c2) => `<button class="cf-chip ${cat === c2.id ? "is-active" : ""}" data-plaza-cat="${esc3(c2.id)}">${esc3(pickCatLabel(c2))}</button>`
+    <div class="cf-community-row">
+      <span id="cf-community-status" role="status" class="${status2?.state === "error" ? "cf-recipe-warn" : ""}">${esc3(message)}${!state2.refreshingCommunity && time3 ? " \xB7 " + esc3(time3) : ""}</span>
+      <button type="button" class="cf-btn cf-btn-ghost" id="btn-plaza-refresh-community" ${state2.refreshingCommunity ? "disabled" : ""}>${t("\u5237\u65B0\u793E\u533A", "Refresh community")}</button>
+    </div>
+    <div class="cf-plaza-filter-row">
+      <div class="cf-chip-row cf-plaza-cats">
+        ${categories.map(
+      (c2) => `<button class="cf-chip ${cat === c2.id ? "is-active" : ""}" data-plaza-cat="${esc3(c2.id)}">${esc3(
+        c2.id === "all" ? t("\u5168\u90E8", "All") : pickCatLabel(c2)
+      )}</button>`
     ).join("")}
-        </div>
-        <input
-          id="inp-plaza-search"
-          class="cf-input"
-          style="width:210px;height:28px;"
-          placeholder="${esc3(t("\u641C\u7D22\u5DE5\u4F5C\u6D41\u3001\u6807\u7B7E\u6216\u7528\u9014\u2026", "Search flows, tags, or use cases\u2026"))}"
-          value="${esc3(state2.plazaSearch || "")}"
-        />
       </div>
-
-      <div class="cf-path-bar">
-        <input
-          id="inp-plaza-import"
-          class="cf-input mono"
-          placeholder="${esc3(t("\u7C98\u8D34 GitHub \u76EE\u5F55/flow.json \u94FE\u63A5\uFF0C\u6216\u8F93\u5165\u672C\u673A\u5DE5\u4F5C\u6D41\u6587\u4EF6\u5939\u8DEF\u5F84\u4E00\u952E\u5BFC\u5165\u2026", "Paste GitHub folder/flow.json URL or local workflow directory path\u2026"))}"
-          value="${esc3(state2.plazaImportInput || "")}"
-        />
-        <button class="cf-btn" id="btn-plaza-import" style="height:30px;white-space:nowrap;">${t("\u5BFC\u5165\u5B89\u88C5", "Import")}</button>
-      </div>
+      <input
+        id="inp-plaza-search"
+        class="cf-input cf-plaza-search"
+        placeholder="${esc3(t("\u641C\u7D22\u5DE5\u4F5C\u6D41\u2026", "Search workflows\u2026"))}"
+        value="${esc3(state2.plazaSearch || "")}"
+      />
     </div>
   `;
   }
+  function renderPlazaCard(host, p2, spotlight = false) {
+    const { esc: esc3, icons } = host;
+    const title = pickPackTitle(p2);
+    const desc = pickPackDesc(p2);
+    const useCase = pickPackUseCase(p2);
+    const keywords = pickPackTags(p2).slice(0, 2);
+    const authorHtml = renderAuthorChip(esc3, p2);
+    const community = p2.origin === "community";
+    const digestAttr = community ? ` data-community-sha256="${esc3(p2.sha256 || "")}"` : "";
+    const canUpdate = community && p2.updateAvailable;
+    const conflict = community && p2.localConflict;
+    const statusPill = community ? renderCommunityBadge(p2) : p2.noApiKey ? renderKeylessBadge(p2, true) : p2.community ? renderCommunityBadge(p2) : p2.runtime === "script" && !p2.builtin ? `<span class="cf-plaza-quiet-pill mono">${t("L2 \u9700\u5BA1\u9605", "L2 Audit")}</span>` : "";
+    const version2 = canUpdate && p2.installedVersion ? `v${p2.installedVersion} \u2192 v${p2.version}` : `v${p2.version}`;
+    const metaParts = [authorHtml, ...community ? [`<span class="mono">${esc3(version2)}</span>`, renderKeylessBadge(p2, true)] : [], ...keywords.map((k2) => `<span>${esc3(k2)}</span>`)];
+    return `
+    <article class="cf-plaza-card ${spotlight ? "is-spotlight" : ""} ${p2.installed ? "is-installed" : ""}" ${community ? `data-community-state="${conflict ? "conflict" : canUpdate ? "update" : p2.installed ? "installed" : "available"}"` : ""} ${useCase ? `title="${esc3(useCase)}"` : ""}>
+      <div class="cf-plaza-card-head">
+        <div class="cf-plaza-card-title-wrap">
+          <span class="cf-flow-badge mono">${esc3(p2.badge || "FLOW")}</span>
+          <h4 class="cf-plaza-card-title">${esc3(title)}</h4>
+        </div>
+        ${statusPill}
+      </div>
+
+      <p class="cf-plaza-desc">${esc3(desc)}</p>
+
+      <div class="cf-plaza-meta">
+        ${metaParts.join('<span class="cf-meta-dot" aria-hidden="true">\xB7</span>')}
+      </div>
+
+      ${conflict ? `<span class="cf-recipe-warn">${t("\u672C\u5730\u5B58\u5728\u540C\u540D\u6216\u5DF2\u4FEE\u6539\u7684\u5DE5\u4F5C\u6D41\uFF0C\u5DF2\u963B\u6B62\u8986\u76D6\u3002", "A local copy has the same ID or was edited. Overwrite blocked.")}</span>` : ""}
+      <div class="cf-plaza-foot">
+        <button type="button" class="cf-plaza-src-btn" data-wf-inspect="${esc3(p2.id)}"${digestAttr}>${canUpdate ? t("\u67E5\u770B\u65B0\u7248\u6E90\u7801", "New source") : t("\u67E5\u770B\u6E90\u7801", "Source")}</button>
+        <div class="cf-plaza-foot-right">
+          ${conflict ? "" : canUpdate ? `<button type="button" class="cf-btn cf-btn-primary cf-plaza-install-btn" data-plaza-install="${esc3(p2.id)}"${digestAttr}>${t("\u5347\u7EA7", "Update")}</button>` : p2.installed ? `
+                ${p2.canUninstall ? `<button type="button" class="cf-icon-btn" data-plaza-uninstall="${esc3(p2.id)}" title="${esc3(t("\u4ECE\u672C\u673A\u5378\u8F7D", "Uninstall"))}">${icons.trash}</button>` : ""}
+                <button type="button" class="cf-btn cf-plaza-open-btn" data-plaza-open="${esc3(p2.id)}">${t("\u53BB\u8FD0\u884C \u2192", "Open \u2192")}</button>
+              ` : `<button type="button" class="cf-btn cf-btn-primary cf-plaza-install-btn" data-plaza-install="${esc3(p2.id)}"${digestAttr}>${icons.plus} ${t("\u5B89\u88C5", "Install")}</button>`}
+        </div>
+      </div>
+    </article>
+  `;
+  }
   function renderPlazaGrid(host, packs) {
-    const { state: state2, esc: esc3, icons } = host;
+    const { state: state2, esc: esc3 } = host;
     const cat = state2.plazaCategory || "all";
     const q2 = (state2.plazaSearch || "").trim().toLowerCase();
     const filtered = packs.filter((p2) => {
-      if (cat !== "all" && p2.category !== cat) return false;
+      if (cat === "community") {
+        if (p2.origin !== "community") return false;
+      } else if (cat === "keyless") {
+        if (!p2.noApiKey) return false;
+      } else if (cat !== "all" && p2.category !== cat) {
+        return false;
+      }
       if (!q2) return true;
       const hay = [
         p2.id,
@@ -31722,50 +32701,53 @@ container holding the app. Specify either width or maxWidth, and either height o
       return hay.includes(q2);
     });
     if (!filtered.length) {
-      return `<div class="cf-card" style="padding:36px;text-align:center;color:var(--cf-text-2);">${t(
-        "\u5F53\u524D\u7B5B\u9009\u6761\u4EF6\u4E0B\u6CA1\u6709\u5339\u914D\u7684\u5DE5\u4F5C\u6D41\uFF0C\u8BD5\u8BD5\u5207\u6362\u5206\u7C7B\u6216\u6E05\u7A7A\u641C\u7D22\u8BCD\u3002",
-        "No matching workflows found. Try another category or clear your search."
-      )}</div>`;
-    }
-    const cards = filtered.map((p2) => {
-      const isScript = p2.runtime === "script";
-      const safetyBadge = isScript ? p2.builtin ? `<span class="cf-layer-badge mono" style="color:var(--cf-amber);border-color:rgba(227,160,72,0.45);">${t("L2 \u5B98\u65B9\u811A\u672C", "L2 Official Script")}</span>` : `<span class="cf-layer-badge mono" style="color:var(--cf-amber);border-color:rgba(227,160,72,0.45);">${t("L2 \u811A\u672C \xB7 \u9700\u5BA1\u9605\u6388\u4FE1", "L2 External Script \xB7 Audit Required")}</span>` : `<span class="cf-role-pill">${t("L1 \u58F0\u660E\u5F0F \xB7 \u539F\u8BED\u7F16\u6392", "L1 Declarative")}</span>`;
-      const originLabel = p2.installedSource ? sourceLabel(p2.installedSource) : p2.origin === "remote" ? t("\u8FDC\u7AEF\u6CE8\u518C\u8868", "Remote Registry") : t("\u5B98\u65B9\u7CBE\u9009", "Official Curated");
-      const title = pickPackTitle(p2);
-      const subtitle = isEn() ? `${p2.author || "Official"}${p2.version ? ` \xB7 v${p2.version}` : ""} \xB7 ${originLabel}` : `${p2.name} \xB7 ${p2.author || "Official"} \xB7 ${originLabel}`;
-      const useCase = pickPackUseCase(p2);
       return `
-        <div class="cf-plaza-card ${p2.installed ? "is-installed" : ""}">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <div style="display:flex;align-items:center;gap:7px;min-width:0;">
-              <span class="cf-flow-badge mono">${esc3(p2.badge)}</span>
-              <div style="min-width:0;">
-                <div style="font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc3(title)}</div>
-                <div class="mono" style="font-size:10px;color:var(--cf-text-3);">${esc3(subtitle)}</div>
-              </div>
-            </div>
-            ${p2.featured ? `<span class="cf-layer-badge mono" style="color:var(--cf-accent-hover);border-color:rgba(232,84,50,0.4);">${t("\u9996\u53D1\u7CBE\u9009", "Featured")}</span>` : ""}
+      <div class="cf-card cf-plaza-empty">${t(
+        "\u6CA1\u6709\u5339\u914D\u7684\u5DE5\u4F5C\u6D41\uFF0C\u8BD5\u8BD5\u5207\u6362\u5206\u7C7B\u6216\u6E05\u7A7A\u641C\u7D22\u8BCD\u3002",
+        "No matching workflows found. Try another category or clear your search."
+      )}</div>
+      ${renderPlazaFooterCta(esc3)}
+    `;
+    }
+    if (cat === "all" && !q2) {
+      const keylessPacks = filtered.filter((p2) => p2.noApiKey === true);
+      const otherPacks = filtered.filter((p2) => !p2.noApiKey);
+      const sections = [];
+      if (keylessPacks.length) {
+        sections.push(`
+        <section class="cf-plaza-section">
+          <div class="cf-plaza-section-head">
+            <span class="cf-plaza-section-title">${t("\u514D Key \u5DE5\u4F5C\u6D41", "No API key required")}</span>
+            <span class="cf-plaza-section-count mono">${keylessPacks.length}</span>
           </div>
-
-          <div class="cf-plaza-desc">${esc3(pickPackDesc(p2))}</div>
-          ${useCase ? `<div class="cf-plaza-use">${esc3(useCase)}</div>` : ""}
-
-          <div class="cf-plaza-tags">
-            ${safetyBadge}
-            ${pickPackTags(p2).map((tag) => `<span class="cf-plaza-tag">${esc3(tag)}</span>`).join("")}
+          <div class="cf-plaza-grid cf-plaza-grid-spotlight">
+            ${keylessPacks.map((p2) => renderPlazaCard(host, p2, true)).join("")}
           </div>
-
-          <div class="cf-plaza-foot">
-            <button class="cf-btn" data-wf-inspect="${esc3(p2.id)}" style="height:28px;font-size:11px;">${t("\u770B\u6E90\u7801", "Inspect Source")}</button>
-            ${p2.installed ? `
-                  <button class="cf-btn cf-btn-installed" data-plaza-open="${esc3(p2.id)}" style="flex:1;height:28px;font-size:11.5px;">${t("\u5DF2\u5B89\u88C5 \xB7 \u53BB\u8FD0\u884C \u2192", "Installed \xB7 Open \u2192")}</button>
-                  ${p2.canUninstall ? `<button class="cf-icon-btn" data-plaza-uninstall="${esc3(p2.id)}" title="${esc3(t("\u4ECE\u672C\u673A\u5378\u8F7D", "Uninstall"))}">${icons.trash}</button>` : ""}
-                ` : `<button class="cf-btn cf-btn-primary" data-plaza-install="${esc3(p2.id)}" style="flex:1;height:28px;font-size:11.5px;">${icons.plus} ${t("\u4E00\u952E\u5B89\u88C5", "Install")}</button>`}
+        </section>
+      `);
+      }
+      if (otherPacks.length) {
+        sections.push(`
+        <section class="cf-plaza-section">
+          <div class="cf-plaza-section-head">
+            <span class="cf-plaza-section-title">${t("\u66F4\u591A\u5DE5\u4F5C\u6D41", "More Workflows")}</span>
+            <span class="cf-plaza-section-count mono">${otherPacks.length}</span>
           </div>
-        </div>
-      `;
-    }).join("");
-    return `<div class="cf-plaza-grid">${cards}</div>`;
+          <div class="cf-plaza-grid">
+            ${otherPacks.map((p2) => renderPlazaCard(host, p2, false)).join("")}
+          </div>
+        </section>
+      `);
+      }
+      return `<div class="cf-plaza-sections">${sections.join("")}${renderPlazaFooterCta(esc3)}</div>`;
+    }
+    const gridClass = filtered.length <= 2 ? "cf-plaza-grid cf-plaza-grid-spotlight" : "cf-plaza-grid";
+    return `
+    <div class="cf-plaza-sections">
+      <div class="${gridClass}">${filtered.map((p2) => renderPlazaCard(host, p2, cat === "keyless")).join("")}</div>
+      ${renderPlazaFooterCta(esc3)}
+    </div>
+  `;
   }
   function renderCreateDrawer(host) {
     const { state: state2, esc: esc3, icons } = host;
@@ -31813,11 +32795,11 @@ container holding the app. Specify either width or maxWidth, and either height o
   `;
   }
   function popoutSource(state2, pack) {
-    if (pack.source !== "builtin" || pack.id !== "naked-eye-3d") return null;
+    if (pack.builtinPreset !== "naked-eye-3d" && (pack.source !== "builtin" || pack.id !== "naked-eye-3d")) return null;
     const id = state2.project?.id || "";
-    if (state2.popoutDraft?.id !== id) {
+    if (state2.popoutDraft?.id !== id || state2.popoutDraft.packId !== pack.id) {
       const hasLayers = state2.project?.layers?.filter((l2) => l2.visible !== false && l2.path).length >= 2;
-      state2.popoutDraft = { id, mode: hasLayers ? "layers" : "pair" };
+      state2.popoutDraft = { id, packId: pack.id, mode: hasLayers ? "layers" : "pair" };
       const values = getDraftValues(state2, pack);
       values.imagePath = values.backgroundPath = values.foregroundPath = "";
     }
@@ -31895,7 +32877,7 @@ container holding the app. Specify either width or maxWidth, and either height o
               <span>${esc3(fLabel)}</span>
               <span class="cf-slider-val" id="val-wf-${esc3(f2.id)}">${esc3(cur)}</span>
             </div>
-            <input type="range" data-wf-slider="${esc3(f2.id)}" min="${min}" max="${max}" step="${step}" value="${esc3(cur)}" />
+            <input type="range" data-wf-slider="${esc3(f2.id)}" min="${esc3(min)}" max="${esc3(max)}" step="${esc3(step)}" value="${esc3(cur)}" />
           </div>
         `;
       }
@@ -31961,7 +32943,45 @@ container holding the app. Specify either width or maxWidth, and either height o
     )}">${t("\u4F5C\u7528\u4E8E\u5F53\u524D\u5DE5\u7A0B", "Active Project")}</span>` : `<span class="cf-layer-badge mono" title="${esc3(
       t("\u8FD0\u884C\u5C06\u81EA\u52A8\u65B0\u5EFA\u72EC\u7ACB\u5DE5\u7A0B\uFF0C\u4E0D\u4F1A\u8986\u76D6\u73B0\u6709\u7CBE\u4FEE\u56FE\u5C42", "Creates an isolated new project without modifying your current layers")
     )}">${t("\u72EC\u7ACB\u65B0\u5DE5\u7A0B", "New Project")}</span>`;
-    const extractHint = source ? renderPopoutSource(host, source, vals) : "";
+    const extractHint = (() => {
+      if (source) return renderPopoutSource(host, source, vals);
+      if ((activePack.builtinPreset || activePack.id) === "flow-storyboard-reel") {
+        const clipCount = proj?.timeline?.clips?.length || 0 || (proj?.videoClips || []).filter((c2) => !c2.isFinalRender && c2.provider !== "flow:flow-storyboard-reel").length || (proj?.layers || []).filter((l2) => l2.visible !== false && l2.path).length;
+        const audioCount = (proj?.audioTracks || []).length;
+        const text = clipCount > 0 ? t(
+          `\u5F53\u524D\u5DE5\u7A0B\u5DF2\u68C0\u6D4B\u5230 ${clipCount} \u4E2A\u53EF\u7528\u955C\u5934${audioCount ? `\u4E0E ${audioCount} \u6761\u914D\u4E50` : ""}\uFF1B\u8DEF\u5F84\u8F93\u5165\u6846\u7559\u7A7A\u5373\u53EF\u76F4\u63A5\u672C\u5730\u62FC\u63A5\uFF080 API Key\uFF09\u3002`,
+          `Detected ${clipCount} usable clip(s)${audioCount ? ` & ${audioCount} audio track(s)` : ""} in the active project \u2014 leave path fields blank to stitch locally (0 API keys).`
+        ) : t(
+          "\u53EF\u5148\u5728 Google Flow \u9762\u677F\u5BFC\u5165 2\u20136 \u6BB5\u89C6\u9891\u5230\u5F53\u524D\u5DE5\u7A0B\uFF0C\u6216\u76F4\u63A5\u5728\u4E0B\u65B9\u6BCF\u884C\u7C98\u8D34\u672C\u5730 .mp4 / .png \u8DEF\u5F84\u3002",
+          "Import 2\u20136 Google Flow clips into the active project, or paste local .mp4 / .png paths (one per line) below."
+        );
+        return `<div class="cf-flow-context-pill">${esc3(text)}</div>`;
+      }
+      if ((activePack.builtinPreset || activePack.id) === "wechat-sticker-pack") {
+        const hasImg = Boolean(
+          proj?.stickerSheetPath || proj?.sourceImagePath || proj?.latestPreviewPath || (proj?.layers || []).some((l2) => l2.visible !== false && l2.path)
+        );
+        const text = hasImg ? t(
+          "\u5F53\u524D\u5DE5\u7A0B\u5DF2\u6709\u53EF\u7528\u5E95\u56FE\uFF1B\u7559\u7A7A\u300C\u8D34\u7EB8\u62FC\u56FE\u539F\u56FE\u300D\u5C06\u76F4\u63A5\u5BF9\u5176\u62A0\u56FE\u5207\u5206\uFF0C\u4E5F\u53EF\u4E0A\u4F20\u65B0\u7684\u7EFF\u5E55/\u7EAF\u8272\u62FC\u56FE\uFF080 API Key\uFF09\u3002",
+          "Active project image detected \u2014 leave the sheet field blank to slice it directly, or upload a new green-screen/solid grid (0 API keys)."
+        ) : t(
+          "\u5148\u590D\u5236\u4E0B\u65B9 Google Flow \u63D0\u793A\u8BCD\u7528\u4F1A\u5458\u79EF\u5206\u751F\u4E00\u5F20 4\xD72 \u7EFF\u5E55\u8D34\u7EB8\u56FE\uFF0C\u5BFC\u5165\u6216\u4E0A\u4F20\u540E\u5373\u53EF 0 API Key \u672C\u5730\u5207\u56FE\u6253\u5305\u3002",
+          "Copy the Google Flow starter prompt below to generate a 4\xD72 green-screen sticker grid with Flow credits, then upload or import to slice locally."
+        );
+        return `<div class="cf-flow-context-pill">${esc3(text)}</div>`;
+      }
+      return "";
+    })();
+    const starterPrompt = isEn() ? activePack.enFlowPrompt || activePack.flowPrompt || "" : activePack.flowPrompt || activePack.enFlowPrompt || "";
+    const flowPromptBox = starterPrompt ? `
+      <div class="cf-flow-prompt-box">
+        <div class="cf-flow-prompt-head">
+          <span class="mono">${t("GOOGLE FLOW \u914D\u5957\u63D0\u793A\u8BCD \xB7 \u4F1A\u5458\u79EF\u5206\u76F4\u51FA", "STARTER GOOGLE FLOW PROMPT \xB7 USE FLOW CREDITS")}</span>
+          <button type="button" class="cf-chip" id="btn-wf-copy-prompt" style="height:22px;font-size:10.5px;">${t("\u590D\u5236\u63D0\u793A\u8BCD", "Copy Prompt")}</button>
+        </div>
+        <div class="cf-flow-prompt-body">${esc3(starterPrompt)}</div>
+      </div>
+    ` : "";
     const activeTitle = pickPackTitle(activePack);
     const runnerHeading = isEn() ? activeTitle : activePack.zhName && activePack.name && activePack.zhName !== activePack.name ? `${activePack.zhName} \xB7 ${activePack.name}` : activeTitle;
     return `
@@ -31970,23 +32990,27 @@ container holding the app. Specify either width or maxWidth, and either height o
         <div class="cf-card-head">
           <div style="min-width:0;">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span class="cf-flow-badge mono">${esc3(activePack.badge)}</span>
+              <span class="cf-flow-badge mono">${esc3(activePack.badge || "FLOW")}</span>
               <h3 class="cf-card-title">${esc3(runnerHeading)}</h3>
+              ${renderKeylessBadge(activePack)}
+              ${renderCommunityBadge(activePack)}
               ${scopePill}
             </div>
             <p class="cf-card-sub">${esc3(resolveWorkflowDesc(activePack, plazaPacks))}</p>
           </div>
-          <div style="display:flex;gap:5px;flex-shrink:0;">
+          <div class="cf-recipe-controls">
+            <button class="cf-chip" id="btn-wf-share">${t("\u5206\u4EAB", "Share")}</button>
             <button class="cf-chip" data-wf-inspect="${esc3(activePack.id)}">${t("\u770B\u6E90\u7801", "Inspect Source")}</button>
             ${activePack.source === "user" ? `<button class="cf-icon-btn" data-plaza-uninstall="${esc3(activePack.id)}" title="${esc3(t("\u5378\u8F7D\u5DE5\u4F5C\u6D41", "Delete"))}">${icons.trash}</button>` : ""}
           </div>
         </div>
 
         <div class="mono" style="font-size:10px;color:var(--cf-text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-          ${esc3(activePack.author)} \xB7 v${esc3(activePack.version)}${source ? "" : " \xB7 " + esc3(activePack.manifestPath)}
+          ${renderAuthorChip(esc3, activePack)} \xB7 v${esc3(activePack.version)}${source ? "" : " \xB7 " + esc3(activePack.manifestPath)}
         </div>
 
         ${extractHint}
+        ${flowPromptBox}
         ${trustBanner}
 
         <div style="display:flex;flex-direction:column;gap:10px;">
@@ -32036,7 +33060,9 @@ container holding the app. Specify either width or maxWidth, and either height o
                   <div class="mono" style="font-size:10.5px;color:var(--cf-text-2);display:flex;align-items:center;gap:6px;overflow:hidden;">
                     <span class="cf-role-pill">${esc3(o.kind)}</span>
                     <span style="white-space:nowrap;">${esc3(o.label)}</span>
-                    <span style="color:var(--cf-text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc3(basename2(o.path))}</span>
+                    ${o.kind === "file" && o.path ? `
+                      <input class="cf-input cf-output-path mono" readonly aria-label="${t("\u6587\u4EF6\u8DEF\u5F84", "File path")}" value="${esc3(o.path)}"/>
+                      <button type="button" class="cf-chip" data-copy-output-path>${t("\u590D\u5236\u8DEF\u5F84", "Copy path")}</button>` : `<span style="color:var(--cf-text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc3(basename2(o.path))}</span>`}
                   </div>
                 `
     ).join("")}
@@ -32060,6 +33086,19 @@ container holding the app. Specify either width or maxWidth, and either height o
       state2.selectedWorkflowId = selectedId;
     }
     const activePack = workflows.find((w2) => w2.id === selectedId) || null;
+    bindRecipeEvents(host, activePack, activePack ? getDraftValues(state2, activePack) : {});
+    document.querySelectorAll("[data-copy-output-path]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const path = btn.previousElementSibling;
+        try {
+          await navigator.clipboard.writeText(path.value);
+          toast(t("\u5DF2\u590D\u5236\u5B8C\u6574\u6587\u4EF6\u8DEF\u5F84\u3002", "Copied the full file path."), "accent");
+        } catch {
+          path.select();
+          toast(t("\u8BF7\u624B\u52A8\u590D\u5236\u5DF2\u9009\u4E2D\u7684\u8DEF\u5F84\u3002", "Copy the selected path manually."), "info");
+        }
+      });
+    });
     const runs = state2.project?.workflowRuns || [];
     const lastRun = runs.filter((r) => r.workflowId === selectedId).slice(-1)[0] || null;
     if (lastRun?.previewImagePath && !state2.imageCache.has(lastRun.previewImagePath)) {
@@ -32073,19 +33112,29 @@ container holding the app. Specify either width or maxWidth, and either height o
       });
     }
     document.getElementById("btn-flows-tab-installed")?.addEventListener("click", () => {
+      state2.recipeDraft = null;
       state2.flowsTab = "installed";
       render2();
     });
     document.getElementById("btn-flows-tab-plaza")?.addEventListener("click", () => {
+      state2.recipeDraft = null;
       state2.flowsTab = "plaza";
       render2();
     });
     function bindPlazaCardActions(scopeEl = document) {
       const runPlazaInstall = async (payload, label, openOnDone = false) => {
+        if (payload.communitySha256 !== void 0) {
+          const current = state2.plaza?.packs?.find((p2) => p2.origin === "community" && p2.id === payload.workflowId);
+          if (!current || current.localConflict || !current.sha256 || current.sha256 !== payload.communitySha256) {
+            toast(t("\u793E\u533A\u6761\u76EE\u5DF2\u66F4\u6539\u6216\u4E0E\u672C\u5730\u51B2\u7A81\uFF0C\u8BF7\u5237\u65B0\u793E\u533A\u3002", "The community item changed or conflicts with a local copy. Refresh the catalog."), "error");
+            return false;
+          }
+        }
         try {
           const res = await callTool2("studio_manage_flow_packs", { action: "install", ...payload });
           if (Array.isArray(res.workflows)) state2.workflows = res.workflows;
           if (res.plaza) state2.plaza = res.plaza;
+          if (state2.workflowInputs && res.installed?.id) delete state2.workflowInputs[res.installed.id];
           if (openOnDone && res.installed?.id) {
             state2.selectedWorkflowId = res.installed.id;
             state2.flowsTab = "installed";
@@ -32162,7 +33211,12 @@ Overwriting will replace the matching folder in ~/.craft-flow/workflows/ and rev
           if (btn.disabled) return;
           const id = btn.dataset.plazaInstall;
           btn.disabled = true;
-          const ok = await runPlazaInstall({ workflowId: id, pin: false }, id, false);
+          const communitySha256 = btn.dataset.communitySha256;
+          const ok = await runPlazaInstall({
+            workflowId: id,
+            pin: false,
+            ...communitySha256 !== void 0 && { communitySha256 }
+          }, id, false);
           if (!ok) btn.disabled = false;
         });
       });
@@ -32216,13 +33270,26 @@ Overwriting will replace the matching folder in ~/.craft-flow/workflows/ and rev
           try {
             const res = await callTool2("studio_manage_flow_packs", {
               action: "inspect_source",
-              workflowId: id
+              workflowId: id,
+              ...btn.dataset.communitySha256 !== void 0 && { communitySha256: btn.dataset.communitySha256 }
             });
             if (openSourceModal && res.source) {
               openSourceModal(res.source);
             }
           } catch (err) {
             toast(err?.message || t("\u8BFB\u53D6\u6E90\u7801\u5931\u8D25", "Failed to load source"), "error");
+          }
+        });
+      });
+      scopeEl.querySelectorAll("[data-ext-url]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const url2 = btn.dataset.extUrl || "";
+          if (!url2) return;
+          if (host.openExternalUrl) {
+            void host.openExternalUrl(url2);
+          } else {
+            window.open(url2, "_blank", "noopener,noreferrer");
           }
         });
       });
@@ -32255,6 +33322,22 @@ Overwriting will replace the matching folder in ~/.craft-flow/workflows/ and rev
         if (!composing) updatePlazaListOnly();
       });
     }
+    document.getElementById("btn-plaza-refresh-community")?.addEventListener("click", async () => {
+      if (state2.refreshingCommunity) return;
+      state2.refreshingCommunity = true;
+      render2();
+      try {
+        const res = await callTool2("studio_refresh_workflows", { community: "refresh" });
+        if (Array.isArray(res.workflows)) state2.workflows = res.workflows;
+        if (res.workflowRoots) state2.workflowRoots = res.workflowRoots;
+        if (res.plaza) state2.plaza = res.plaza;
+      } catch (err) {
+        toast(err?.message || t("\u5237\u65B0\u793E\u533A\u5931\u8D25", "Could not refresh community"), "error");
+      } finally {
+        state2.refreshingCommunity = false;
+        render2();
+      }
+    });
     document.getElementById("inp-plaza-import")?.addEventListener("input", (e) => {
       state2.plazaImportInput = e.target.value;
     });
@@ -32276,7 +33359,9 @@ Overwriting will replace the matching folder in ~/.craft-flow/workflows/ and rev
           if (Array.isArray(res.workflows)) state2.workflows = res.workflows;
           if (res.plaza) state2.plaza = res.plaza;
           state2.plazaImportInput = "";
+          state2.recipeDraft = null;
           if (res.installed?.id) {
+            if (state2.workflowInputs) delete state2.workflowInputs[res.installed.id];
             state2.selectedWorkflowId = res.installed.id;
             state2.flowsTab = "installed";
           }
@@ -32391,6 +33476,7 @@ Overwriting will replace the matching folder in ~/.craft-flow/workflows/.`
       }
     });
     document.getElementById("btn-wf-open-create")?.addEventListener("click", () => {
+      state2.recipeDraft = null;
       state2.showCreateWorkflow = !state2.showCreateWorkflow;
       render2();
     });
@@ -32447,9 +33533,19 @@ Overwriting will replace the matching folder in ~/.craft-flow/workflows/.`
         toast(err?.message || t("\u521B\u5EFA\u5DE5\u4F5C\u6D41\u5931\u8D25", "Failed to create workflow"), "error");
       }
     });
-    if (activePack && state2.flowsTab !== "plaza") {
+    if (activePack && !state2.recipeDraft && state2.flowsTab !== "plaza") {
       const vals = getDraftValues(state2, activePack);
       const source = popoutSource(state2, activePack);
+      document.getElementById("btn-wf-copy-prompt")?.addEventListener("click", async () => {
+        const promptText = isEn() ? activePack.enFlowPrompt || activePack.flowPrompt || "" : activePack.flowPrompt || activePack.enFlowPrompt || "";
+        if (!promptText) return;
+        try {
+          await navigator.clipboard.writeText(promptText);
+          toast(t("\u5DF2\u590D\u5236 Google Flow \u63A8\u8350\u63D0\u793A\u8BCD\uFF01", "Copied Google Flow starter prompt!"), "accent");
+        } catch {
+          toast(t("\u590D\u5236\u5931\u8D25\uFF0C\u8BF7\u624B\u52A8\u9009\u4E2D\u4E0A\u65B9\u63D0\u793A\u8BCD\u590D\u5236\u3002", "Copy failed \u2014 select the prompt text manually."), "error");
+        }
+      });
       document.querySelectorAll("[data-pop-source]").forEach((el) => {
         el.onclick = () => {
           if (!source || el.dataset.popSource === source.mode) return;
@@ -37036,6 +38132,28 @@ ${t("\u8BF7\u57FA\u4E8E\u6211\u5728 Craft Flow \u91CC\u9009\u4E2D\u7684\u5F53\u5
         };
         renderModal();
         bindModalEvents();
+      },
+      openExternalUrl: async (rawUrl) => {
+        const trimmed = String(rawUrl || "").trim();
+        if (!/^https:\/\//i.test(trimmed)) return;
+        try {
+          if (mcpApp && typeof mcpApp.openLink === "function") {
+            const res = await mcpApp.openLink({ url: trimmed });
+            if (!res?.isError) return;
+          }
+        } catch {
+        }
+        try {
+          const opened = window.open(trimmed, "_blank", "noopener,noreferrer");
+          if (opened) return;
+        } catch {
+        }
+        try {
+          await navigator.clipboard.writeText(trimmed);
+          showToast(t("\u5DF2\u590D\u5236\u94FE\u63A5\uFF0C\u8BF7\u5728\u6D4F\u89C8\u5668\u4E2D\u6253\u5F00\u3002", "Link copied \u2014 open it in your browser."), "info");
+        } catch {
+          showToast(trimmed, "info");
+        }
       },
       icons: ICONS
     };

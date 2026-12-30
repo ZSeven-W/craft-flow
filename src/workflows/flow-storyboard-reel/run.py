@@ -3,7 +3,7 @@
 Craft Flow Official Zero-API-Key Flow Pack (Level 2): Flow Storyboard Reel
 Stitches multiple Google Flow video clips & still images into a polished MP4 reel with
 Obsidian Atelier title/end slates, Pillow-rendered lower-third editorial captions (zero
-FFmpeg drawtext dependency, 100% CJK + Latin cross-platform), smooth crossfade or
+FFmpeg drawtext dependency, CJK with a matching local font), smooth crossfade or
 dip-to-black transitions, BGM ducking & -14 LUFS loudness mastering, keyframe contact
 sheet, and ready-to-paste chapter timestamps.
 """
@@ -15,7 +15,12 @@ import os
 import shutil
 import subprocess
 import tempfile
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+try:
+    from PIL import Image, ImageDraw, ImageFont, ImageOps
+    from PIL.Image import Resampling
+except ImportError:
+    raise SystemExit("此工作流需要 Pillow >= 9.1。请为 Craft Flow 使用的 Python 3 安装或升级 Pillow，再重试。")
 
 
 VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
@@ -33,7 +38,7 @@ MAX_CLIPS = 12
 
 
 def find_bin(env_key: str, name: str) -> str:
-    env_val = os.environ.get(env_key, "").strip()
+    env_val = clean_path(os.environ.get(env_key, ""))
     if env_val and os.path.isfile(env_val) and os.access(env_val, os.X_OK):
         return env_val
     found = shutil.which(name)
@@ -43,40 +48,56 @@ def find_bin(env_key: str, name: str) -> str:
         cand = os.path.join(d, name)
         if os.path.isfile(cand) and os.access(cand, os.X_OK):
             return cand
-    raise RuntimeError(f"未检测到本机 {name}，请安装 FFmpeg（macOS: brew install ffmpeg）后重试。")
-
-
-def load_font(size: int, bold: bool = True):
-    candidates = (
-        [
-            "/System/Library/Fonts/PingFang.ttc",
-            "/System/Library/Fonts/Hiragino Sans GB.ttc",
-            "/System/Library/Fonts/STHeiti Medium.ttc",
-            "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
-            "C:/Windows/Fonts/msyhbd.ttc",
-            "C:/Windows/Fonts/msyh.ttc",
-            "C:/Windows/Fonts/segoeuib.ttf",
-            "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
-            "/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-        ]
-        if bold
-        else [
-            "/System/Library/Fonts/PingFang.ttc",
-            "/System/Library/Fonts/Hiragino Sans GB.ttc",
-            "/System/Library/Fonts/Helvetica.ttc",
-            "C:/Windows/Fonts/msyh.ttc",
-            "C:/Windows/Fonts/segoeui.ttf",
-            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        ]
+    raise RuntimeError(
+        f"未检测到 {name}。请安装包含 ffmpeg 和 ffprobe 的 FFmpeg，将程序目录添加到 PATH，"
+        f"或设置 {env_key} 指向 {name} 可执行文件后重试。"
     )
+
+
+def load_font(size: int, bold: bool = True, text: str = ""):
+    # Each pack is also usable on its own, without the installed plugin's resources.
+    win_fonts = os.path.join(os.environ.get("SystemRoot") or os.environ.get("WINDIR") or "C:/Windows", "Fonts")
+    weights = ("Bold", "Regular") if bold else ("Regular", "Bold")
+    candidates = [
+        "/System/Library/Fonts/PingFang.ttc",
+        "/System/Library/Fonts/Hiragino Sans GB.ttc",
+        "/System/Library/Fonts/STHeiti Medium.ttc",
+        os.path.join(win_fonts, "msyhbd.ttc" if bold else "msyh.ttc"),
+        os.path.join(win_fonts, "msyh.ttc"),
+        os.path.join(win_fonts, "simsun.ttc"),
+    ]
+    for directory in ("/usr/share/fonts/opentype/noto", "/usr/share/fonts/noto-cjk",
+                      "/usr/share/fonts/truetype/noto", "/usr/share/fonts/noto",
+                      os.path.expanduser("~/.local/share/fonts"), win_fonts):
+        candidates.extend(os.path.join(directory, f"NotoSansCJK-{weight}.ttc") for weight in weights)
+    candidates.extend([
+        "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+        "/System/Library/Fonts/Supplemental/Arial Bold.ttf" if bold else "/System/Library/Fonts/Helvetica.ttc",
+        os.path.join(win_fonts, "segoeuib.ttf" if bold else "segoeui.ttf"),
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans.ttf",
+    ])
+    needs_cjk = any("\u3000" <= ch <= "\u9fff" or "\uac00" <= ch <= "\ud7af" for ch in text)
+    # Fontconfig can locate distro-specific fonts outside the standard directories.
+    if needs_cjk and shutil.which("fc-match"):
+        try:
+            match = subprocess.run(["fc-match", "-f", "%{file}", ":lang=zh-cn"], timeout=3,
+                                   capture_output=True, encoding="utf-8", errors="replace")
+            if match.returncode == 0:
+                candidates.append(match.stdout.strip())
+        except (OSError, subprocess.TimeoutExpired):
+            pass
     for fp in candidates:
-        if os.path.exists(fp):
+        if os.path.isfile(fp):
             try:
-                return ImageFont.truetype(fp, size)
-            except Exception:
-                pass
+                font = ImageFont.truetype(fp, size)
+                if needs_cjk and bytes(font.getmask("中")) == bytes(font.getmask("\uffff")):
+                    continue
+                return font
+            except OSError:
+                continue
+    if needs_cjk:
+        raise RuntimeError("未找到可用的中文字体。请安装微软雅黑或 Noto Sans CJK（Ubuntu: fonts-noto-cjk，Arch: noto-fonts-cjk），或改用英文。")
     return ImageFont.load_default()
 
 
@@ -92,7 +113,11 @@ def clean_path(raw: str) -> str:
 
 
 def run_cmd(cmd: list, timeout: int = 180):
-    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=timeout)
+    try:
+        proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              encoding="utf-8", errors="replace", timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"{os.path.basename(cmd[0])} 处理超时（{timeout} 秒）。请缩短素材后重试。")
     if proc.returncode != 0:
         tail = (proc.stderr or proc.stdout or "").strip()[-900:]
         raise RuntimeError(f"FFmpeg 命令失败 ({os.path.basename(cmd[0])}): {tail}")
@@ -124,13 +149,17 @@ def probe_media(ffprobe: str, path: str) -> dict:
 
 def resolve_clips(ctx: dict) -> list:
     inputs = ctx.get("inputs") or {}
-    raw_lines = str(inputs.get("clipPaths") or "").splitlines()
+    raw = inputs.get("clipPaths")
+    if raw is not None and not isinstance(raw, str):
+        raise RuntimeError("请填写本地分镜素材路径，每行一个。")
+    raw_lines = (raw or "").splitlines()
     clips = []
-    seen = set()
 
-    def push(path_str: str):
+    def push(path_str: str, row: int = 0):
         p = clean_path(path_str)
         if not p or not os.path.isfile(p):
+            if row:
+                raise RuntimeError(f"第 {row} 行分镜素材不存在：{path_str.strip()}。请检查路径，或留空使用当前工程。")
             return
         ext = os.path.splitext(p)[1].lower()
         if ext in VIDEO_EXTS:
@@ -138,27 +167,29 @@ def resolve_clips(ctx: dict) -> list:
         elif ext in IMAGE_EXTS:
             kind = "image"
         else:
+            if row:
+                raise RuntimeError(f"第 {row} 行分镜格式不支持：{os.path.basename(p)}。请使用视频或图片。")
             return
-        if p in seen:
-            return
-        seen.add(p)
         clips.append({"path": p, "kind": kind, "name": os.path.basename(p)})
 
-    for line in raw_lines:
-        push(line)
+    # Repeated lines are intentional shots, each with its own caption.
+    for row, line in enumerate(raw_lines, start=1):
+        if line.strip():
+            push(line, row)
 
     if not clips:
         proj = ctx.get("project") or {}
-        rendered = clean_path(((proj.get("timeline") or {}).get("renderedPath")) or "")
+        rendered = {clean_path((proj.get("timeline") or {}).get("renderedPath"))}
+        rendered.update(clean_path(c.get("path")) for c in proj.get("videoClips") or []
+                        if c.get("isFinalRender") or c.get("provider") == "flow:flow-storyboard-reel")
         for c in (proj.get("timeline") or {}).get("clips") or []:
             p = clean_path(c.get("path") or "")
-            if p and p != rendered:
+            if p and p not in rendered:
                 push(p)
         if not clips:
             for c in proj.get("videoClips") or []:
-                if c.get("isFinalRender") or c.get("provider") == "flow:flow-storyboard-reel":
-                    continue
-                push(c.get("path") or "")
+                if clean_path(c.get("path")) not in rendered:
+                    push(c.get("path") or "")
         if not clips:
             for l in proj.get("layers") or []:
                 if l.get("visible", True) and l.get("path"):
@@ -170,13 +201,18 @@ def resolve_clips(ctx: dict) -> list:
         raise RuntimeError(
             "未找到可用的分镜视频或图片素材。请在输入框粘贴 1–12 个本地 .mp4 / .png / .jpg 路径（每行一个），或先将 Google Flow 视频导入当前工程。"
         )
-    return clips[:MAX_CLIPS]
+    if len(clips) > MAX_CLIPS:
+        raise RuntimeError(f"共 {len(clips)} 段分镜，一次最多处理 {MAX_CLIPS} 段。请在输入框指定所需素材，每行一个路径。")
+    return clips
 
 
 def resolve_bgm(ctx: dict) -> str:
     inputs = ctx.get("inputs") or {}
-    explicit = clean_path(inputs.get("bgmPath") or "")
-    if explicit:
+    raw = inputs.get("bgmPath")
+    if raw is not None and not isinstance(raw, str):
+        raise RuntimeError("请填写本地背景音乐路径。")
+    explicit = clean_path(raw)
+    if raw and raw.strip():
         if not os.path.isfile(explicit):
             raise RuntimeError(f"指定的背景音乐文件不存在：{explicit}")
         ext = os.path.splitext(explicit)[1].lower()
@@ -196,35 +232,30 @@ def wrap_text(draw: ImageDraw.ImageDraw, text: str, font, max_width: int, max_li
     text = text.strip()
     if not text:
         return []
+
+    def fits(line):
+        box = draw.textbbox((0, 0), line, font=font)
+        return box[2] - box[0] <= max_width
+
     lines = []
     cur = ""
     for ch in text:
-        if ch == "\n":
-            if cur:
-                lines.append(cur)
-                cur = ""
+        if ch != "\n" and (not cur or fits(cur + ch)):
+            cur += ch
             continue
-        test = cur + ch
-        bb = draw.textbbox((0, 0), test, font=font)
-        if (bb[2] - bb[0]) <= max_width or not cur:
-            cur = test
-        else:
+        if cur.strip():
             lines.append(cur.rstrip())
-            cur = ch.lstrip()
-            if len(lines) >= max_lines - 1:
-                break
-    if cur:
+        cur = ch.lstrip()
+        if len(lines) == max_lines:
+            # Use both lines before truncating. Older Pillow bitmap fonts only support Latin-1.
+            ellipsis = "…" if isinstance(font, ImageFont.FreeTypeFont) else "..."
+            last = lines[-1]
+            while last and not fits(last + ellipsis):
+                last = last[:-1]
+            lines[-1] = last.rstrip() + ellipsis
+            return lines
+    if cur.strip():
         lines.append(cur.rstrip())
-    # Ellipsize last line if overflowed
-    if len(lines) > max_lines:
-        lines = lines[:max_lines]
-    last = lines[-1]
-    while len(last) > 2:
-        bb = draw.textbbox((0, 0), last, font=font)
-        if (bb[2] - bb[0]) <= max_width:
-            break
-        last = last[:-2] + "…"
-    lines[-1] = last
     return lines
 
 
@@ -240,8 +271,8 @@ def render_slate_png(w: int, h: int, title: str, subtitle: str, out_path: str, i
     short_side = min(w, h)
     title_sz = max(32, int(short_side * (0.062 if not is_end else 0.048)))
     sub_sz = max(18, int(short_side * 0.028))
-    f_title = load_font(title_sz, bold=True)
-    f_sub = load_font(sub_sz, bold=False)
+    f_title = load_font(title_sz, bold=True, text=title)
+    f_sub = load_font(sub_sz, bold=False, text=subtitle)
 
     max_tw = int(w * 0.78)
     t_lines = wrap_text(draw, title, f_title, max_tw, max_lines=2)
@@ -290,7 +321,7 @@ def render_caption_overlay_png(w: int, h: int, index_num: int, text: str, out_pa
     short_side = min(w, h)
     font_sz = max(20, int(short_side * 0.033))
     badge_sz = max(14, int(short_side * 0.021))
-    f_cap = load_font(font_sz, bold=True)
+    f_cap = load_font(font_sz, bold=True, text=text)
     f_idx = load_font(badge_sz, bold=True)
 
     margin_x = max(36, int(w * 0.045))
@@ -417,7 +448,7 @@ def prepare_still_frame(src_path: str, target_w: int, target_h: int, out_path: s
     os_h = int(round(target_h * 1.12))
     with Image.open(src_path) as raw:
         im = ImageOps.exif_transpose(raw).convert("RGB")
-    fitted = ImageOps.fit(im, (os_w, os_h), method=Image.Resampling.LANCZOS)
+    fitted = ImageOps.fit(im, (os_w, os_h), method=Resampling.LANCZOS)
     fitted.save(out_path, format="PNG")
 
 
@@ -560,7 +591,7 @@ def encode_video_segment(
     )
     cmd = [ffmpeg, "-y", "-v", "error", "-i", src_path]
     next_in = 1
-    audio_map = "0:a"
+    audio_map = "0:a:0"
     if not use_real_audio:
         cmd.extend(["-f", "lavfi", "-t", f"{dur:.3f}", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"])
         audio_map = f"{next_in}:a"
@@ -575,7 +606,11 @@ def encode_video_segment(
         )
         cmd.extend(["-filter_complex", fc, "-map", "[vout]", "-map", audio_map])
     else:
-        cmd.extend(["-vf", scale_vf, "-map", "0:v", "-map", audio_map])
+        cmd.extend(["-vf", scale_vf, "-map", "0:v:0", "-map", audio_map])
+
+    # Some phone exports carry a shorter sound track. Do not trim their last frames.
+    if use_real_audio:
+        cmd.extend(["-af", "apad"])
 
     cmd.extend(
         [
@@ -628,7 +663,7 @@ def stitch_segments(
         acc = acc + s["duration"] - eff_trans
     total_dur = max(0.5, acc)
 
-    cmd = [ffmpeg, "-y", "-v", "error"]
+    cmd = [ffmpeg, "-y", "-v", "error", "-filter_complex_threads", "1"]
     for s in segments:
         cmd.extend(["-i", s["path"]])
 
@@ -843,7 +878,7 @@ def render_contact_sheet(
             thumbs.append((ts, Image.open(frame_p).convert("RGB")))
 
     if not thumbs:
-        return
+        raise RuntimeError("无法从成片提取预览帧，请检查视频素材及 FFmpeg 的 JPEG 支持。")
 
     tw = 420
     src_w, src_h = thumbs[0][1].size
@@ -877,7 +912,7 @@ def render_contact_sheet(
         c = idx % cols
         x = margin + c * (tw + gap)
         y = header_h + r * (th + 28 + gap)
-        fitted = ImageOps.fit(frame, (tw, th), method=Image.Resampling.LANCZOS)
+        fitted = ImageOps.fit(frame, (tw, th), method=Resampling.LANCZOS)
         sheet.paste(fitted, (x, y))
         draw.rectangle((x, y, x + tw - 1, y + th - 1), outline=(52, 56, 68), width=1)
         # Timestamp badge
@@ -890,6 +925,11 @@ def render_contact_sheet(
         fill=(112, 110, 106),
     )
     sheet.save(out_jpg, format="JPEG", quality=92, optimize=True)
+
+
+def input_number(inputs: dict, name: str, fallback: float) -> float:
+    value = inputs.get(name)
+    return fallback if value is None or not str(value).strip() else float(value)
 
 
 def main():
@@ -915,13 +955,13 @@ def main():
     transition = str(inputs.get("transition") or "crossfade").strip().lower()
     if transition not in ("crossfade", "dip-black", "cut"):
         transition = "crossfade"
-    trans_sec = max(0.2, min(0.8, float(inputs.get("transitionSec", 0.35))))
-    still_dur = max(2.0, min(6.0, float(inputs.get("stillDurationSec", 3.5))))
+    trans_sec = max(0.2, min(0.8, input_number(inputs, "transitionSec", 0.35)))
+    still_dur = max(2.0, min(6.0, input_number(inputs, "stillDurationSec", 3.5)))
     opening_title = str(inputs.get("openingTitle") or "").strip()
     opening_sub = str(inputs.get("openingSubtitle") or "").strip()
     end_card = str(inputs.get("endCardText") or "").strip()
-    keep_audio = bool(inputs.get("keepClipAudio", True))
-    bgm_vol = max(0.1, min(1.0, float(inputs.get("bgmVolume", 0.35))))
+    keep_audio = str(inputs.get("keepClipAudio", True)).strip().lower() in ("true", "1", "yes", "on")
+    bgm_vol = max(0.1, min(1.0, input_number(inputs, "bgmVolume", 0.35)))
 
     captions = [ln.strip() for ln in str(inputs.get("captionsText") or "").splitlines()]
     clips = resolve_clips(ctx)
@@ -1021,4 +1061,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, RuntimeError, ValueError, Image.DecompressionBombError) as exc:
+        raise SystemExit(str(exc))

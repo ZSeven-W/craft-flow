@@ -87,10 +87,12 @@ import {
 } from "./engines/workflows.mjs";
 import {
   inspectFlowPackSource,
+  inspectCommunityFlowPack,
   installFlowPack,
   loadPlazaCatalog,
   uninstallFlowPack,
 } from "./engines/plaza.mjs";
+import { previewRecipe, saveRecipe, portableSettings } from "./engines/flow-recipes.mjs";
 import { createFlowStudio } from "./engines/flow-studio.mjs";
 import { resultMonitor, trackMusic, trackOriginal } from "./engines/flow-background.mjs";
 import { createUpdater } from "./engines/plugin-update.mjs";
@@ -3052,6 +3054,7 @@ function buildWorkflowPrimitives() {
         (latest) => {
           if (!latest.timeline) latest.timeline = { clips: [] };
           latest.timeline.renderedPath = rendered.outPath;
+          latest.timeline.renderSize = { width: rendered.width, height: rendered.height };
         },
         { setActive: false }
       );
@@ -3748,6 +3751,8 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
             enum: ["browse_plaza", "install", "uninstall", "inspect_source", "pin", "unpin", "untrust"],
           },
           workflowId: { type: "string" },
+          community: { type: "string", enum: ["refresh", "cache"], description: "Explicitly refresh the public community catalog when browsing. Defaults to cache only." },
+          communitySha256: { type: "string", pattern: "^[a-f0-9]{64}$", description: "Use the exact digest returned with a community card to inspect or install it." },
           sourceUrl: { type: "string", description: "Optional HTTPS GitHub tree/blob/raw URL for action='install'." },
           localDir: { type: "string", description: "Optional local directory containing flow.json for action='install'." },
           remoteRegistryUrl: { type: "string", description: "Optional HTTPS remote registry.json URL for action='browse_plaza' or 'install'." },
@@ -3979,7 +3984,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
       name: "studio_refresh_workflows",
       title: "UI Refresh Flow Packs",
       description: "App-only Flow Pack discovery reload.",
-      inputSchema: { type: "object", properties: {} },
+      inputSchema: { type: "object", properties: { community: { type: "string", enum: ["refresh", "cache"] } } },
       _meta: { ui: { visibility: ["app"] } },
     },
     {
@@ -4090,7 +4095,7 @@ function requiresWritableHardlinkStorage(name, args) {
   }
   if (name === "manage_flow_packs" || name === "studio_manage_flow_packs") {
     const act = String(args?.action || "list").toLowerCase();
-    return !["list", "inspect_source", "browse_plaza"].includes(act);
+    return !["list", "inspect_source", "browse_plaza", "recipe_preview"].includes(act);
   }
   return true;
 }
@@ -5637,6 +5642,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
           (latest) => {
             if (!latest.timeline) latest.timeline = { clips: [] };
             latest.timeline.renderedPath = rendered.outPath;
+            latest.timeline.renderSize = { width: rendered.width, height: rendered.height };
           },
           { setActive: false }
         );
@@ -5795,7 +5801,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
     // 22. list_workflows / studio_refresh_workflows
     if (name === "list_workflows" || name === "studio_refresh_workflows") {
       const discovered = discoverFlowPacks(DATA_DIR, process.cwd());
-      const plaza = await loadPlazaCatalog(DATA_DIR, { cwd: process.cwd() });
+      const plaza = await loadPlazaCatalog(DATA_DIR, { cwd: process.cwd(), signal,
+        community: name === "studio_refresh_workflows" && args.community === "refresh" ? "refresh" : "cache" });
       const lines = [
         `Craft Flow 开放工作流（已安装 ${discovered.workflows.length} 个 / 广场收录 ${plaza.packs.length} 个）：`,
         ...discovered.workflows.map(
@@ -5848,7 +5855,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
       }
 
       // A local pair never enters the paid single-image pre-step or mutates an existing project.
-      const popout = pack.source === "builtin" && pack.id === "naked-eye-3d";
+      const popout = (pack.source === "builtin" ? pack.id : pack.builtinPreset) === "naked-eye-3d";
       const pair = popout && (args.inputs?.backgroundPath || args.inputs?.foregroundPath);
       let localLayers;
       if (pair) {
@@ -6013,6 +6020,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
         workflowId: pack.id,
         workflowName: pack.zhName,
         status: "completed",
+        packSha256: pack.packSha256,
+        recipeInputs: portableSettings(pack, prepared.inputs),
         summary: runResult.summary,
         previewImagePath: runResult.previewImagePath,
         videoPath: runResult.videoPath,
@@ -6030,6 +6039,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
 
           // Record raw generated clips in videoClips/timeline, but NEVER re-append a final timeline.render MP4 back into timeline.clips!
           if (runResult.videoPath && fs.existsSync(runResult.videoPath)) {
+            const isReel = (pack.source === "builtin" ? pack.id : pack.builtinPreset) === "flow-storyboard-reel";
+            if (isReel) {
+              latest.timeline ||= { clips: [] };
+              latest.timeline.renderedPath = runResult.videoPath;
+            }
             const isRenderedFinal = Boolean(
               (lastVideoStep && lastVideoStep.action === "timeline.render" && lastVideoStep.videoPath === runResult.videoPath) ||
                 latest.timeline?.renderedPath === runResult.videoPath
@@ -6166,6 +6180,29 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
       const action = args.action;
       const isAppCall = name === "studio_manage_flow_packs";
 
+      if (action === "recipe_preview" || action === "recipe_save") {
+        if (!isAppCall) throw new Error("请在 Craft Flow 侧栏预览和保存分享内容。");
+        const packs = discoverFlowPacks(DATA_DIR).workflows;
+        if (action === "recipe_preview") {
+          let project;
+          if (args.from === "project" || args.from === "run") {
+            const projectId = args.projectId ?? loadIndex({ strict: true }).activeProjectId;
+            project = loadProject(projectId, { strict: true });
+            if (!project || project.id !== projectId) throw new Error("请先打开要提取的工程。");
+          }
+          const recipe = previewRecipe(args, { project, packs });
+          return { content: [{ type: "text", text: recipe.name }], structuredContent: { recipe } };
+        }
+        const created = saveRecipe(args, { packs, dataDir: DATA_DIR });
+        const discovered = discoverFlowPacks(DATA_DIR);
+        return { content: [{ type: "text", text: "已另存为新工作流，尚未运行。" }],
+          structuredContent: { created, workflows: discovered.workflows, workflowRoots: discovered.roots,
+            plaza: await loadPlazaCatalog(DATA_DIR) } };
+      }
+
+      if (args.communitySha256 !== undefined && (typeof args.communitySha256 !== "string" ||
+          !/^[a-f0-9]{64}$/.test(args.communitySha256))) throw new Error("请重新同步社区目录，核对工作流摘要。");
+
       if (action === "trust" && !isAppCall) {
         return {
           isError: true,
@@ -6181,6 +6218,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
       if (action === "browse_plaza") {
         const plaza = await loadPlazaCatalog(DATA_DIR, {
           remoteUrl: args.remoteRegistryUrl || "",
+          community: args.community === "refresh" ? "refresh" : "cache", signal,
           cwd: process.cwd(),
         });
         const lines = [
@@ -6199,12 +6237,15 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
             : {
                 registryName: plaza.registryName,
                 remoteError: plaza.remoteError,
+                communityStatus: plaza.communityStatus,
                 packs: plaza.packs.map((p) => ({
                   id: p.id,
                   zhName: p.zhName,
                   category: p.category,
                   runtime: p.runtime,
                   origin: p.origin,
+                  ...(p.origin === "community" ? { sha256: p.sha256, version: p.version, author: p.author,
+                    localConflict: p.localConflict, updateAvailable: p.updateAvailable } : {}),
                   installed: p.installed,
                   installedSource: p.installedSource,
                 })),
@@ -6214,9 +6255,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
 
       if (action === "inspect_source") {
         if (!args.workflowId) return { isError: true, content: [{ type: "text", text: "缺少 workflowId。" }] };
-        const source = inspectFlowPackSource(DATA_DIR, args.workflowId, process.cwd(), {
-          fullText: args.fullText === true,
-        });
+        const source = args.communitySha256
+          ? await inspectCommunityFlowPack(DATA_DIR, args.workflowId, { communitySha256: args.communitySha256, signal })
+          : inspectFlowPackSource(DATA_DIR, args.workflowId, process.cwd(), { fullText: args.fullText === true });
         return {
           content: [
             {
@@ -6238,6 +6279,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
             sourceUrl: args.sourceUrl || "",
             localDir: args.localDir || "",
             remoteRegistryUrl: args.remoteRegistryUrl || "",
+            communitySha256: args.communitySha256, signal,
             expectedId: typeof args.expectedId === "string" ? args.expectedId.trim() : "",
             overwrite: args.overwrite === true,
             expectedPrevSha: typeof args.expectedPrevSha === "string" ? args.expectedPrevSha.trim() : "",

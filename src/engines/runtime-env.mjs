@@ -364,6 +364,12 @@ export function buildMinimalScriptEnv(extra = {}) {
     LC_ALL: process.env.LC_ALL || process.env.LANG || "en_US.UTF-8",
     PYTHONIOENCODING: "utf-8",
   };
+  if (process.platform === "win32") {
+    for (const key of ["SystemRoot", "WINDIR", "USERPROFILE", "TEMP", "TMP"]) {
+      if (process.env[key]) env[key] = process.env[key];
+    }
+    env.PYTHONUTF8 = "1";
+  }
   if (process.env.USER) env.USER = process.env.USER;
   if (h.ffmpegPath) env.CRAFT_FLOW_FFMPEG = h.ffmpegPath;
   if (h.ffprobePath) env.CRAFT_FLOW_FFPROBE = h.ffprobePath;

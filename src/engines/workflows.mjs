@@ -236,6 +236,8 @@ export function loadWorkflowState(dataDir, { strict = false } = {}) {
         parsed.trustedScripts && typeof parsed.trustedScripts === "object" && !Array.isArray(parsed.trustedScripts)
           ? parsed.trustedScripts
           : {},
+      ...(parsed.communityInstalls && typeof parsed.communityInstalls === "object" && !Array.isArray(parsed.communityInstalls)
+        ? { communityInstalls: parsed.communityInstalls } : {}),
       stateRev: Number.isInteger(parsed.stateRev) ? parsed.stateRev : 0,
     };
   } catch (err) {
@@ -822,6 +824,22 @@ export function validateStepList(steps, label = "steps") {
   return null;
 }
 
+export const PRESET_BASES = Object.freeze(["naked-eye-3d", "flow-storyboard-reel", "wechat-sticker-pack"]);
+
+// This only identifies matching bundled behaviour. It never grants script trust.
+function verifiedPreset(raw, entrySha256) {
+  if (!entrySha256 || !PRESET_BASES.includes(raw.builtinPreset)) return {};
+  try {
+    const root = path.join(getBuiltinWorkflowsDir(), raw.builtinPreset);
+    const base = JSON.parse(fs.readFileSync(path.join(root, "flow.json"), "utf8"));
+    const digest = crypto.createHash("sha256").update(fs.readFileSync(path.join(root, "run.py"))).digest("hex");
+    if (digest === entrySha256 && JSON.stringify(base.preSteps || []) === JSON.stringify(raw.preSteps || [])) {
+      return { builtinPreset: raw.builtinPreset };
+    }
+  } catch {}
+  return {};
+}
+
 function scanRoot(rootDir, source, wfState) {
   const out = [];
   if (!rootDir || !fs.existsSync(rootDir) || !fs.statSync(rootDir).isDirectory()) return out;
@@ -988,6 +1006,7 @@ function scanRoot(rootDir, source, wfState) {
         entry,
         entryPath,
         entrySha256,
+        ...verifiedPreset(raw, entrySha256),
         packSha256,
         fileCount,
         hasBinaryFiles,
@@ -1248,6 +1267,10 @@ function runSubprocessScript(entryPath, contextPath, { timeoutMs = 240_000, sign
         if (err) {
           if (err.name === "AbortError" || signal?.aborted) {
             reject(new Error("工作流脚本已被取消。"));
+            return;
+          }
+          if (ext === ".py" && err.code === "ENOENT") {
+            reject(new Error("未找到 Python 3，请安装 Python 3 或通过 CRAFT_FLOW_PYTHON 指定解释器路径。"));
             return;
           }
           const tail = String(stderr || err.message || "").trim().slice(-1200);
@@ -2002,6 +2025,8 @@ export async function executeFlowPack({
       summary: typeof scriptRes.summary === "string" && scriptRes.summary.trim() ? scriptRes.summary.slice(0, 2000) : `工作流「${pack.zhName}」执行完成。`,
       previewImagePath: safePreviewPath || lastPreviewImage || null,
       videoPath: safeVideoPath || lastVideoPath || null,
+      ...(safeVideoPath && Number.isFinite(scriptRes.durationSec) && scriptRes.durationSec > 0
+        ? { durationSec: scriptRes.durationSec } : {}),
       outputs: finalOutputs,
       executedSteps,
       nextModule: typeof scriptRes.nextModule === "string" && scriptRes.nextModule.trim() ? scriptRes.nextModule.trim() : pack.nextModule || "flows",
@@ -2047,6 +2072,7 @@ export function scaffoldFlowPack({
   preSteps,
   entry = "run.py",
   scriptCode,
+  recipeMeta,
   nextModule,
   dataDir,
   pin = true,
@@ -2098,14 +2124,18 @@ export function scaffoldFlowPack({
     name: name?.trim() || slug,
     zhName: zhName?.trim() || name?.trim() || slug,
     badge: String(badge || "FLOW").slice(0, 6).toUpperCase(),
-    category: "custom",
-    author: "User / Agent Created",
+    category: recipeMeta?.category || "custom",
+    author: recipeMeta?.author || "User / Agent Created",
+    ...(recipeMeta?.enDescription ? { enDescription: recipeMeta.enDescription } : {}),
+    ...(recipeMeta?.noApiKey === true ? { noApiKey: true } : {}),
+    ...(recipeMeta?.builtinPreset && PRESET_BASES.includes(recipeMeta.builtinPreset) ?
+      { builtinPreset: recipeMeta.builtinPreset } : {}),
     version: "1.0.0",
     description: description?.trim() || "通过 Craft Flow 开放工作流生态创建的自定义创意流水线。",
     runtime: rt,
     projectScope: projectScope === "active" ? "active" : "new",
     inputs:
-      Array.isArray(inputs) && inputs.length > 0
+      Array.isArray(inputs) && (inputs.length > 0 || recipeMeta)
         ? inputs
         : [
             {

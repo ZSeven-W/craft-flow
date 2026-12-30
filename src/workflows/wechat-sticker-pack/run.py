@@ -15,8 +15,15 @@ import io
 import json
 import math
 import os
+import shutil
+import subprocess
 import zipfile
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
+
+try:
+    from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
+    from PIL.Image import Resampling
+except ImportError:
+    raise SystemExit("此工作流需要 Pillow >= 9.1。请为 Craft Flow 使用的 Python 3 安装或升级 Pillow，再重试。")
 
 
 MAX_IMAGE_PIXELS = 25_000_000
@@ -54,40 +61,76 @@ GRID_SPECS = {
 }
 
 
-def load_font(size: int):
+def load_font(size: int, text: str = ""):
+    # Each pack is also usable on its own, without the installed plugin's resources.
+    win_fonts = os.path.join(os.environ.get("SystemRoot") or os.environ.get("WINDIR") or "C:/Windows", "Fonts")
+    weights = ("Bold", "Regular")
     candidates = [
         "/System/Library/Fonts/PingFang.ttc",
         "/System/Library/Fonts/Hiragino Sans GB.ttc",
         "/System/Library/Fonts/STHeiti Medium.ttc",
-        "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
-        "C:/Windows/Fonts/msyh.ttc",
-        "C:/Windows/Fonts/msyhbd.ttc",
-        "C:/Windows/Fonts/segoeui.ttf",
-        "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
-        "/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        os.path.join(win_fonts, "msyhbd.ttc"),
+        os.path.join(win_fonts, "msyh.ttc"),
+        os.path.join(win_fonts, "simsun.ttc"),
     ]
+    for directory in ("/usr/share/fonts/opentype/noto", "/usr/share/fonts/noto-cjk",
+                      "/usr/share/fonts/truetype/noto", "/usr/share/fonts/noto",
+                      os.path.expanduser("~/.local/share/fonts"), win_fonts):
+        candidates.extend(os.path.join(directory, f"NotoSansCJK-{weight}.ttc") for weight in weights)
+    candidates.extend([
+        "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+        "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+        os.path.join(win_fonts, "segoeui.ttf"),
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans.ttf",
+    ])
+    needs_cjk = any("\u3000" <= ch <= "\u9fff" or "\uac00" <= ch <= "\ud7af" for ch in text)
+    # Fontconfig can locate distro-specific fonts outside the standard directories.
+    if needs_cjk and shutil.which("fc-match"):
+        try:
+            match = subprocess.run(["fc-match", "-f", "%{file}", ":lang=zh-cn"], timeout=3,
+                                   capture_output=True, encoding="utf-8", errors="replace")
+            if match.returncode == 0:
+                candidates.append(match.stdout.strip())
+        except (OSError, subprocess.TimeoutExpired):
+            pass
     for fp in candidates:
-        if os.path.exists(fp):
+        if os.path.isfile(fp):
             try:
-                return ImageFont.truetype(fp, size)
-            except Exception:
-                pass
+                font = ImageFont.truetype(fp, size)
+                if needs_cjk and bytes(font.getmask("中")) == bytes(font.getmask("\uffff")):
+                    continue
+                return font
+            except OSError:
+                continue
+    if needs_cjk:
+        raise RuntimeError("未找到可用的中文字体。请安装微软雅黑或 Noto Sans CJK（Ubuntu: fonts-noto-cjk，Arch: noto-fonts-cjk），或改用英文。")
     return ImageFont.load_default()
 
 
 def expand_path(raw: str) -> str:
     if not raw or not isinstance(raw, str):
         return ""
-    return os.path.abspath(os.path.expanduser(raw.strip()))
+    value = raw.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in ('"', "'"):
+        value = value[1:-1].strip()
+    return os.path.abspath(os.path.expanduser(value)) if value else ""
 
 
 def resolve_source_image(ctx: dict) -> str:
     inputs = ctx.get("inputs") or {}
-    explicit = expand_path(inputs.get("sheetPath") or "")
-    if explicit and os.path.isfile(explicit):
+    raw = inputs.get("sheetPath")
+    if raw is not None and not isinstance(raw, str):
+        raise RuntimeError("请填写本地贴纸拼图路径。")
+    explicit = expand_path(raw)
+    if raw and raw.strip():
+        if not os.path.isfile(explicit):
+            raise RuntimeError(f"指定的贴纸拼图原图不存在：{raw.strip()}。请检查路径，或留空使用当前工程的图片。")
         return explicit
     proj = ctx.get("project") or {}
+    # A prior QA sheet or reel contact sheet is not a new sticker source.
+    previews = {expand_path(run.get("previewImagePath")) for run in proj.get("workflowRuns") or []
+                if run.get("workflowId") in ("wechat-sticker-pack", "flow-storyboard-reel")}
     candidates = [
         proj.get("stickerSheetPath"),
         proj.get("sourceImagePath"),
@@ -99,7 +142,7 @@ def resolve_source_image(ctx: dict) -> str:
         candidates.append(layers[0].get("path"))
     for c in candidates:
         p = expand_path(c or "")
-        if p and os.path.isfile(p):
+        if p and p not in previews and os.path.isfile(p):
             return p
     raise RuntimeError(
         "未找到可用的贴纸拼图原图。请上传/填写 sheetPath，或先将 Google Flow 生成的贴纸拼图导入当前工程。"
@@ -117,7 +160,7 @@ def sample_corner_colors(rgb: Image.Image) -> list:
     ]
     samples = []
     for box in coords:
-        crop = rgb.crop(box).resize((1, 1), Image.Resampling.BILINEAR)
+        crop = rgb.crop(box).resize((1, 1), Resampling.BILINEAR)
         samples.append(crop.getpixel((0, 0)))
     return samples
 
@@ -146,7 +189,7 @@ def detect_bg_mode(rgba: Image.Image, requested: str) -> str:
     w, h = rgba.size
     alpha = rgba.getchannel("A")
     # Fast downscaled check for native alpha transparency
-    small_a = alpha.resize((min(256, w), min(256, h)), Image.Resampling.BILINEAR)
+    small_a = alpha.resize((min(256, w), min(256, h)), Resampling.BILINEAR)
     a_bytes = small_a.tobytes()
     total = len(a_bytes)
     trans_ratio = sum(1 for v in a_bytes if v < 24) / max(1, total)
@@ -175,7 +218,7 @@ def exterior_flood_mask(candidate_bg_l: Image.Image, threshold: int = 128, max_s
     scale = min(1.0, max_side / float(max(w, h)))
     pw = max(16, int(round(w * scale)))
     ph = max(16, int(round(h * scale)))
-    small = candidate_bg_l.resize((pw, ph), Image.Resampling.BILINEAR)
+    small = candidate_bg_l.resize((pw, ph), Resampling.BILINEAR)
     raw = small.tobytes()
     visited = bytearray(pw * ph)
     q = deque()
@@ -220,7 +263,7 @@ def exterior_flood_mask(candidate_bg_l: Image.Image, threshold: int = 128, max_s
     mask = Image.frombytes("L", (pw, ph), mask_bytes)
     # Dilate slightly so the full-resolution anti-aliased boundary lies completely inside exterior_mask
     mask = mask.filter(ImageFilter.MaxFilter(5))
-    return mask.resize((w, h), Image.Resampling.BILINEAR)
+    return mask.resize((w, h), Resampling.BILINEAR)
 
 
 def remove_background_green(rgba: Image.Image) -> Image.Image:
@@ -280,8 +323,8 @@ def find_grid_cuts(alpha: Image.Image, cols: int, rows: int) -> tuple:
     w, h = alpha.size
     fg = alpha.point(lambda v: 255 if v >= 24 else 0)
     # Fast column and row projections via 1px resize
-    col_energy = list(fg.resize((w, 1), Image.Resampling.BOX).tobytes())
-    row_energy = list(fg.resize((1, h), Image.Resampling.BOX).tobytes())
+    col_energy = list(fg.resize((w, 1), Resampling.BOX).tobytes())
+    row_energy = list(fg.resize((1, h), Resampling.BOX).tobytes())
 
     def pick_cuts(energy: list, length: int, count: int) -> list:
         cuts = [0]
@@ -343,7 +386,7 @@ def slice_by_connected_components(rgba: Image.Image, max_side: int = 440) -> lis
     scale = min(1.0, max_side / float(max(w, h)))
     pw = max(32, int(round(w * scale)))
     ph = max(32, int(round(h * scale)))
-    small_a = rgba.getchannel("A").resize((pw, ph), Image.Resampling.BOX)
+    small_a = rgba.getchannel("A").resize((pw, ph), Resampling.BOX)
     bin_mask = small_a.point(lambda v: 255 if v >= 20 else 0)
     # Gently bridge small 2-3px detached sparkles/text strokes without merging distinct stickers
     bridged = bin_mask.filter(ImageFilter.MaxFilter(5))
@@ -444,8 +487,8 @@ def auto_slice_boxes(rgba: Image.Image, layout: str) -> tuple:
     # Fallback: score common grid layouts by lowest gutter energy
     alpha = rgba.getchannel("A")
     fg = alpha.point(lambda v: 255 if v >= 24 else 0)
-    col_e = list(fg.resize((w, 1), Image.Resampling.BOX).tobytes())
-    row_e = list(fg.resize((1, h), Image.Resampling.BOX).tobytes())
+    col_e = list(fg.resize((w, 1), Resampling.BOX).tobytes())
+    row_e = list(fg.resize((1, h), Resampling.BOX).tobytes())
     best_name = "4x2"
     best_score = float("inf")
     for name, (cols, rows) in GRID_SPECS.items():
@@ -465,12 +508,12 @@ def auto_slice_boxes(rgba: Image.Image, layout: str) -> tuple:
     if boxes:
         return boxes, f"auto-grid ({best_name})"
     tight = trim_alpha_bbox(rgba, threshold=16)
-    return ([tight] if tight else [(0, 0, w, h)]), "single"
+    return ([tight] if tight else []), "single"
 
 
 def resize_rgba_premultiplied(img: Image.Image, size: tuple) -> Image.Image:
     """Premultiplied RGBa LANCZOS resize prevents dark fringe halos along transparent borders."""
-    return img.convert("RGBa").resize(size, Image.Resampling.LANCZOS).convert("RGBA")
+    return img.convert("RGBa").resize(size, Resampling.LANCZOS).convert("RGBA")
 
 
 def add_diecut_outline(canvas: Image.Image, outline_px: int) -> Image.Image:
@@ -578,7 +621,7 @@ def render_preview_sheet(
     # Top warm vermilion accent rule
     draw.rectangle((0, 0, total_w, 4), fill=(232, 84, 50, 255))
 
-    f_title = load_font(26)
+    f_title = load_font(26, text=title)
     f_sub = load_font(14)
     f_meta = load_font(13)
     f_small = load_font(11)
@@ -797,6 +840,11 @@ document.querySelectorAll('#swatches button').forEach(btn => {{
         f.write(doc)
 
 
+def input_number(inputs: dict, name: str, fallback: float) -> float:
+    value = inputs.get(name)
+    return fallback if value is None or not str(value).strip() else float(value)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--context", required=True)
@@ -815,17 +863,18 @@ def main():
     preset = PRESETS.get(preset_key, PRESETS["wechat"])
     requested_bg = str(inputs.get("bgMode") or "auto").strip().lower()
     requested_layout = str(inputs.get("layout") or "auto").strip().lower()
-    outline_px = max(0, min(10, int(round(float(inputs.get("outlinePx", 4))))))
-    padding_pct = max(4, min(18, int(round(float(inputs.get("paddingPct", 8))))))
+    outline_px = max(0, min(10, int(round(input_number(inputs, "outlinePx", 4)))))
+    padding_pct = max(4, min(18, int(round(input_number(inputs, "paddingPct", 8)))))
     pack_title = str(inputs.get("packTitle") or "").strip()
 
     src_path = resolve_source_image(ctx)
-    Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS * 2
     with Image.open(src_path) as raw_im:
+        w, h = raw_im.size
+        if w * h > MAX_IMAGE_PIXELS:
+            raise RuntimeError(f"图片像素过大（{w}×{h}），超过 25MP 安全上限。")
+        if min(w, h) < 12:
+            raise RuntimeError("贴纸拼图尺寸过小，无法切分。请换用更清晰的原图。")
         img = ImageOps.exif_transpose(raw_im).convert("RGBA")
-    w, h = img.size
-    if w * h > MAX_IMAGE_PIXELS:
-        raise RuntimeError(f"图片像素过大（{w}×{h}），超过 25MP 安全上限。")
 
     bg_mode = detect_bg_mode(img, requested_bg)
     if bg_mode == "green-screen":
@@ -858,7 +907,7 @@ def main():
             flags.append("edge_touch")
         if quantized:
             flags.append("palette_optimized")
-        compliant = size_kb <= max_kb
+        compliant = size_kb <= max_kb and "edge_touch" not in flags
         rec = {
             "index": idx,
             "file": f"stickers/{fname}",
@@ -937,7 +986,7 @@ def main():
         {"kind": "file", "label": "合规清单 manifest.json", "path": manifest_path},
         *outputs,
     ]
-    for rec in sticker_records[:16]:
+    for rec in sticker_records:
         final_outputs.append(
             {"kind": "image", "label": f"贴纸 #{rec['index']:02d} ({rec['sizeKb']:.0f}KB)", "path": rec["path"]}
         )
@@ -958,4 +1007,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, RuntimeError, ValueError, Image.DecompressionBombError) as exc:
+        raise SystemExit(str(exc))

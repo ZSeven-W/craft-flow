@@ -251,7 +251,7 @@ For Lyria 4, start from a text prompt alone or add at most one of these inputs.
 
 ### Open Workflow Ecosystem ("Flow Packs" — Extensible & Agent-Authorable)
 - `list_workflows`: Discover built-in Flow Packs (`naked-eye-3d`, `x-article-cover`,
-  `sticker-to-reel`) plus user (`~/.craft-flow/workflows/<slug>/`) and workspace
+  `sticker-to-reel`, `wechat-sticker-pack`, `flow-storyboard-reel`) plus user (`~/.craft-flow/workflows/<slug>/`) and workspace
   (`<cwd>/.craft-flow/workflows/<slug>/`) extensions.
 - `run_flow_pack`: Execute any Flow Pack (`workflowId`, `inputs`, optional
   `projectId`). Passing an explicit `projectId` targets that project directly;
@@ -284,6 +284,17 @@ For Lyria 4, start from a text prompt alone or add at most one of these inputs.
   pack files & whole-directory SHA-256 tree digest (`inspect_source`, with
   `fullText: true` for large >48 KB files), uninstall (`uninstall`), pin/unpin
   (`pin`/`unpin`), or revoke script trust (`untrust`).
+
+  To fetch the public catalog, use `{action:"browse_plaza",community:"refresh"}`.
+  Pass both `workflowId` and `communitySha256` (the returned card's `sha256`)
+  for community inspection or installation. A cached listing works offline.
+  If the local copy conflicts or needs an update, leave it intact and open
+  the Plaza for the user. Never substitute a URL to get around a conflict.
+- **Share a workflow**. Open Workflows → Save as workflow. Users can review
+  the steps and costs, save a fresh copy, or share JSON. In Plaza → Import,
+  preview a shared JSON file or text before saving. These are UI actions.
+  Import does not run a pack or authorize a script. A preset depends on the
+  exact bundled script version. Keep personal media and credentials private.
 
 ## Guardrails & Operational Best Practices
 1. **UI-Only Trust Gate for External Level 2 Scripts**: Agents **cannot** approve

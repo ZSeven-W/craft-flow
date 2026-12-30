@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -109,7 +109,7 @@ test("Plaza catalog exposes keyless filter, noApiKey metadata, starter flowPromp
 test("wechat-sticker-pack slices chroma-green 4x2 (preserving interior green) and solid-white 2x2 sheets locally", {
   skip: !health.pythonPath || !health.pillowSupported,
 }, async (t) => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cf-sticker-pack-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cf-sticker 原图 -"));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const dataDir = path.join(tmp, "data");
   const projId = "proj_sticker_qa";
@@ -159,12 +159,12 @@ im2.save(w_out)
   const run1 = await executeFlowPack({
     pack,
     rawInputs: {
-      sheetPath: greenSheet,
+      sheetPath: `"${greenSheet}"`,
       platformPreset: "wechat",
       bgMode: "auto",
       layout: "auto",
-      outlinePx: 4,
-      paddingPct: 8,
+      outlinePx: null,
+      paddingPct: "",
       packTitle: "QA Green 4x2",
     },
     dataDir,
@@ -177,6 +177,11 @@ im2.save(w_out)
   assert.equal(manifest1.bgMode, "green-screen");
   assert.equal(manifest1.stickerCount, 8);
   assert.equal(manifest1.allCompliant, true);
+  assert.equal(manifest1.outlinePx, 4);
+  assert.equal(manifest1.paddingPct, 8);
+  assert.deepEqual(run1.outputs.filter((o) => o.kind === "file").map((o) => path.basename(o.path)),
+    ["sticker-pack.zip", "qa-board.html", "manifest.json"]);
+  assert.ok(run1.outputs.every((o) => fs.statSync(o.path).size > 0));
   assert.ok(fs.existsSync(path.join(outDir1, "cover_240x240.png")));
   assert.ok(fs.existsSync(path.join(outDir1, "tray_icon_50x50.png")));
   assert.ok(fs.existsSync(path.join(outDir1, "sticker-pack.zip")));
@@ -189,8 +194,14 @@ im2.save(w_out)
     [
       "-c",
       `
-import json, sys
+import json, sys, zipfile
 from PIL import Image
+with zipfile.ZipFile(sys.argv[3]) as archive:
+    assert archive.testzip() is None
+    manifest = json.loads(archive.read("manifest.json"))
+    assert set(archive.namelist()) == {"manifest.json", "cover_240x240.png", "tray_icon_50x50.png",
+                                     *(record["file"] for record in manifest["stickers"])}
+    assert all("path" not in record for record in manifest["stickers"])
 st3 = Image.open(sys.argv[1]).convert("RGBA")
 tray = Image.open(sys.argv[2]).convert("RGBA")
 print(json.dumps({
@@ -202,6 +213,7 @@ print(json.dumps({
 `,
       path.join(outDir1, "stickers", "03.png"),
       path.join(outDir1, "tray_icon_50x50.png"),
+      path.join(outDir1, "sticker-pack.zip"),
     ],
     { encoding: "utf8" }
   );
@@ -231,12 +243,18 @@ print(json.dumps({
   assert.equal(manifest2.bgMode, "solid-corner");
   assert.equal(manifest2.stickerCount, 4);
   assert.equal(manifest2.stickers[0].width, 512);
+  t.diagnostic(`WeChat ZIP ${fs.statSync(path.join(outDir1, "sticker-pack.zip")).size} bytes · ${run1.outputs.length} verified outputs`);
+  await assert.rejects(executeFlowPack({
+    pack, dataDir, primitives: {},
+    project: { id: projId, sourceImagePath: greenSheet },
+    rawInputs: { sheetPath: path.join(tmp, "missing sheet.png") },
+  }), /missing sheet\.png/);
 });
 
 test("flow-storyboard-reel stitches video + still + BGM with captions, slates, -14 LUFS audio, contact sheet & chapters", {
-  skip: !health.pythonPath || !health.pillowSupported || !health.ffmpegPath,
+  skip: !health.pythonPath || !health.pillowSupported || !health.ffmpegPath || !health.ffprobePath,
 }, async (t) => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cf-reel-pack-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cf-reel 分镜 -"));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const dataDir = path.join(tmp, "data");
   const projId = "proj_reel_qa";
@@ -246,7 +264,8 @@ test("flow-storyboard-reel stitches video + still + BGM with captions, slates, -
   const stillPng = path.join(tmp, "shot2.png");
   const bgmWav = path.join(tmp, "bgm.wav");
 
-  // Synthesize a 2s 1280x720 test MP4 with tone, a crisp still PNG, and a 5s WAV BGM
+  // Deliberately shorter audio must not truncate the 2s clip, even with captions.
+  // A silent final segment and looped background music exercise both audio paths.
   execFileSync(health.ffmpegPath, [
     "-y",
     "-v",
@@ -254,11 +273,11 @@ test("flow-storyboard-reel stitches video + still + BGM with captions, slates, -
     "-f",
     "lavfi",
     "-i",
-    "color=c=#182030:s=1280x720:r=30:d=2",
+    "color=c=#182030:s=320x180:r=30:d=2",
     "-f",
     "lavfi",
     "-i",
-    "sine=frequency=440:duration=2",
+    "sine=frequency=440:duration=0.4",
     "-c:v",
     "libx264",
     "-pix_fmt",
@@ -296,17 +315,17 @@ im.save(sys.argv[1])`,
   const runRes = await executeFlowPack({
     pack,
     rawInputs: {
-      clipPaths: `${clipMp4}\n${stillPng}`,
-      bgmPath: bgmWav,
+      clipPaths: `"${clipMp4}"\r\n'${stillPng}'`,
+      bgmPath: `"${bgmWav}"`,
       aspect: "16:9",
       transition: "crossfade",
-      transitionSec: 0.35,
+      transitionSec: "",
       stillDurationSec: 2.0,
       openingTitle: "CRAFT FLOW QA",
       openingSubtitle: "Zero API Key Local Mastering",
       captionsText: "Shot 01 · Video Clip\nShot 02 · Ken Burns Still",
       endCardText: "github.com/ZSeven-W/craft-flow",
-      keepClipAudio: true,
+      keepClipAudio: "true",
       bgmVolume: 0.3,
     },
     dataDir,
@@ -321,6 +340,17 @@ im.save(sys.argv[1])`,
   assert.match(chapters, /^0:00 Intro · CRAFT FLOW QA/m);
   assert.match(chapters, /Shot 01 · Shot 01 · Video Clip/m);
   assert.match(chapters, /Outro · github\.com\/ZSeven-W\/craft-flow/m);
+
+  assert.deepEqual(runRes.outputs.map((o) => path.basename(o.path)), ["reel.mp4", "contact_sheet.jpg", "chapters.txt"]);
+  const metadata = JSON.parse(execFileSync(health.ffprobePath, [
+    "-v", "error", "-show_entries", "format=duration:stream=codec_type,width,height", "-of", "json", runRes.videoPath,
+  ], { encoding: "utf8" }));
+  const duration = Number(metadata.format.duration);
+  assert.ok(duration > 6.55 && duration < 7.05, `Expected ~6.75s including full clip, got ${duration}`);
+  assert.ok(Math.abs(runRes.durationSec - duration) < 0.01, "Script duration must reach the host timeline");
+  assert.ok(metadata.streams.some((s) => s.codec_type === "audio"));
+  assert.ok(metadata.streams.some((s) => s.codec_type === "video" && s.width === 1280 && s.height === 720));
+  t.diagnostic(`Reel ${duration}s · ${fs.statSync(runRes.videoPath).size} bytes · ${runRes.outputs.length} verified outputs`);
 
   // Full decode integrity verification via FFmpeg
   execFileSync(health.ffmpegPath, ["-v", "error", "-i", runRes.videoPath, "-f", "null", "-"]);
@@ -342,4 +372,92 @@ test("Release file allowlist ships both keyless built-in Flow Packs", {
     assert.ok(list.includes(rel), `Missing from release allowlist: ${rel}`);
     assert.ok(fs.existsSync(path.join(ROOT, rel)), `Built dist file missing: ${rel}`);
   }
+});
+
+const sourceScripts = ["wechat-sticker-pack", "flow-storyboard-reel"]
+  .map((id) => path.join(ROOT, "src", "workflows", id, "run.py"));
+
+test("Both standalone packs explain a missing Pillow dependency", { skip: !health.pythonPath }, () => {
+  for (const entry of sourceScripts) {
+    const result = spawnSync(health.pythonPath, ["-I", "-S", "-X", "utf8", entry, "--help"], {
+      encoding: "utf8",
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /Pillow >= 9\.1/);
+    assert.doesNotMatch(result.stderr, /Traceback/);
+  }
+});
+
+test("Pack scripts handle nonstandard Windows fonts, Linux fontconfig, missing dependencies and non-UTF-8 diagnostics", {
+  skip: !health.pythonPath || !health.pillowSupported,
+}, () => {
+  execFileSync(health.pythonPath, ["-B", "-c", String.raw`
+import os, runpy, subprocess, sys
+from unittest.mock import Mock, patch
+for script in sys.argv[1:]:
+    mod = runpy.run_path(script)
+    font = Mock()
+    font.getmask.side_effect = lambda text: text.encode("utf-8")
+    win = os.path.join("D:/Example Root", "Fonts", "msyh.ttc")
+    linux = "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc"
+    custom = "/usr/share/fonts/Custom CJK/Example.ttf"
+    match = subprocess.CompletedProcess([], 0, stdout=custom)
+    for target in (win, linux, custom):
+        with patch.dict(os.environ, {"SystemRoot":"D:/Example Root"}), \
+             patch("shutil.which", return_value="fc-match"), \
+             patch("subprocess.run", return_value=match), \
+             patch("os.path.isfile", side_effect=lambda fp: fp == target), \
+             patch.object(mod["ImageFont"], "truetype", return_value=font) as load:
+            assert mod["load_font"](18, text="分镜") is font
+            load.assert_called_once_with(target, 18)
+    with patch("os.path.isfile", return_value=False), patch("shutil.which", return_value=None):
+        try:
+            mod["load_font"](18, text="分镜")
+            raise AssertionError("Missing CJK font must not render tofu")
+        except RuntimeError as exc:
+            assert "Noto Sans CJK" in str(exc)
+        if "find_bin" in mod:
+            try:
+                mod["find_bin"]("CRAFT_FLOW_FFPROBE", "ffprobe")
+                raise AssertionError("Missing ffprobe should be actionable")
+            except RuntimeError as exc:
+                assert "CRAFT_FLOW_FFPROBE" in str(exc)
+# Even a broken diagnostic byte must not mask the real result.
+text = mod["run_cmd"]([sys.executable, "-c", "import sys;sys.stdout.buffer.write('分镜'.encode()+bytes([255]))"])
+assert text == "分镜\ufffd"
+`, ...sourceScripts]);
+});
+
+test("Pack scripts keep duplicate shots, exclude prior renders and reject partial explicit input", {
+  skip: !health.pythonPath || !health.pillowSupported,
+}, () => {
+  execFileSync(health.pythonPath, ["-B", "-c", String.raw`
+import os, runpy, sys
+from unittest.mock import Mock, patch
+sticker, reel = [runpy.run_path(path) for path in sys.argv[1:]]
+a, b = [os.path.abspath(p) for p in ("第 1 镜.png", "old reel.mp4")]
+proj = {
+    "timeline": {"clips": [{"path": a}, {"path": b}, {"path": a}]},
+    "videoClips": [{"path": b, "provider": "flow:flow-storyboard-reel"}],
+    "latestPreviewPath": b, "layers": [{"path": a}],
+    "workflowRuns": [{"workflowId": "wechat-sticker-pack", "previewImagePath": b}],
+}
+with patch("os.path.isfile", side_effect=lambda p: p in (a, b)):
+    assert sticker["resolve_source_image"]({"project": proj}) == a
+    for inputs in ({}, {"clipPaths": a + "\n" + a}):
+        shots = reel["resolve_clips"]({"inputs": inputs, "project": proj})
+        assert [c["path"] for c in shots] == [a, a]
+    for text, reason in [("missing.png", "1"), (a + "\nmissing.png", "2"), ("\n".join([a] * 13), "12")]:
+        try:
+            reel["resolve_clips"]({"inputs": {"clipPaths": text}, "project": proj})
+            raise AssertionError("Do not silently replace or discard explicit input")
+        except RuntimeError as exc:
+            assert reason in str(exc)
+draw = Mock()
+draw.textbbox.side_effect = lambda pos, text, font: (0, 0, len(text), 1)
+assert reel["wrap_text"](draw, "一二三四五六七八", None, 4) == ["一二三四", "五六七八"]
+assert reel["wrap_text"](draw, "123456789", None, 4) == ["1234", "5..."]
+blank = sticker["Image"].new("RGBA", (96, 96))
+assert not sticker["auto_slice_boxes"](blank, "auto")[0]
+`, ...sourceScripts]);
 });

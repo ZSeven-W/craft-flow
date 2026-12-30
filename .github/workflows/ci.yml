@@ -43,6 +43,9 @@ jobs:
           test -f dist/app.html
           test -f dist/server.cjs
 
+      - name: Validate bundled workflow packs
+        run: npm run validate:packs
+
       - name: Run unit tests
         run: npm test
 

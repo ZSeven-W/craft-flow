@@ -9,7 +9,7 @@
     "build:windows": "npm run build && node scripts/build-windows.mjs",
     "package:windows": "node scripts/package-windows.mjs",
     "test": "node --test tests/*.test.mjs",
-    "test:ui": "python3 scripts/verify-flow-accounts.py && python3 scripts/verify-flow-first-run.py && python3 scripts/verify-flow-queue.py",
+    "test:ui": "python3 scripts/verify-flow-accounts.py && python3 scripts/verify-flow-first-run.py && python3 scripts/verify-flow-queue.py && python3 scripts/verify-workflow-sharing.py",
     "validate:packs": "node scripts/validate-flow-pack.mjs --all",
     "package:mac": "bash scripts/package-membership.sh",
     "package:linux": "node scripts/package-linux.mjs",

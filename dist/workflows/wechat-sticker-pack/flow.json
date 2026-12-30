@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "id": "wechat-sticker-pack",
+  "name": "WeChat Sticker Slicer",
+  "zhName": "微信表情包 · 合规切图打包",
+  "badge": "PACK",
+  "category": "social",
+  "author": "Craft Flow Official",
+  "authorUrl": "https://github.com/ZSeven-W/craft-flow",
+  "version": "1.0.0",
+  "noApiKey": true,
+  "description": "免 API Key 本地流水线：把 Google Flow 会员积分生成的一张多格角色贴纸图，自动绿幕/纯色抠图去绿边、智能切分、加贴纸白边、按微信 240×240（含 50×50 图标与封面）/ Telegram / Discord 规格打包 ZIP，并生成多底色透明边缘质检图与离线验收页。",
+  "enDescription": "Zero-API-key local pipeline: turn any multi-sticker character sheet generated with Google Flow credits into clean, spill-free RGBA cutouts with auto grid/island slicing, optional die-cut white outline, platform-compliant WeChat (240×240 + 50×50 tray + cover) / Telegram / Discord ZIP export, and a multi-backdrop QA board.",
+  "flowPrompt": "在纯色绿幕（#00FF00）背景上生成一套 4×2 共 8 个同一角色的可爱表情包贴纸网格，角色造型与画风完全一致，包含：开心比心、震惊、摸鱼喝咖啡、加油、委屈、点赞、晚安、无语。每个表情之间留出清晰绿幕间距、不互相重叠、无水印无网格线、主体边缘干净锐利、白色粗描边贴纸风。",
+  "enFlowPrompt": "A clean 4x2 grid of 8 expressive character stickers of the exact same cute mascot on a flat uniform chroma-key green (#00FF00) background: happy heart, shocked, sipping coffee, cheering, pouting, thumbs up, goodnight, speechless. Wide spacing between each sticker, zero overlap, no grid borders or watermarks, crisp die-cut white outline, consistent art style.",
+  "runtime": "script",
+  "projectScope": "active",
+  "entry": "run.py",
+  "inputs": [
+    {
+      "id": "sheetPath",
+      "label": "贴纸拼图原图（留空自动取当前工程最新图片）",
+      "enLabel": "Sticker sheet image (leave blank to reuse current project image)",
+      "type": "image",
+      "required": false,
+      "placeholder": "上传或粘贴本地 PNG / JPG / WebP 贴纸网格图路径",
+      "enPlaceholder": "Upload or paste a local PNG / JPG / WebP sticker sheet path"
+    },
+    {
+      "id": "platformPreset",
+      "label": "目标平台规格",
+      "enLabel": "Target Platform Spec",
+      "type": "select",
+      "default": "wechat",
+      "options": [
+        { "value": "wechat", "label": "微信表情开放平台（240×240 ≤500KB + 封面 + 50×50 图标）", "enLabel": "WeChat Stickers (240×240 ≤500KB + Cover + 50×50 Tray)" },
+        { "value": "telegram", "label": "Telegram 贴纸包（512×512 PNG ≤512KB）", "enLabel": "Telegram Stickers (512×512 PNG ≤512KB)" },
+        { "value": "discord", "label": "Discord 贴纸包（320×320 PNG ≤512KB）", "enLabel": "Discord Stickers (320×320 PNG ≤512KB)" }
+      ]
+    },
+    {
+      "id": "bgMode",
+      "label": "抠图与背景识别模式",
+      "enLabel": "Background Removal Mode",
+      "type": "select",
+      "default": "auto",
+      "options": [
+        { "value": "auto", "label": "自动识别（优先原生透明 → 绿幕去绿边 → 四角纯色漫水）", "enLabel": "Auto Detect (Native Alpha → Green Screen → Solid Corner Flood)" },
+        { "value": "green-screen", "label": "绿幕色键抠图（#00FF00 强力去绿边，保护角色内部绿色）", "enLabel": "Chroma Green Screen (#00FF00 + Despill, Preserves Interior)" },
+        { "value": "solid-corner", "label": "纯色底外部漫水抠图（白底/浅色底，保留眼睛高光）", "enLabel": "Solid Backdrop Exterior Flood-Fill (Preserves White Eyes)" },
+        { "value": "alpha", "label": "保留原图透明通道（仅智能切分与规格打包）", "enLabel": "Keep Existing Alpha (Slice & Package Only)" }
+      ]
+    },
+    {
+      "id": "layout",
+      "label": "切分排布方式",
+      "enLabel": "Grid / Slice Layout",
+      "type": "select",
+      "default": "auto",
+      "options": [
+        { "value": "auto", "label": "自动识别网格 / 独立岛屿（推荐）", "enLabel": "Auto Detect Islands / Grid (Recommended)" },
+        { "value": "4x2", "label": "4 列 × 2 行（8 枚常用套图）", "enLabel": "4 × 2 Grid (8 Stickers)" },
+        { "value": "3x2", "label": "3 列 × 2 行（6 枚套图）", "enLabel": "3 × 2 Grid (6 Stickers)" },
+        { "value": "4x4", "label": "4 列 × 4 行（16 枚微信完整套）", "enLabel": "4 × 4 Grid (16 Stickers)" },
+        { "value": "3x3", "label": "3 列 × 3 行（9 枚套图）", "enLabel": "3 × 3 Grid (9 Stickers)" },
+        { "value": "2x2", "label": "2 列 × 2 行（4 枚套图）", "enLabel": "2 × 2 Grid (4 Stickers)" },
+        { "value": "connected", "label": "自由轮廓自动孤岛切分（不规则排版）", "enLabel": "Freeform Connected Components" }
+      ]
+    },
+    {
+      "id": "outlinePx",
+      "label": "贴纸模切白边粗细 (px，0 为关闭)",
+      "enLabel": "Die-Cut White Outline (px, 0 to disable)",
+      "type": "number",
+      "min": 0,
+      "max": 10,
+      "step": 1,
+      "default": 4
+    },
+    {
+      "id": "paddingPct",
+      "label": "画布安全留白比例 (%)",
+      "enLabel": "Safe Frame Padding (%)",
+      "type": "number",
+      "min": 4,
+      "max": 18,
+      "step": 1,
+      "default": 8
+    },
+    {
+      "id": "packTitle",
+      "label": "表情包合集标题（用于质检图与预览页）",
+      "enLabel": "Sticker Pack Title (for QA Sheet & HTML Board)",
+      "type": "text",
+      "default": "",
+      "placeholder": "如：社畜小猫日常 / Daily Mascot Pack",
+      "enPlaceholder": "e.g. Daily Mascot Pack"
+    }
+  ],
+  "nextModule": "flows"
+}

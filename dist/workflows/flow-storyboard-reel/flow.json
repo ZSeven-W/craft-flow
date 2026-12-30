@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 1,
+  "id": "flow-storyboard-reel",
+  "name": "Flow Storyboard Reel",
+  "zhName": "多镜头成片 · 字幕配乐剪辑",
+  "badge": "REEL",
+  "category": "film",
+  "author": "Craft Flow Official",
+  "authorUrl": "https://github.com/ZSeven-W/craft-flow",
+  "version": "1.0.0",
+  "noApiKey": true,
+  "description": "免 API Key 本地剪辑成片：把 Google Flow 会员积分生成的多段视频与静帧一键拼接，支持 16:9 / 9:16 / 1:1 裁切、平滑转场、静帧推镜、曜石暗棚片头片尾、每镜头精排字幕条、Flow Music 配乐混音与 -14 LUFS 响度母带，并自动导出关键帧总览图与章节时间戳。",
+  "enDescription": "Zero-API-key local storyboard editor: stitch multiple Google Flow video clips and still frames into a polished 16:9 / 9:16 / 1:1 MP4 with crossfade or dip-to-black transitions, smooth still motion, Obsidian Atelier opening/closing slates, per-clip editorial captions, BGM ducking & -14 LUFS mastering, plus a keyframe contact sheet and chapter timestamps.",
+  "flowPrompt": "使用 Google Flow 会员积分连续生成 3–4 段统一影调的 8 秒镜头（例如：镜头1 晨雾海面帆船远景推镜 → 镜头2 甲板帆绳特写慢动作 → 镜头3 逆光金色浪花横移），并在 Flow Music 生成一段 60 秒温暖电影氛围配乐；导入 Craft Flow 后直接运行本工作流一键成片。",
+  "enFlowPrompt": "Generate 3-4 visually cohesive 8-second clips with Google Flow credits (e.g. Shot 1 wide misty harbor sunrise push-in -> Shot 2 close-up rigging slow motion -> Shot 3 golden backlit waves tracking shot), plus an optional Flow Music ambient score. Import into Craft Flow and run this pack to stitch, caption, and master locally with zero API keys.",
+  "runtime": "script",
+  "projectScope": "active",
+  "entry": "run.py",
+  "inputs": [
+    {
+      "id": "clipPaths",
+      "label": "分镜视频 / 图片路径（每行一个，留空自动取当前工程已导入的镜头）",
+      "enLabel": "Storyboard clip / image paths (one per line; leave blank to use active project clips)",
+      "type": "textarea",
+      "required": false,
+      "default": "",
+      "placeholder": "留空则自动读取当前工程里的 Google Flow 视频/时间线素材；或每行粘贴一个本地 .mp4 / .mov / .png / .jpg 路径",
+      "enPlaceholder": "Leave blank to reuse active project clips/layers, or paste one local .mp4 / .mov / .png / .jpg path per line"
+    },
+    {
+      "id": "bgmPath",
+      "label": "背景音乐路径（可选，留空自动取当前工程最新音轨）",
+      "enLabel": "Background music path (optional; leave blank to reuse active project audio)",
+      "type": "text",
+      "required": false,
+      "default": "",
+      "placeholder": "本地 .mp3 / .wav / .m4a 路径（支持 Flow Music 导出音频）",
+      "enPlaceholder": "Local .mp3 / .wav / .m4a path (works with Flow Music tracks)"
+    },
+    {
+      "id": "aspect",
+      "label": "成片画幅比例",
+      "enLabel": "Output Aspect Ratio",
+      "type": "select",
+      "default": "16:9",
+      "options": [
+        { "value": "16:9", "label": "16:9 横屏（1280×720 · X / YouTube / B站）", "enLabel": "16:9 Landscape (1280×720 · X / YouTube)" },
+        { "value": "9:16", "label": "9:16 竖屏（1080×1920 · 小红书 / 抖音 / Shorts）", "enLabel": "9:16 Vertical (1080×1920 · Shorts / Reels)" },
+        { "value": "1:1", "label": "1:1 方图（1080×1080 · 社媒信息流）", "enLabel": "1:1 Square (1080×1080 · Social Feed)" }
+      ]
+    },
+    {
+      "id": "transition",
+      "label": "镜头转场方式",
+      "enLabel": "Transition Style",
+      "type": "select",
+      "default": "crossfade",
+      "options": [
+        { "value": "crossfade", "label": "柔和叠化 Crossfade（推荐）", "enLabel": "Smooth Crossfade (Recommended)" },
+        { "value": "dip-black", "label": "电影黑场过渡 Dip to Black", "enLabel": "Editorial Dip to Black" },
+        { "value": "cut", "label": "干脆硬切 Hard Cut", "enLabel": "Crisp Hard Cut" }
+      ]
+    },
+    {
+      "id": "transitionSec",
+      "label": "转场时长 (秒)",
+      "enLabel": "Transition Duration (sec)",
+      "type": "number",
+      "min": 0.2,
+      "max": 0.8,
+      "step": 0.05,
+      "default": 0.35
+    },
+    {
+      "id": "stillDurationSec",
+      "label": "静帧图片镜头停留时长 (秒)",
+      "enLabel": "Still Image Shot Duration (sec)",
+      "type": "number",
+      "min": 2,
+      "max": 6,
+      "step": 0.5,
+      "default": 3.5
+    },
+    {
+      "id": "openingTitle",
+      "label": "片头主标题（可选，留空跳过片头）",
+      "enLabel": "Opening Title Slate (optional, leave blank to skip)",
+      "type": "text",
+      "default": "",
+      "placeholder": "如：CRAFT FLOW · 多镜头演示",
+      "enPlaceholder": "e.g. CRAFT FLOW · STORYBOARD REEL"
+    },
+    {
+      "id": "openingSubtitle",
+      "label": "片头副标题（可选）",
+      "enLabel": "Opening Subtitle (optional)",
+      "type": "text",
+      "default": "",
+      "placeholder": "如：Google Flow 会员积分创作 · 本地零 Key 成片",
+      "enPlaceholder": "e.g. Google Flow Credits · Local Zero-Key Edit"
+    },
+    {
+      "id": "captionsText",
+      "label": "分镜字幕条（每行对应一个镜头，留空不加字幕）",
+      "enLabel": "Per-Clip Editorial Captions (one line per clip, blank to hide)",
+      "type": "textarea",
+      "default": "",
+      "placeholder": "01 清晨海面启航\n02 近景光影特写\n03 黄金时刻收尾",
+      "enPlaceholder": "Shot 1: Sunrise harbor push-in\nShot 2: Close-up light & motion\nShot 3: Golden hour finale"
+    },
+    {
+      "id": "endCardText",
+      "label": "片尾落版文案（可选，留空跳过片尾）",
+      "enLabel": "Closing End-Card Line (optional, leave blank to skip)",
+      "type": "text",
+      "default": "",
+      "placeholder": "如：github.com/ZSeven-W/craft-flow",
+      "enPlaceholder": "e.g. github.com/ZSeven-W/craft-flow"
+    },
+    {
+      "id": "keepClipAudio",
+      "label": "保留原镜头声音并自动压低背景配乐",
+      "enLabel": "Keep original clip audio & duck BGM underneath",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "id": "bgmVolume",
+      "label": "背景音乐音量",
+      "enLabel": "BGM Volume",
+      "type": "number",
+      "min": 0.1,
+      "max": 1.0,
+      "step": 0.05,
+      "default": 0.35
+    }
+  ],
+  "nextModule": "timeline"
+}
