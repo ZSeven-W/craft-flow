@@ -762,3 +762,69 @@ test("Ego-lite backend cannot change during music operations, including automati
   await assert.rejects(music({action:"draft", projectId:"project1", connectionId, prompt:promptText}), /失效/);
   assert.equal(music.busy(), false);
 });
+
+test("cancelMenu uses page.keyboard.press('Escape') and retries with CDP Escape if menu stays open", async () => {
+  const mock = createEgoMock({ spaceId: 1 });
+  const kbPresses = [];
+  const origCdp = mock.pageObj.cdp;
+  mock.pageObj.keyboard = {
+    async press(key) {
+      kbPresses.push(key);
+      // Simulate first keyboard Escape missing the menu so CDP retry runs.
+    },
+  };
+  mock.pageObj.cdp = async (method, params, opts) => {
+    if (method === "DOM.focus") {
+      mock.state.cdpCalls.push({ method, params });
+      return {};
+    }
+    return origCdp(method, params, opts);
+  };
+  const res = await runEgoMusicSession({ op: "inspect" }, mock.env);
+  assert.equal(res.profile, "alice");
+  assert.equal(res.credits, 120);
+  assert.deepEqual(kbPresses, ["Escape"]);
+  assert.ok(mock.state.cdpCalls.some((c) => c.method === "DOM.focus"));
+  assert.ok(mock.state.keyEvents.some((e) => e.type === "keyDown" && e.key === "Escape"));
+  assert.ok(mock.state.keyEvents.some((e) => e.type === "keyUp" && e.key === "Escape"));
+  assert.equal(mock.state.panel, null);
+});
+
+test("inspect cleans up a self-opened Settings menu on error but never dismisses a pre-existing menu", async () => {
+  // 1. Self-opened Settings menu gets cleaned up on failure (unexpected extra alert inside menu check).
+  const selfOpen = createEgoMock({
+    spaceId: 1,
+    extraAx: (list, rootKids, state) => {
+      if (state.panel === "settings") {
+        rootKids.push("stray-dlg");
+        list.push(ax("stray-dlg", "dialog", { name: "Unexpected", backendDOMNodeId: 99 }));
+      }
+    },
+  });
+  const resSelf = await runEgoMusicSession({ op: "inspect" }, selfOpen.env);
+  assert.equal(resSelf.error, "MENU");
+  assert.ok(selfOpen.state.keyEvents.some((e) => e.key === "Escape"), "expected cleanup Escape for self-opened menu");
+
+  // 2. Pre-existing open menu fails immediately with MENU and sends ZERO Escape events.
+  const preOpen = createEgoMock({ spaceId: 1 });
+  preOpen.state.panel = "settings";
+  const resPre = await runEgoMusicSession({ op: "inspect" }, preOpen.env);
+  assert.equal(resPre.error, "MENU");
+  assert.equal(preOpen.state.keyEvents.length, 0);
+  assert.equal(preOpen.state.panel, "settings");
+});
+
+test("collectMusicDomMarkers still neutralizes #__next-route-announcer__ when song query fails", async () => {
+  const mock = createEgoMock({ spaceId: 1, sent: true });
+  const info = await runEgoMusicSession({ op: "inspect" }, mock.env);
+  const origCdp = mock.pageObj.cdp;
+  mock.pageObj.cdp = async (method, params, opts) => {
+    if (method === "DOM.querySelectorAll" && params?.selector === '[id^="song-"]') {
+      throw new Error("transient song query error");
+    }
+    return origCdp(method, params, opts);
+  };
+  const res = await runEgoMusicSession({ ...info, op: "find", promptHash: sha(promptText) }, mock.env);
+  assert.notEqual(res.error, "MENU");
+  assert.equal(res.profile, "alice");
+});
