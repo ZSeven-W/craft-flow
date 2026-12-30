@@ -2,9 +2,9 @@
 
 [下载 Windows x64 未签名预览包 · Download unsigned ZIP](https://github.com/ZSeven-W/craft-flow/releases/download/v0.6.0-windows-preview/Craft-Flow-0.6.0-Windows-x64-preview.zip) · [校验值 · Checksums](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.6.0-windows-preview)
 
-**0.6.0 工作流广场**　可离线浏览 10 套内置工作流。点「工作流 → 广场 → 刷新社区」查看 2 套在线示例，安装后手动运行。示例在本机使用 FFmpeg 和 FFprobe 合成短片。点「保存为工作流」可另存模板，收到的 JSON 可在「广场 → 导入」预览。
+**0.6.0 工作流广场**　可离线浏览 10 套内置工作流。点「工作流 → 广场 → 刷新社区」查看 最新在线示例，安装后手动运行。示例在本机使用 FFmpeg 和 FFprobe 合成短片。点「保存为工作流」可另存模板，收到的 JSON 可在「广场 → 导入」预览。
 
-**Workflow Plaza in 0.6.0** · Browse 10 bundled workflows offline. Choose **Workflows → Plaza → Refresh community** for 2 online examples. Install and run them locally with FFmpeg and FFprobe. Use **Save as workflow** to make a template and **Plaza → Import** to preview shared JSON.
+**Workflow Plaza in 0.6.0** · Browse 10 bundled workflows offline. Choose **Workflows → Plaza → Refresh community** for the latest online examples. Install and run them locally with FFmpeg and FFprobe. Use **Save as workflow** to make a template and **Plaza → Import** to preview shared JSON.
 
 **Windows 浏览器选择**　Google Flow 和 Flow Music 都能使用普通版 Microsoft Edge，无需另外安装 Chrome、扩展或调试工具。两个浏览器都有时，先把希望使用的普通窗口放在最前面，保持标签页选中、窗口未最小化。没有可用的前台浏览器窗口时优先尝试 Chrome，只装 Edge 时使用 Edge。请勿使用 InPrivate 或无痕窗口。首次使用 Edge 请先核对账号和下载位置，先查价再决定是否生成。
 

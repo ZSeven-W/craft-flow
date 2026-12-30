@@ -8,7 +8,7 @@
 
 ## 0.6.0 预览版复测
 
-在「广场」核对 10 套内置工作流，点「刷新社区」检查 2 套在线示例。安装「原图与成片对比」，用两张测试图在本机运行，再另存模板并导入预览，确认未带入个人路径且未自动运行。记录 FFmpeg 与 FFprobe 检测结果。
+在「广场」核对 10 套内置工作流，点「刷新社区」检查 最新在线示例。安装「原图与成片对比」，用两张测试图在本机运行，再另存模板并导入预览，确认未带入个人路径且未自动运行。记录 FFmpeg 与 FFprobe 检测结果。
 
 在简体中文项目中切到「所有媒体」，确认输入框提示以「直接撰写提示词」结尾。连接当前项目，核对账号和积分。分别查看生图和视频报价，停在确认前，无需生成。可用下文的 -Flow 自检核对 ChatBox 为 1。
 
@@ -92,7 +92,7 @@ In the 0.6.0 preview, open the [studio](https://www.flowmusic.app/session) in a 
 
 **0.6.0 retest**
 
-Check the 10 bundled workflows and choose **Refresh community** for 2 online examples. Install **Before & After**, run it with two test photos, then save and preview the shared template. Confirm it contains no personal paths and does not run on import. Record FFmpeg and FFprobe availability.
+Check the 10 bundled workflows and choose **Refresh community** for the latest online examples. Install **Before & After**, run it with two test photos, then save and preview the shared template. Confirm it contains no personal paths and does not run on import. Record FFmpeg and FFprobe availability.
 
 In a Simplified Chinese project, select **All media** and look for a prompt ending in “直接撰写提示词”. The -Flow check below should report ChatBox 1 before you switch modes. Connect, check the account and balance, then request one image quote and one video quote. Stop before confirming either generation.
 

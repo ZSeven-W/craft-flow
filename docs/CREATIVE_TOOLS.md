@@ -98,7 +98,7 @@ Chat and the side pane share a local project. Use `get_studio_state` to inspect 
 
 The **Flows** tab adds `list_workflows`, `run_flow_pack`, `create_flow_pack` and `manage_flow_packs`. The separate `flow_browser_task` tool handles explicit requests from the experimental built-in browser mode. The ordinary Chrome connection works without a chat task.
 
-## 10 bundled workflows and 2 community examples
+## 10 bundled workflows and 6 community examples
 
 In **Flows → Plaza**, review a pack’s source and options before running it. You can pin an installed pack to the sidebar or import a folder or GitHub source. Check which steps will contact a service even if a pack is already installed.
 
@@ -115,9 +115,9 @@ In **Flows → Plaza**, review a pack’s source and options before running it. 
 | `x-article-cover` | Editable 5:2, 16:9 or square cover | SVG generation and optional Polish |
 | `sticker-to-reel` | Sticker sheet cut into a short video | Sticker generation and optional music, enabled by default |
 
-Choose **Workflows → Plaza → Refresh community** for **Before & After** and **Three-shot Lookbook**. Install these 2 examples from GitHub, then use FFmpeg and FFprobe to render your own photos locally. Choose **Save as workflow** to reuse project or form settings. See [sharing, import and submission](COMMUNITY_PLAZA.md).
+Choose **Workflows → Plaza → Refresh community** for six examples, including **Before & After** and **Three-shot Lookbook**. Install one from GitHub, then use FFmpeg and FFprobe to render your own photos locally. Choose **Save as workflow** to reuse project or form settings. See [sharing, import and submission](COMMUNITY_PLAZA.md).
 
-**In development** · The development branch adds stills from six rendered examples to the client. The public catalog has two of these workflows. The other four are candidates. Stills appear only when the workflow ID and SHA-256 digest both match. Viewing them never runs a workflow. The 0.6.0 downloads do not include these previews or the draft editor. See [sample outputs and local submission drafts](COMMUNITY_PLAZA.md#in-development).
+**In development** · The development branch adds stills from six rendered examples to the client. Stills appear only when the workflow ID and SHA-256 digest both match. Viewing them never runs a workflow. The 0.6.0 downloads do not include these previews or the draft editor. See [sample outputs and local submission drafts](COMMUNITY_PLAZA.md#in-development).
 
 ### Make a pop-out clip from two images
 

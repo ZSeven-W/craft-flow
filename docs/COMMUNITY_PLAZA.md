@@ -4,9 +4,9 @@
 
 **Craft Flow 0.6.0** · [Mac stable](FLOW_QUICKSTART.md) · [Windows x64 unsigned preview](WINDOWS_QUICKSTART.md) · [Linux preview](LINUX_QUICKSTART.md)
 
-Browse [10 bundled workflows](../dist/plaza/registry.json) offline, including WeChat Sticker Slicer and Flow Storyboard Reel. **Refresh community** adds 2 online examples, **Before & After** and **Three-shot Lookbook**. Both examples render locally. Some bundled workflows use separately billed APIs.
+Browse [10 bundled workflows](../dist/plaza/registry.json) offline, including WeChat Sticker Slicer and Flow Storyboard Reel. **Refresh community** adds six local video workflows, including **Before & After** and **Three-shot Lookbook**. Some bundled workflows use separately billed APIs.
 
-**0.6.0** 提供 Mac 正式版、Windows x64 未签名预览版和 Linux 预览版。可离线浏览 10 套内置工作流，新增「微信表情包」和「多镜头成片」。点「刷新社区」可获取「原图与成片对比」和「三镜头竖版画册」2 套在线示例。两套示例都在本机运行。部分内置工作流会调用另行计费的 API。
+**0.6.0** 提供 Mac 正式版、Windows x64 未签名预览版和 Linux 预览版。可离线浏览 10 套内置工作流，新增「微信表情包」和「多镜头成片」。点「刷新社区」可获取「原图与成片对比」「三镜头竖版画册」等 6 款模板，全部在本机合成短片。部分内置工作流会调用另行计费的 API。
 
 ## Try a community workflow · 试用社区模板
 
@@ -60,31 +60,31 @@ Open **Workflows → Save as workflow** and choose a source. 打开「工作流 
 
 ### Sample results · 成片效果
 
-The development client includes one still per shot from actual example videos. A card shows the stills only when both the workflow ID and the SHA-256 digest of `flow.json` match the bundled reference. Viewing a still never runs the workflow. The public catalog currently lists only the first two entries.
+The development client includes one still per shot from actual example videos. A card shows the stills only when both the workflow ID and the SHA-256 digest of `flow.json` match the bundled reference. Viewing a still never runs the workflow. All six workflows are available in 0.6.0 through **Refresh community**.
 
-开发版客户端内置的预览取自实际示例成片，每个镜头各截一帧。只有工作流 ID 和 `flow.json` 的 SHA-256 摘要都与内置记录一致，卡片才会显示对应静帧。查看静帧不会运行工作流。目前只有前两款已在社区上线，后四款仍是候选。
+开发版客户端内置的预览取自实际示例成片，每个镜头各截一帧。只有工作流 ID 和 `flow.json` 的 SHA-256 摘要都与内置记录一致，卡片才会显示对应静帧。查看静帧不会运行工作流。六款模板都已上线，0.6.0 用户可通过「刷新社区」获取。
 
 | Workflow · 工作流 | Community status · 社区状态 | Input order · 选图顺序 | Sample MP4 · 示例成片 |
 | --- | --- | --- | --- |
 | Before & After · 原图与成片对比 | Live · 已上线 | Original → edit · 原图 → 成片 | 1280 × 720 · 4.6 s |
 | Three-shot Lookbook · 三镜头竖版画册 | Live · 已上线 | Wide shot → detail → portrait · 全景 → 细节 → 定妆照 | 720 × 1280 · 5.6 s |
-| Portrait Study · 人物写真 | Candidate · 候选 | Setting → profile → direct gaze · 环境人像 → 侧脸 → 正面特写 | 864 × 1080 · 8 s |
-| Product Walkthrough · 横版产品展示 | Candidate · 候选 | Outline → finish → in use → full product · 轮廓 → 材质 → 使用场景 → 正面全貌 | 1280 × 720 · 9 s |
-| Storefront in Motion · 电商主图动效 | Candidate · 候选 | Product → detail, then reuse the first photo · 主图 → 特写，结尾复用主图 | 1080 × 1080 · 5 s |
-| Quick Reveal · 竖屏短视频 | Candidate · 候选 | Highlight → setup → action → result · 亮点 → 准备 → 操作 → 成品 | 720 × 1280 · 5.5 s |
+| Portrait Study · 人物写真 | Live · 已上线 | Setting → profile → direct gaze · 环境人像 → 侧脸 → 正面特写 | 864 × 1080 · 8 s |
+| Product Walkthrough · 横版产品展示 | Live · 已上线 | Outline → finish → in use → full product · 轮廓 → 材质 → 使用场景 → 正面全貌 | 1280 × 720 · 9 s |
+| Storefront in Motion · 电商主图动效 | Live · 已上线 | Product → detail, then reuse the first photo · 主图 → 特写，结尾复用主图 | 1080 × 1080 · 5 s |
+| Quick Reveal · 竖屏短视频 | Live · 已上线 | Highlight → setup → action → result · 亮点 → 准备 → 操作 → 成品 | 720 × 1280 · 5.5 s |
 
 ### Prepare a local draft · 在本机整理投稿草稿
 
 1. Choose **Workflows → Save as workflow → Preview workflow**. Eligible single-step timeline or parallax templates offer **Submit to community**. For scripts, paid steps and other unsupported templates, **Suggest an idea** prepares text only, without the workflow JSON or script.
 2. Enter a name, public author credit, use case and instructions. Testing is optional. Choose **Check & preview** and review the full text, including any JSON and original author credit. Remove personal information, paths and credentials yourself.
-3. Select **Copy full text**, then **Continue on GitHub**. If the clipboard is unavailable, copy the selected text manually. For a workflow, enter a title and paste the entire draft including its single JSON block. Confirm the MIT license only if you have the right to share the work and agree to the terms. For an idea, fill in the corresponding fields.
+3. Select **Copy full text**, then **Continue on GitHub**. If the clipboard is unavailable, copy the selected text manually. For a workflow, enter a title and paste the entire draft including its single JSON block. Confirm the MIT license only if you have the right to share the work and agree to the terms. For an idea, paste the full text in the suggestion field.
 4. Submit the public issue yourself. Previewing, copying and opening GitHub do not publish anything. Maintainers review workflows before listing them.
 
 **中文步骤**
 
 1. 在「工作流 → 保存为工作流」选择来源，点「预览工作流」。符合条件的单步时间线或视差模板可选「向社区投稿」。含脚本、收费步骤或超出收录范围的模板可选「向社区提建议」，只整理文字，不附 JSON 或脚本。
 2. 填写工作流名称、公开署名、适用场景和使用说明，测试情况可选。点「检查并预览」，逐项核对正文、原作署名和模板内容，移除个人信息、路径和凭据。
-3. 点「复制全文 → 去 GitHub 提交」。剪贴板不可用时，先手动复制选中的全文。投稿工作流请填标题，完整粘贴正文并保留唯一的 JSON 代码块。只有自己有权发布且同意 MIT 许可时才勾选授权。提交建议时，把相应内容填入各栏。
+3. 点「复制全文 → 去 GitHub 提交」。剪贴板不可用时，先手动复制选中的全文。投稿工作流请填标题，完整粘贴正文并保留唯一的 JSON 代码块。只有自己有权发布且同意 MIT 许可时才勾选授权。提交建议时，整段粘贴到建议栏即可。
 4. 在 GitHub 亲自提交公开 Issue。预览、复制和打开网页都不会自动发布。维护者审核通过后，工作流才会进入目录。
 
 ## Contribute to the plugin · 主仓投稿

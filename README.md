@@ -51,9 +51,9 @@ To create new images or videos with **Google Flow credits**, sign in to Flow in 
 | 👤 **Multi-Gmail switching with isolated drafts** | Switch between Gmail accounts right inside the panel (remembers up to 10 recent accounts via masked address and hash). Each account keeps its own prompt draft. |
 | 🧊 **4-Layer RGBA 3D Explode &amp; Live SVG** | Arrange layers, inspect 3D exploded depth, double-click live `<text>` typography in layered SVGs, and trim timelines locally — or connect Gemini API / Vertex AI for automated extraction, 8K alpha upscale and AI edits. |
 | 🎵 **Lyria 4 &amp; Flow Music + Scene Builder** | Try keyless music on Mac or in the Windows and Linux previews. A Mac test with Chrome imported a new song into the timeline. On Windows 11, we tested importing an existing song. The separately billed Gemini API also supports Lyria 4 generation and segment edits. |
-| 🧩 **Open Workflow Plaza &amp; SHA-256 Audit** | Browse 10 bundled packs offline. Choose **Refresh community** for 2 online examples. [Save and share workflows](docs/COMMUNITY_PLAZA.md) or preview a friend’s template before running it. Review external scripts before granting trust. |
+| 🧩 **Open Workflow Plaza &amp; SHA-256 Audit** | Browse 10 bundled packs offline. Choose **Refresh community** for 6 online examples. [Save and share workflows](docs/COMMUNITY_PLAZA.md) or preview a friend’s template before running it. Review external scripts before granting trust. |
 
-**In development** · [Local submission drafts and stills from six rendered examples](docs/COMMUNITY_PLAZA.md#in-development) are planned for the next release. The 0.6.0 downloads omit these features. Two workflows are live in the community catalog and four more are candidates.
+**In development** · [Local submission drafts and stills from six rendered examples](docs/COMMUNITY_PLAZA.md#in-development) are planned for the next release. The 0.6.0 downloads omit these features. All six workflows are already available through **Refresh community** in 0.6.0.
 
 ## Visual Gallery
 
@@ -164,7 +164,7 @@ Use [Antigravity App 2.34.0 or later](https://antigravity.google/docs/mcp-apps/)
 
 **Lyria 4 · Experimental Flow Music support** · In **Audio → Audio Studio → Flow Music**, connect a signed-in [Flow Music](https://www.flowmusic.app/session) chat in a supported browser. Review the draft and confirm one send. Music uses separate credits. The cost per request is unknown and the balance may update later. If one reply contains two to four identifiable tracks, choose one by title and duration. This imports one MP3 without sending another request. A single match can go straight to an empty music track. A Mac test with Chrome reached the timeline. The new Ego-lite integration still needs a live end-to-end test. On Windows 11, we tested importing an existing track. Automatic import of a newly generated track on Windows still needs testing. You can also import an MP3 or WAV manually. [See the music guide](docs/CREATIVE_TOOLS.md#lyria-4).
 
-See [12 creative modules, 10 bundled workflows and 2 community examples](docs/CREATIVE_TOOLS.md) and [Build a workflow](docs/FLOW_PACK_AUTHORING.md) for dependencies, gallery outputs and billing. When using Kinetic for local motion, supply a starting image or usable layers. Without them, a prompt may trigger an image API request.
+See [12 creative modules, 10 bundled workflows and 6 community examples](docs/CREATIVE_TOOLS.md) and [Build a workflow](docs/FLOW_PACK_AUTHORING.md) for dependencies, gallery outputs and billing. When using Kinetic for local motion, supply a starting image or usable layers. Without them, a prompt may trigger an image API request.
 
 **Flow Packs** · [Video steps](docs/FLOW_PACK_AUTHORING.md#omni-video-steps) can use the separately billed Omni 1.2 Flash API to extend or edit a clip. Craft Flow also protects the reference library against simultaneous writes.
 

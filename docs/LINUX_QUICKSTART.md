@@ -2,9 +2,9 @@
 
 **[下载 Linux 预览包 · Download Linux ZIP](https://github.com/ZSeven-W/craft-flow/releases/download/v0.6.0-linux-preview/Craft-Flow-0.6.0-Linux.zip)** · [SHA256.txt](https://github.com/ZSeven-W/craft-flow/releases/download/v0.6.0-linux-preview/SHA256.txt) · [发布说明 · Release notes](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.6.0-linux-preview)
 
-**0.6.0 工作流广场**　可离线浏览 10 套内置工作流。点「工作流 → 广场 → 刷新社区」查看 2 套在线示例，安装后手动运行。示例在本机使用 FFmpeg 和 FFprobe 合成短片。点「保存为工作流」可另存模板，收到的 JSON 可在「广场 → 导入」预览。
+**0.6.0 工作流广场**　可离线浏览 10 套内置工作流。点「工作流 → 广场 → 刷新社区」查看 最新在线示例，安装后手动运行。示例在本机使用 FFmpeg 和 FFprobe 合成短片。点「保存为工作流」可另存模板，收到的 JSON 可在「广场 → 导入」预览。
 
-**Workflow Plaza in 0.6.0** · Browse 10 bundled workflows offline. Choose **Workflows → Plaza → Refresh community** for 2 online examples. Install and run them locally with FFmpeg and FFprobe. Use **Save as workflow** to make a template and **Plaza → Import** to preview shared JSON.
+**Workflow Plaza in 0.6.0** · Browse 10 bundled workflows offline. Choose **Workflows → Plaza → Refresh community** for the latest online examples. Install and run them locally with FFmpeg and FFprobe. Use **Save as workflow** to make a template and **Plaza → Import** to preview shared JSON.
 
 Linux preview for Ubuntu and Arch Linux on Wayland or X11. First sign-in, generation and automatic import still need live testing.
 
