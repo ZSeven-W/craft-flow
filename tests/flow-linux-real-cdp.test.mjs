@@ -289,7 +289,10 @@ test(
           ...(hostedLinux || process.getuid?.() === 0 ? ["--no-sandbox"] : []),
           "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
           "--no-proxy-server",
-          ...(process.platform === "darwin" ? ["--use-mock-keychain"] : []),
+          // On a sleeping Mac there may be no display clock to deliver input.
+          ...(process.platform === "darwin"
+            ? ["--use-mock-keychain", "--disable-gpu-vsync", "--disable-frame-rate-limit"]
+            : []),
           "--disable-background-networking",
           "--disable-gpu",
           "--disable-dev-shm-usage",
@@ -429,7 +432,14 @@ test(
               .filter((t) => t.id === sessionTab.id)
               .map((t) => ({ ...t, url: VIRTUAL_SESSION_URL }));
           },
-          withPageSession: (c, tabId, fn, signal) => driver.withPageSession(c, tabId, fn, signal),
+          withPageSession: (c, tabId, fn, signal) => driver.withPageSession(c, tabId, async sid => {
+            // Headless macOS can stop acknowledging input after a fixture
+            // swaps a menu. Scope focus emulation to this loopback tab.
+            if (process.platform === "darwin") {
+              await c.send("Emulation.setFocusEmulationEnabled", { enabled: true }, { sessionId: sid, timeoutMs: 5_000, signal });
+            }
+            return fn(sid);
+          }, signal),
           dispatchTrustedClick: (c, sid, pt, signal) => driver.dispatchTrustedClick(c, sid, pt, signal),
           close: () => {},
         },
@@ -484,23 +494,28 @@ test(
       try {
         driver?.close();
       } catch {}
-      if (chrome?.pid && chrome.exitCode === null && chrome.signalCode === null) {
-        chrome.kill("SIGTERM");
-        await new Promise((resolve) => {
-          const timer = setTimeout(() => {
-            try {
-              chrome.kill("SIGKILL");
-            } catch {}
-            resolve();
-          }, 3_000);
-          chrome.once("exit", () => {
-            clearTimeout(timer);
-            resolve();
+      try {
+        if (chrome?.pid && chrome.exitCode === null && chrome.signalCode === null) {
+          // Wait for the process even after SIGKILL. Chrome helpers may
+          // hold the diagnostic pipe open after the browser exits.
+          await new Promise((resolve, reject) => {
+            const kill = setTimeout(() => chrome.kill("SIGKILL"), 3_000);
+            const timeout = setTimeout(() => reject(new Error("Fixture Chrome did not close")), 6_000);
+            chrome.once("exit", () => {
+              clearTimeout(kill);
+              clearTimeout(timeout);
+              resolve();
+            });
+            chrome.kill("SIGTERM");
           });
-        });
+        }
+      } finally {
+        chrome?.stderr?.destroy();
+        await new Promise((resolve) => server.close(resolve));
+        // Chrome helpers may finish writing Default/ after the main process
+        // closes. Retry only removal of this test's private temporary tree.
+        await fs.promises.rm(tmpDir, { recursive: true, force: true, maxRetries: 8, retryDelay: 75 });
       }
-      await new Promise((resolve) => server.close(resolve));
-      fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   }
 );
