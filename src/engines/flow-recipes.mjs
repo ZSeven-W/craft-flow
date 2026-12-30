@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import { PRESET_BASES, scaffoldFlowPack, validateStepList } from "./workflows.mjs";
+import { canSubmitRecipe } from "./community-catalog.mjs";
 import { projectRecipe } from "./project-recipe.mjs";
 
 // Sharing is data-only. Never spread the imported document into the scaffolder:
@@ -213,7 +214,7 @@ function prepare(args, { packs = [], project }) {
   if (paid) notes.push("含可能产生费用的步骤。预览和保存均不执行。");
   const titles = steps.map(s => s.action + (s.when !== undefined ? "（按条件）" : ""));
   if (base) titles.push(base.zhName);
-  return { manifest, base, recipe: { name, author, kind, text, filename: id + ".json", notes,
+  return { manifest, base, recipe: { name, author, kind, text, canSubmit: canSubmitRecipe(manifest), filename: id + ".json", notes,
     enInputs: inputs.map(i => i.enLabel || i.label),
     enSteps: [...steps.map(s => s.action + (s.when !== undefined ? " (conditional)" : "")), ...(base ? [base.name] : [])],
     inputs: inputs.map(i => i.label), steps: titles, paid, script: Boolean(base), sha256: hash(text) } };

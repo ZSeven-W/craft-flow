@@ -152,3 +152,23 @@ test("an input-free parallax preset stays input-free after saving", () => {
   const recipe = preview({ from: "project", kind: "parallax" }, { parallaxVideos: [{ path: "private.mp4" }] });
   assert.deepEqual(save(recipe).manifest.inputs, []);
 });
+
+test("community eligibility is stricter than private recipe sharing", () => {
+  const local = capture();
+  assert.equal(local.canSubmit, true);
+  assert.equal(read(JSON.parse(local.text)).canSubmit, true);
+  for (const mutate of [
+    f => { f.category = "custom"; },
+    f => { delete f.enDescription; },
+    f => { f.inputs.push({ ...f.inputs[0], id: "unused" }); },
+    f => { f.steps[0].args.clips[0].durationSec = 15; },
+    f => { f.steps[0].args.width = 2048; },
+    f => { f.steps.push({ ...f.steps[0], id: "more" }); },
+  ]) {
+    const draft = JSON.parse(local.text);
+    mutate(draft);
+    assert.equal(read(draft).canSubmit, false, mutate.toString());
+  }
+  const preset = preview({from:"pack", workflowId:"wechat-sticker-pack", inputs:{}});
+  assert.equal(preset.canSubmit, false);
+});

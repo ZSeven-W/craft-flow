@@ -38300,10 +38300,12 @@ function validateLocalSteps(flow) {
     else ensure(input.type === "number" && [input.min, input.max, input.default, input.step].every(Number.isFinite) && input.min >= 0 && input.min <= input.default && input.default <= input.max && input.max <= 10 && input.step >= 0.01 && input.step <= 10);
     inputs.set(input.id, input);
   }
+  const used = /* @__PURE__ */ new Set();
   function ref2(value, type) {
     const id = typeof value === "string" && value.match(/^\{\{inputs\.([A-Za-z][A-Za-z0-9_-]*)\}\}$/)?.[1];
     const input = inputs.get(id);
     ensure(input?.type === type);
+    used.add(id);
     return input;
   }
   function number4(value, min, max) {
@@ -38336,6 +38338,16 @@ function validateLocalSteps(flow) {
     ensure(["orbit", "dolly-in", "pan-horizontal", "float-breathe", "dramatic-reveal"].includes(a.motion) && [30, 60].includes(a.fps));
     number4(a.durationSec, 1, 10);
     number4(a.intensity, 0, 2);
+  }
+  return used.size === inputs.size;
+}
+function canSubmitRecipe(flow) {
+  try {
+    if (flow?.community !== true || flow.noApiKey !== true || flow.runtime !== "declarative" || !/^community-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(flow.id) || flow.id.length > 49 || !["film", "social", "publishing", "effects", "ecommerce"].includes(flow.category) || !validateLocalSteps(flow) || Buffer.byteLength(JSON.stringify(flow, null, 2) + "\n") > MAX_FLOW) return false;
+    const publicLabel = (s, limit2) => typeof s === "string" && s.length > 0 && s.length <= limit2 && s.trim() === s && !/[{}`<>\u0000-\u001f\u007f-\u009f]|[\w-]{32,}/u.test(s.normalize("NFKC"));
+    return publicLabel(flow.badge, 6) && publicLabel(flow.description, 300) && publicLabel(flow.enDescription, 300) && flow.inputs.every((i) => publicLabel(i.label, 90) && publicLabel(i.enLabel, 90)) && (flow.steps[0].args.clips || []).every((c) => publicLabel(c.label, 90));
+  } catch {
+    return false;
   }
 }
 async function fetchCommunityPack(dataDir, workflowId, options2) {
@@ -39678,6 +39690,7 @@ function prepare(args, { packs = [], project }) {
     author,
     kind,
     text,
+    canSubmit: canSubmitRecipe(manifest),
     filename: id + ".json",
     notes,
     enInputs: inputs.map((i) => i.enLabel || i.label),

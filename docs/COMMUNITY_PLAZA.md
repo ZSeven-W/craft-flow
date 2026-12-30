@@ -46,11 +46,46 @@ Open **Workflows → Save as workflow** and choose a source. 打开「工作流 
 
 ## Submit to the community catalog · 向独立社区仓投稿
 
+**Available in 0.6.0 · 现有版本投稿方式**
+
 - **Share an idea** · [Submit to community](https://github.com/ZSeven-W/craft-flow-community/issues/new?template=flow-pack-submission.yml) opens a public GitHub form. Describe the task, materials, steps and result in English or Chinese. Opening the form does not upload a project or publish anything.
 - **Submit a working pack** · Follow the [community contribution guide](https://github.com/ZSeven-W/craft-flow-community/blob/main/CONTRIBUTING.md). The current catalog accepts a single local declarative step, `timeline.render` or `compositor.parallax`, in `packs/community-<slug>/flow.json`. No scripts, API charges, downloads or embedded media. Only required image inputs and bounded numbers are accepted. Adapt your exported JSON to the sample ID, bilingual labels and parameter limits. Use the community checker to generate `registry.json`, test locally and open a PR for review.
 
 - **有想法就能投**　「向社区投稿」只打开 GitHub 公开表单。用中文或英文写清谁会用、输入素材、处理步骤和结果，有作品可附公开链接与署名。打开表单不会上传工程或自动发帖。
 - **有成品可提 PR**　按[社区仓投稿指南](https://github.com/ZSeven-W/craft-flow-community/blob/main/CONTRIBUTING.md)准备一个 `flow.json`。当前只收单步本机时间线或视差，输入限必选图片和有范围的数字。脚本、收费步骤、远程调用和内嵌素材均不收录。分享文件可作为起点，仍需按示例整理 ID、双语字段和参数，用社区脚本生成索引，并附上本机测试结果。维护者审核后才会进入目录。
+
+## In development
+
+**Next release · 下个版本开发中**　The draft editor and sample stills below are unreleased. The 0.6.0 downloads use the submission options above. 下方的投稿草稿和效果静帧尚未发布。使用 0.6.0 请按上方方式投稿。
+
+### Sample results · 成片效果
+
+The development client includes one still per shot from actual example videos. A card shows the stills only when both the workflow ID and the SHA-256 digest of `flow.json` match the bundled reference. Viewing a still never runs the workflow. The public catalog currently lists only the first two entries.
+
+开发版客户端内置的预览取自实际示例成片，每个镜头各截一帧。只有工作流 ID 和 `flow.json` 的 SHA-256 摘要都与内置记录一致，卡片才会显示对应静帧。查看静帧不会运行工作流。目前只有前两款已在社区上线，后四款仍是候选。
+
+| Workflow · 工作流 | Community status · 社区状态 | Input order · 选图顺序 | Sample MP4 · 示例成片 |
+| --- | --- | --- | --- |
+| Before & After · 原图与成片对比 | Live · 已上线 | Original → edit · 原图 → 成片 | 1280 × 720 · 4.6 s |
+| Three-shot Lookbook · 三镜头竖版画册 | Live · 已上线 | Wide shot → detail → portrait · 全景 → 细节 → 定妆照 | 720 × 1280 · 5.6 s |
+| Portrait Study · 人物写真 | Candidate · 候选 | Setting → profile → direct gaze · 环境人像 → 侧脸 → 正面特写 | 864 × 1080 · 8 s |
+| Product Walkthrough · 横版产品展示 | Candidate · 候选 | Outline → finish → in use → full product · 轮廓 → 材质 → 使用场景 → 正面全貌 | 1280 × 720 · 9 s |
+| Storefront in Motion · 电商主图动效 | Candidate · 候选 | Product → detail, then reuse the first photo · 主图 → 特写，结尾复用主图 | 1080 × 1080 · 5 s |
+| Quick Reveal · 竖屏短视频 | Candidate · 候选 | Highlight → setup → action → result · 亮点 → 准备 → 操作 → 成品 | 720 × 1280 · 5.5 s |
+
+### Prepare a local draft · 在本机整理投稿草稿
+
+1. Choose **Workflows → Save as workflow → Preview workflow**. Eligible single-step timeline or parallax templates offer **Submit to community**. For scripts, paid steps and other unsupported templates, **Suggest an idea** prepares text only, without the workflow JSON or script.
+2. Enter a name, public author credit, use case and instructions. Testing is optional. Choose **Check & preview** and review the full text, including any JSON and original author credit. Remove personal information, paths and credentials yourself.
+3. Select **Copy full text**, then **Continue on GitHub**. If the clipboard is unavailable, copy the selected text manually. For a workflow, enter a title and paste the entire draft including its single JSON block. Confirm the MIT license only if you have the right to share the work and agree to the terms. For an idea, fill in the corresponding fields.
+4. Submit the public issue yourself. Previewing, copying and opening GitHub do not publish anything. Maintainers review workflows before listing them.
+
+**中文步骤**
+
+1. 在「工作流 → 保存为工作流」选择来源，点「预览工作流」。符合条件的单步时间线或视差模板可选「向社区投稿」。含脚本、收费步骤或超出收录范围的模板可选「向社区提建议」，只整理文字，不附 JSON 或脚本。
+2. 填写工作流名称、公开署名、适用场景和使用说明，测试情况可选。点「检查并预览」，逐项核对正文、原作署名和模板内容，移除个人信息、路径和凭据。
+3. 点「复制全文 → 去 GitHub 提交」。剪贴板不可用时，先手动复制选中的全文。投稿工作流请填标题，完整粘贴正文并保留唯一的 JSON 代码块。只有自己有权发布且同意 MIT 许可时才勾选授权。提交建议时，把相应内容填入各栏。
+4. 在 GitHub 亲自提交公开 Issue。预览、复制和打开网页都不会自动发布。维护者审核通过后，工作流才会进入目录。
 
 ## Contribute to the plugin · 主仓投稿
 

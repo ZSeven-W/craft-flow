@@ -5,7 +5,8 @@
  *  - Tab 2: "Workflow Plaza" (Curated Plaza catalog, category filter, source audit modal, 1-click install/uninstall, GitHub/local import)
  */
 
-import { bindRecipeEvents, renderRecipeDrawer, communityUrl, submissionUrl } from "./flow-share";
+import { bindRecipeEvents, renderRecipeDrawer, communityUrl } from "./flow-share";
+import { bindPlazaPreviews, renderPlazaPreview } from "./plaza-previews";
 import type { PanelHost } from "./studio-panels";
 import {
   t,
@@ -142,18 +143,18 @@ function renderPlazaFooterCta(esc: (s: any) => string): string {
       <div class="cf-plaza-footer-copy">
         <span class="cf-plaza-footer-title">${t("开放社区广场", "Open Community Plaza")}</span>
         <span class="cf-plaza-footer-sub">${t(
-          "欢迎在 GitHub 分享需求或提交工作流，审核通过后可在广场展示。",
-          "Share a workflow idea or submit a pack for review on GitHub."
+          "选择工作流并预览，准备好草稿后再到 GitHub 提交。",
+          "Choose and preview a workflow, then prepare a draft to submit on GitHub."
         )}</span>
       </div>
       <div class="cf-plaza-footer-actions">
-        <button type="button" class="cf-btn cf-btn-ghost" data-ext-url="${esc(communityUrl)}" style="height:28px;font-size:11.5px;">${t(
+        <button type="button" class="cf-btn cf-btn-ghost" data-ext-url="${esc(communityUrl + "/blob/main/CONTRIBUTING.md")}" style="height:28px;font-size:11.5px;">${t(
           "投稿指南",
           "Author Guide"
         )}</button>
-        <button type="button" class="cf-btn" data-ext-url="${esc(submissionUrl)}" style="height:28px;font-size:11.5px;">${t(
-          "投稿到广场 →",
-          "Submit Pack →"
+        <button type="button" class="cf-btn" data-start-submission="local" style="height:28px;font-size:11.5px;">${t(
+          "准备投稿 →",
+          "Prepare submission →"
         )}</button>
       </div>
     </div>
@@ -274,6 +275,7 @@ function renderPlazaCard(host: PanelHost, p: any, spotlight = false): string {
     } ${
       useCase ? `title="${esc(useCase)}"` : ""
     }>
+      ${renderPlazaPreview(p)}
       <div class="cf-plaza-card-head">
         <div class="cf-plaza-card-title-wrap">
           <span class="cf-flow-badge mono">${esc(p.badge || "FLOW")}</span>
@@ -842,6 +844,13 @@ export function bindFlowsEvents(host: PanelHost) {
   });
 
   function bindPlazaCardActions(scopeEl: ParentNode = document) {
+    bindPlazaPreviews(scopeEl);
+    scopeEl.querySelectorAll<HTMLButtonElement>("[data-start-submission]").forEach(button => {
+      button.addEventListener("click", () => {
+        if (!state.recipeDraft) document.getElementById("btn-wf-save-as")?.click();
+        document.querySelector(".cf-recipe")?.scrollIntoView({ block: "nearest" });
+      });
+    });
     const runPlazaInstall = async (payload: Record<string, unknown>, label: string, openOnDone = false) => {
       if (payload.communitySha256 !== undefined) {
         const current = state.plaza?.packs?.find((p: any) => p.origin === "community" && p.id === payload.workflowId);

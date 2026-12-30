@@ -3192,6 +3192,12 @@ function getPanelHost(): PanelHost {
         const opened = window.open(trimmed, "_blank", "noopener,noreferrer");
         if (opened) return;
       } catch {}
+      // A noopener window may return null even after opening. Preserve the
+      // creator's copied submission when no host success signal is available.
+      if (/^https:\/\/github\.com\/ZSeven-W\/craft-flow-community\/issues\/new\?template=(?:workflow|flow-pack-submission)\.yml$/.test(trimmed)) {
+        showToast(t("若网页未打开，请手动打开投稿链接。", "If the form did not open, open its link manually."), "info");
+        return;
+      }
       try {
         await navigator.clipboard.writeText(trimmed);
         showToast(t("已复制链接，请在浏览器中打开。", "Link copied — open it in your browser."), "info");

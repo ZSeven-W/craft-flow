@@ -2,7 +2,8 @@
 
 python3 scripts/verify-workflow-sharing.py [--screenshots ../checks/ui]
 Requires Python Playwright, Chrome and Node. Uses a fresh temporary home for
-each locale. Local fixtures supply community HTTP responses.
+each locale. Local fixtures supply community HTTP responses. GitHub links and
+clipboard operations are recorded in the test page only.
 """
 import argparse
 from contextlib import contextmanager
@@ -22,6 +23,10 @@ APP = (DIST / "app.html").as_uri()
 PACK = "community-paper-boat"
 BASE = "https://raw.githubusercontent.com/ZSeven-W/craft-flow-community/main/"
 SOURCE = BASE + f"packs/{PACK}/flow.json"
+# Pin a published catalog row directly. CI does not require the community repo.
+PREVIEW_ID = "community-before-after"
+PREVIEW_DIGEST = "529b9dc69030a40a6485882c9931a028eb11b0c6c981287410a1c29446330fca"
+ISSUE_FORM = "https://github.com/ZSeven-W/craft-flow-community/issues/new?template="
 PROJECT = {
     "id": "qa-studio", "rev": 1, "title": "Private-Title", "mode": "timeline",
     "layers": [], "svgPrompt": "Private-Prompt",
@@ -49,14 +54,18 @@ globalThis.fetch = async (url, options = {}) => {
 """
 
 BRIDGE = """
+window.copyAttempts = [];
+window.opened = [];
 Object.defineProperty(navigator, 'clipboard', {value:{
   writeText:async text => {
+    window.copyAttempts.push(text);
     if (innerWidth < 600) throw Error('Clipboard permission denied');
     window.copied = text;
   }
 }});
 document.execCommand = () => false;
-window.open = () => { window.externalLink = true; return null; };
+// noopener may return null even after success. Never overwrite the copied draft with a URL.
+window.open = url => { window.opened.push(String(url)); return innerWidth < 600 ? {closed:false} : null; };
 window.__CRAFT_FLOW_MOCK__ = {
   locale:navigator.language, theme:innerWidth < 600 ? 'dark' : 'light',
   capabilities:{message:false}, callServerTool:(name,args={})=>window.callFixture(name,args)
@@ -83,6 +92,26 @@ def fixture(home, version="1.0.0", offline=False):
         BASE + "registry.json": None if offline else registry, SOURCE: text,
     }), encoding="utf-8")
     return text.encode(), digest
+
+
+def preview_fixture(home, stale=False):
+    # One exact match plus a new ID with the original digest. A second refresh
+    # changes the matched ID's digest, so neither card may keep a preview.
+    card = dict(id=PREVIEW_ID, name="Before & After", zhName="原图与成片对比", badge="A/B",
+                category="film", author="Craft Flow", authorUrl="https://github.com/ZSeven-W",
+                description="选两张构图相同的横图，先看原图，再叠化到成片。默认约 4.6 秒，输出 1280 × 720 无声 MP4。需 FFmpeg，使用本机素材。",
+                enDescription="Compare two matched landscape shots with a dissolve. The default cut runs "
+                              "about 4.6 seconds. Requires FFmpeg and renders a silent 1280 × 720 MP4 locally.",
+                runtime="declarative", community=True, noApiKey=True,
+                sourceUrl=BASE + f"packs/{PREVIEW_ID}/flow.json", sha256=PREVIEW_DIGEST, version="1.0.0")
+    other_id = "community-unrelated"
+    other = dict(card, id=other_id, sourceUrl=BASE + f"packs/{other_id}/flow.json",
+                 name="Unrelated", zhName="其他工作流")
+    if stale:
+        card.update(sha256="a" * 64, version="1.0.1")
+    registry = json.dumps(dict(schemaVersion=1, packs=[card, other]))
+    (home / "fixtures.json").write_text(json.dumps({BASE + "registry.json": registry}), encoding="utf-8")
+    return card["sha256"]
 
 
 @contextmanager
@@ -153,7 +182,7 @@ def verify(browser, home, call, modules, width, locale, screenshots):
     zh = locale.startswith("zh")
     workflows = home / ".craft-flow" / "workflows"
     requests = home / "requests.log"
-    failures, created, statuses, previews = [], [], [], []
+    failures, created, statuses, previews, tool_calls = [], [], [], [], []
     initial, digest = fixture(home)
 
     def dispatch(name, args):
@@ -167,6 +196,7 @@ def verify(browser, home, call, modules, width, locale, screenshots):
             return dict(data, requestedMode="flows", requestedFlowsTab="installed",
                         modules=modules, activeProject=PROJECT, apiStatus={"configured": False})
         action = args.get("action")
+        tool_calls.append((name, action))
         if name == "studio_refresh_workflows" and args in ({}, {"community": "refresh"}):
             result = call(name, args)
             statuses.append(result["structuredContent"]["plaza"]["communityStatus"]["state"])
@@ -201,10 +231,14 @@ def verify(browser, home, call, modules, width, locale, screenshots):
             failures.append("External browser request blocked")
             r.abort()
 
+    def block_socket(socket):
+        failures.append("External browser socket blocked")
+        socket.close()
+
     context = browser.new_context(offline=True, service_workers="block", accept_downloads=True,
                                   viewport={"width": width, "height": 900}, locale=locale)
     context.route("**/*", route)
-    context.route_web_socket("**/*", lambda ws: ws.close())
+    context.route_web_socket("**/*", block_socket)
     page = context.new_page()
     page.set_default_timeout(6000)
     page.on("pageerror", lambda e: failures.append(str(e)))
@@ -224,8 +258,189 @@ def verify(browser, home, call, modules, width, locale, screenshots):
           return r.width && (r.left < -1 || r.right > innerWidth + 1 || e.scrollWidth > e.clientWidth + 1);
         }).map(e=>e.id || e.className)""")
         assert not clipped, (locale, width, "horizontal overflow", clipped)
-        assert page.url == APP and len(context.pages) == 1 and not page.evaluate("!!window.externalLink")
+        assert page.url == APP and len(context.pages) == 1 and not page.evaluate("window.opened.length")
         assert not failures, failures
+
+    def submission(idea=False):
+        # Drafting is a local operation. No account, automatic clipboard write,
+        # issue creation, attachment, project modification or generation.
+        original_recipe = loc("#recipe-text").input_value()
+        before = len(tool_calls), requests.read_bytes()
+        copies = page.evaluate("window.copyAttempts.length")
+        submit = loc("#btn-recipe-submit")
+        preview = loc("#btn-submit-preview")
+        copy = loc("#btn-submit-copy")
+        github = loc("#btn-submit-github")
+        markdown = loc("#submit-markdown")
+        if idea:
+            expect(submit).to_contain_text("建议" if zh else "idea")
+        else:
+            expect(submit).to_contain_text("投稿" if zh else "Submit")
+        submit.click()
+        name = loc("#inp-submit-name")
+        author = loc("#inp-submit-author")
+        expect(name).to_have_value(json.loads(original_recipe)["name"])
+        expect(author).to_have_value(json.loads(original_recipe)["author"])
+        expect(github).to_be_hidden()
+        expect(copy).to_be_hidden()
+        title = "Sticker sheet" if idea else "Two-shot dissolve"
+        name.fill(title)
+        author.fill("Studio QA")
+        use = "Slice a sticker sheet." if idea else "Compare two versions of a product photo."
+        loc("#inp-submit-use").fill(use)
+        instructions = loc("#inp-submit-how")
+        tests = loc("#inp-submit-tests")
+        if not idea:
+            preview.click()
+            expect(loc(".cf-submission [role=alert]")).to_be_visible()
+            expect(copy).to_be_hidden()
+            for private in ("/Users/example/Private-Photo/start.png", r"C:\Private-Photo\start.png",
+                            "qa@example.invalid", "api_key=not-a-real-key"):
+                instructions.fill(private)
+                preview.click()
+                expect(loc(".cf-submission [role=alert]")).to_contain_text("移除" if zh else "personal")
+                expect(markdown).to_be_hidden()
+                expect(copy).to_be_hidden()
+                expect(github).to_be_hidden()
+        how = "Choose a green-screen sticker grid." if idea else "Select two landscape photos and render."
+        instructions.fill(how)
+        tests.fill("")
+        fits(".cf-module-main,.cf-submission,#btn-submit-preview")
+        preview.click()
+        expect(markdown).to_be_visible()
+        assert markdown.get_attribute("readonly") is not None
+        body = markdown.input_value()
+        assert body.startswith("## Craft Flow · " + title)
+        assert all(value in body for value in ("Studio QA", use, how))
+        assert "Private-" not in body and str(home) not in body
+        assert "未测试" in body or "not tested" in body.lower()
+        fence = "```"
+        if idea:
+            assert fence not in body and "builtinPreset" not in body and "baseDigest" not in body
+        else:
+            assert body.count(fence) == 2 and fence + "json\n" in body
+            block = body.split(fence + "json\n")[1].split(fence)[0]
+            document = json.loads(block)
+            assert document["steps"] == json.loads(original_recipe)["steps"]
+            assert document["name"] == title and document["author"] == "Studio QA"
+            assert document["community"] and document["id"].startswith("community-")
+            assert document["noApiKey"] and document["runtime"] == "declarative"
+            assert "FFmpeg" in body and ("授权" if zh else "License") in body
+            assert len(block.encode("utf-8")) <= 48000
+        expect(github).to_be_hidden()
+        assert page.evaluate("window.copyAttempts.length") == copies
+        fits(".cf-module-main,.cf-submission,#btn-submit-copy")
+        if not idea:
+            shot("submission")
+        copy.click()
+        expect(github).to_be_visible()
+        assert page.evaluate("window.copyAttempts.slice(-1)") == [body]
+        assert page.evaluate("window.copyAttempts.length") == copies + 1
+        if screenshots and not idea and width >= 600:
+            (screenshots / "draft.md").write_text(page.evaluate("window.copied"), encoding="utf-8")
+        if width < 600:
+            expect(markdown).to_be_visible()
+            assert markdown.evaluate("e=>e.selectionStart===0 && e.selectionEnd===e.value.length")
+        else:
+            assert page.evaluate("window.copied") == body
+        assert not page.evaluate("window.opened.length")
+        # The opener is a local recorder installed before any application JS.
+        # Assert the exact static destination and no draft in the query string.
+        github.click()
+        template = "flow-pack-submission.yml" if idea else "workflow.yml"
+        assert page.evaluate("window.opened.splice(0)") == [ISSUE_FORM + template]
+        assert page.evaluate("window.copyAttempts.length") == copies + 1
+        loc("#btn-submit-edit").click()
+        expect(name).to_have_value(title)
+        expect(github).to_be_hidden()
+        if not idea:
+            tests.fill("Reviewed the two shot settings locally.")
+            shot("draft")
+            preview.click()
+            expect(markdown).to_be_visible()
+            assert "Reviewed the two shot settings locally." in markdown.input_value()
+            expect(github).to_be_hidden()
+            assert page.evaluate("window.copyAttempts.length") == copies + 1
+            loc("#btn-submit-edit").click()
+        loc("#btn-submit-back").click()
+        expect(loc("#btn-recipe-save")).to_be_visible()
+        assert loc("#recipe-text").input_value() == original_recipe
+        assert (len(tool_calls), requests.read_bytes()) == before
+        fits(".cf-module-main,#btn-recipe-save")
+
+    def check_frames():
+        # This separate fixture never provides a flow.json response. Previewing
+        # a result must not download, install, play or execute anything.
+        plaza.click()
+        search.fill("")
+        loc('[data-plaza-cat="community"]').click()
+        trigger = loc("button[data-flow-preview]")
+        view = loc("[data-flow-preview-view]")
+        frames = view.locator("button[data-flow-frame]")
+        expected = preview_fixture(home)
+        assets = DIST.parent / "src" / "ui" / "modules" / "plaza-frames.json"
+        bundled = json.loads(assets.read_text(encoding="utf-8"))
+        preview, = [row for row in bundled if row["id"] == PREVIEW_ID and row["sha256"] == expected]
+        sources = ["data:image/webp;base64," + frame["webp"] for frame in preview["frames"]]
+        assert len(set(sources)) >= 2
+        sync.click()
+        match = loc(f'[data-plaza-install="{PREVIEW_ID}"]')
+        expect(match).to_have_attribute("data-community-sha256", expected)
+        expect(cards).to_have_count(2)
+        expect(trigger).to_have_count(1)
+        expect(cards.filter(has=match).locator("button[data-flow-preview]")).to_have_count(1)
+        expect(view).to_be_hidden()
+        before = len(tool_calls), requests.read_bytes()
+        trigger.click()
+        expect(view).to_be_visible()
+        expect(frames.first).to_have_attribute("aria-pressed", "true")
+        expect(frames).to_have_count(len(sources))
+        expect(view.locator("iframe,video,audio")).to_have_count(0)
+        images = view.locator("img")
+        expect(images.first).to_be_visible()
+        assert images.evaluate_all("""async nodes => {
+          await Promise.all(nodes.map(img => img.decode()));
+          return nodes.every(img => img.src.startsWith('data:image/') && img.naturalWidth && img.naturalHeight);
+        }""")
+
+        def frame_source():
+            return images.evaluate_all("""async elements => {
+              const visible = elements.filter(e=>e.getBoundingClientRect().width > 0);
+              const image = visible.sort((a,b)=>b.clientWidth-a.clientWidth)[0];
+              await image.decode();
+              return image.currentSrc;
+            }""")
+
+        assert frame_source() == sources[0], "First frame differs from the bundled preview"
+        fits(".cf-module-main,.cf-plaza-card,[data-flow-preview-view]")
+        shot("frames")
+        frames.last.click()
+        expect(frames.last).to_have_attribute("aria-pressed", "true")
+        expect(frames.first).to_have_attribute("aria-pressed", "false")
+        assert frame_source() == sources[-1], "Last frame differs from the bundled preview"
+        loc("button[data-flow-preview-close]").click()
+        expect(view).to_be_hidden()
+        expect(trigger).to_be_focused()
+        # A search re-renders just the grid. Newly inserted previews must
+        # still respond to keyboard controls and restore focus on dismissal.
+        search.fill(PREVIEW_ID)
+        expect(cards).to_have_count(1)
+        trigger.click()
+        expect(frames.first).to_be_focused()
+        expect(frames.first).to_have_attribute("aria-pressed", "true")
+        frames.first.press("Escape")
+        expect(view).to_be_hidden()
+        expect(trigger).to_be_focused()
+        search.fill("")
+        assert (len(tool_calls), requests.read_bytes()) == before
+        stale = preview_fixture(home, stale=True)
+        sync.click()
+        expect(match).to_have_attribute("data-community-sha256", stale)
+        expect(cards).to_have_count(2)
+        expect(trigger).to_have_count(0)
+        expect(view).to_be_hidden()
+        assert statuses[-2:] == ["fresh", "fresh"]
+        fits(".cf-module-main,.cf-plaza-card")
 
     try:
         page.goto(APP)
@@ -248,7 +463,15 @@ def verify(browser, home, call, modules, width, locale, screenshots):
         search.fill("")
         loc('[data-plaza-cat="all"]').click()
         expect(cards).to_have_count(n)
-        assert not requests.exists(), "Bootstrap/filtering must stay offline"
+        # The plaza's main submission CTA must start a local draft.
+        start = loc('button[data-start-submission="local"]')
+        expect(start).to_contain_text("准备投稿" if zh else "Prepare submission")
+        start.click()
+        expect(loc("#sel-recipe-from")).to_have_value("project")
+        expect(loc("#btn-submit-github")).to_be_hidden()
+        loc("#btn-recipe-close").click()
+        expect(start).to_be_visible()
+        assert not requests.exists(), "Bootstrap/filtering and starting a draft must stay offline"
         shot("plaza")
         fits(".cf-module-main,.cf-plaza-header,.cf-plaza-card,#inp-plaza-search")
 
@@ -339,6 +562,7 @@ def verify(browser, home, call, modules, width, locale, screenshots):
             assert not re.search(r"[\u4e00-\u9fff]", overview.inner_text()), overview.inner_text()
         fits(".cf-module-main,#recipe-text,#btn-recipe-save")
         shot("preview")
+        submission()
         loc("#btn-recipe-save").click()
         active = loc(".cf-flow-card.is-active")
         expect(active).to_be_visible()
@@ -363,7 +587,7 @@ def verify(browser, home, call, modules, width, locale, screenshots):
               return e && e.selectionStart===0 && e.selectionEnd===e.value.length;
             }""")
         else:
-            page.wait_for_function("() => !!window.copied")
+            page.wait_for_function("value => window.copied === value", arg=shared)
             assert page.evaluate("window.copied") == shared
         with page.expect_download() as capture:
             loc("#btn-recipe-download").click()
@@ -421,6 +645,7 @@ def verify(browser, home, call, modules, width, locale, screenshots):
         assert portable["settings"]["platformPreset"] == "telegram"
         assert not {"scriptCode", "entry", "trusted", "files"} & portable.keys()
         assert "Private-" not in text.input_value()
+        submission(idea=True)
         loc("#btn-recipe-save").click()
         expect(loc(".cf-trust-gate")).to_be_visible()
         expect(loc("#btn-wf-run")).to_be_disabled()
@@ -432,11 +657,14 @@ def verify(browser, home, call, modules, width, locale, screenshots):
         shot("script")
         urls = requests.read_text(encoding="utf-8").splitlines()
         assert set(urls) == {BASE + "registry.json", SOURCE} and urls.count(BASE + "registry.json") == 4, urls
+        check_frames()
+        assert requests.read_text(encoding="utf-8").splitlines() == urls + [BASE + "registry.json"] * 2
         print(f"PASS {locale} {width}px, {n} bundled, community {statuses}, "
-              f"{len(previews)} previews, {len(created)} distinct copies, 0 runs")
+              f"{len(previews)} previews, {len(created)} distinct copies, 2 local drafts, embedded frames, 0 runs")
     except Exception:
         shot("failure")
-        print("Failures:", failures, "statuses:", statuses, "toasts:", loc("#toasts").inner_text())
+        print("Failures:", failures, "statuses:", statuses, "toasts:", loc("#toasts").inner_text(),
+              "alerts:", loc(".cf-recipe [role=alert]").all_inner_texts())
         raise
     finally:
         context.close()

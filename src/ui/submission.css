@@ -1,0 +1,26 @@
+/* Local-only submission editor and the exact text to paste into GitHub. */
+.cf-submission {
+  align-self: center;
+  width: 100%;
+  max-width: 780px;
+  box-sizing: border-box;
+  line-height: 1.55;
+}
+.cf-submission .cf-field-label { color: var(--cf-text-2); font-size: 11.5px; }
+.cf-submission .cf-ai-textarea { min-height: 66px; }
+.cf-submission #submit-markdown {
+  height: clamp(200px, 40vh, 420px);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  padding: 10px;
+}
+.cf-submission .cf-card-title span { margin-left: 6px; font-weight: 400; }
+.cf-submission .cf-submission-link {
+  display: block;
+  font-size: 11px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.cf-submission .cf-recipe-controls .cf-btn { white-space: normal; }

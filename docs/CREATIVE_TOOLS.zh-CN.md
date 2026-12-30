@@ -117,6 +117,8 @@ Mac 上已用 Chrome 在独立工程中完成一次生成和自动入轨。Ego-l
 
 点 **工作流 → 广场 → 刷新社区** 查看「原图与成片对比」和「三镜头竖版画册」。这 2 套在线示例需要从 GitHub 安装，运行时用本机 FFmpeg 和 FFprobe 处理自己的照片。选择 **保存为工作流** 可另存工程或表单参数。详见[分享、导入和投稿指南](COMMUNITY_PLAZA.md)。
 
+**下个版本开发中，0.6.0 暂未提供**　新版客户端将内置六款工作流的成片静帧。只有工作流 ID 和 SHA-256 摘要都匹配才显示对应静帧，查看时不会运行工作流。六款中已有 2 款在线，另外 4 款仅在开发目录中。详见[示例效果与本机投稿草稿](COMMUNITY_PLAZA.md#in-development)。
+
 ### 用两张图制作破框裸眼 3D
 
 [机甲示例素材](https://github.com/ZSeven-W/craft-flow/releases/download/v0.6.0/Craft-Flow-Mecha-Sample.zip)

@@ -44,8 +44,9 @@ const uiBuild = await esbuild.build({
 });
 
 const jsBundle = uiBuild.outputFiles[0].text.replace(/<\/script>/gi, "<\\/script>");
-const cssText = fs
-  .readFileSync(path.join(ROOT, "src", "ui", "styles.css"), "utf8")
+const cssText = ["styles.css", "submission.css", "plaza-previews.css"]
+  .map(file => fs.readFileSync(path.join(ROOT, "src", "ui", file), "utf8"))
+  .join("\n")
   .replace(/<\/style>/gi, "<\\/style>");
 const htmlShell = fs.readFileSync(path.join(ROOT, "src", "ui", "index.html"), "utf8");
 

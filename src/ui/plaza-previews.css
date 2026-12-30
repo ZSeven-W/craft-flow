@@ -1,0 +1,69 @@
+.cf-filmstrip [hidden] { display: none; }
+.cf-filmstrip-cover,
+.cf-filmstrip-view {
+  border-radius: 9px;
+  background: #101114;
+  color: #fff;
+  overflow: hidden;
+  width: 100%;
+}
+.cf-filmstrip-cover {
+  display: flex;
+  position: relative;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  height: clamp(120px, 16vh, 174px);
+}
+.cf-filmstrip-cover img {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  object-fit: cover;
+}
+.cf-filmstrip-cover span {
+  position: absolute;
+  bottom: 8px;
+  left: 9px;
+  padding: 4px 9px;
+  border-radius: 12px;
+  font-size: 11px;
+  line-height: 1.4;
+  background: rgb(10 11 15 / .8);
+}
+.cf-filmstrip-cover:hover span { background: #101114; }
+.cf-filmstrip-view img {
+  display: block;
+  object-fit: contain;
+  width: 100%;
+  height: clamp(160px, 32vh, 300px);
+}
+.cf-filmstrip-nav,
+.cf-filmstrip-nav div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.cf-filmstrip-nav {
+  padding: 8px;
+  justify-content: space-between;
+  color: #dbdce1;
+  font-size: 10.5px;
+}
+.cf-filmstrip-nav button {
+  padding: 0;
+  width: 27px;
+  height: 27px;
+  background: #28282d;
+  border: 0;
+  color: white;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.cf-filmstrip-nav button:hover { background: #44454a; }
+.cf-filmstrip-nav button[aria-pressed="true"] { color: #19191e; background: #fff3e2; }
+.cf-filmstrip-nav [data-flow-preview-close] { font-size: 18px; }
+.cf-filmstrip button:focus-visible { outline: 2px solid var(--cf-accent); outline-offset: 2px; }

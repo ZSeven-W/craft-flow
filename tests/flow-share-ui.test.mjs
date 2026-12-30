@@ -32,16 +32,17 @@ const community = {
   sha256: hash, version: "2.0.0", installed: true, installedVersion: "1.0.0", updateAvailable: true,
 };
 
-function fixture(state = {}, locale = "en") {
+function fixture(state = {}, locale = "en", clipboard = undefined) {
   let ids, elements;
   const document = {
     getElementById: id => ids.get(id) || null,
     querySelectorAll: selector => elements.filter(el => selector === "[" + el.attr + "]"),
     querySelector: () => null,
   };
-  const ui = runInNewContext(bundle + "\npanel", { document });
+  const ui = runInNewContext(bundle + "\npanel", { document, Blob, navigator: { clipboard } });
   ui.initLocale(locale);
   const h = {
+    opened: [], openExternalUrl: url => h.opened.push(url),
     calls: [], toasts: [], icons: {}, state: {
       workflows: [pack], project: { id: "project", title: "secret" }, imageCache: new Map(), ...state,
     },
@@ -95,7 +96,8 @@ test("Share sends only portable choices, escapes text, and selects it if clipboa
   }]]);
   assert.match(h.html, /Photo &lt;album&gt;/);
   assert.match(h.html, /&lt;private&gt;/);
-  assert.match(h.html, /craft-flow-community\/issues\/new\?template=flow-pack-submission\.yml/);
+  assert.match(h.html, /id="btn-recipe-submit"/);
+  assert.doesNotMatch(h.html, /issues\/new/);
   assert.doesNotMatch(h.html, /btn-wf-run|<private>|\/tmp\/secret/);
   await h.fire("btn-recipe-copy");
   assert.equal(h.byId("recipe-text").selected, true);
@@ -259,4 +261,74 @@ test("Closing a pending import never opens a late preview or submits a second sa
   const save = h.byId("btn-recipe-save").handlers.click;
   await Promise.all([save(), save()]);
   assert.equal(h.calls.filter(([, args]) => args.action === "recipe_save").length, 1);
+});
+
+const shareable = {
+  ...recipe, canSubmit: true, name: "Album", text: JSON.stringify({
+    schemaVersion: 1, name: "Album", runtime: "declarative", noApiKey: true,
+    steps: [{ action: "timeline.render" }], author: "Studio",
+  }),
+};
+
+async function startSubmission(h, sample = shareable) {
+  h.reply = () => ({ recipe: sample });
+  await h.fire("btn-wf-share");
+  h.fire("btn-recipe-submit");
+  for (const [key, value] of Object.entries({ author: "New author", use: "Display photos", how: "Render." })) {
+    h.fire("inp-submit-" + key, "input", { value });
+  }
+  assert.equal(h.byId("btn-submit-github"), undefined);
+  assert.equal(h.byId("btn-submit-copy"), undefined);
+  h.fire("btn-submit-preview");
+}
+
+test("Draft check, copy and opening a blank GitHub form are separate user actions", async () => {
+  const copied = [];
+  const h = fixture({}, "en", { writeText: async text => copied.push(text) });
+  await startSubmission(h);
+  assert.match(h.html, /id="submit-markdown"/);
+  assert.equal(h.byId("btn-submit-github"), undefined);
+  assert.deepEqual(copied, []);
+  await h.fire("btn-submit-copy");
+  assert.deepEqual(copied, [h.state.recipeDraft.submission.markdown]);
+  assert.match(copied[0], /New author/);
+  assert.deepEqual(h.opened, []);
+  h.fire("btn-submit-github");
+  assert.deepEqual(h.opened, ["https://github.com/ZSeven-W/craft-flow-community/issues/new?template=workflow.yml"]);
+  h.fire("btn-submit-edit");
+  assert.equal(h.byId("btn-submit-github"), undefined);
+  h.fire("inp-submit-how", "input", { value: "/Users/secret/shot.png" });
+  h.fire("btn-submit-preview");
+  assert.match(h.html, /role="alert"/);
+  assert.equal(h.byId("btn-submit-copy"), undefined);
+  assert.equal(h.byId("btn-submit-github"), undefined);
+  h.fire("btn-submit-back");
+  assert.equal(h.state.recipeDraft.recipe.text, shareable.text);
+  assert.equal(h.calls.length, 1);
+});
+
+test("Suggestions use a separate form with no script contents and allow manual copy", async () => {
+  const h = fixture({}, "zh");
+  await startSubmission(h, { ...shareable, script: true, text: "private script" });
+  await h.fire("btn-submit-copy");
+  assert.equal(h.byId("submit-markdown").selected, true);
+  assert.doesNotMatch(h.html, /private script|schemaVersion/);
+  h.fire("btn-submit-github");
+  assert.deepEqual(h.opened, ["https://github.com/ZSeven-W/craft-flow-community/issues/new?template=flow-pack-submission.yml"]);
+  assert.equal(h.calls.length, 1);
+});
+
+test("A late clipboard response cannot unlock a different draft", async () => {
+  const { promise, resolve } = Promise.withResolvers();
+  const h = fixture({}, "en", { writeText: () => promise });
+  await startSubmission(h);
+  const pending = h.fire("btn-submit-copy");
+  h.fire("btn-submit-edit");
+  h.fire("inp-submit-use", "input", { value: "New purpose" });
+  h.fire("btn-submit-preview");
+  resolve();
+  await pending;
+  assert.equal(h.byId("btn-submit-github"), undefined);
+  assert.match(h.html, /New purpose/);
+  assert.deepEqual(h.opened, []);
 });

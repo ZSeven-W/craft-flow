@@ -1,11 +1,12 @@
 import { isEn, pickPackTitle, t } from "../i18n";
 import type { PanelHost } from "./studio-panels";
 
-export const communityUrl = "https://github.com/ZSeven-W/craft-flow-community";
-export const submissionUrl = communityUrl + "/issues/new?template=flow-pack-submission.yml";
+import { beginSubmission, bindSubmission, renderSubmission, supportsSubmission, type Submission } from "./flow-submission";
+export { communityUrl, submissionUrl } from "./flow-submission";
 
 type From = "project" | "run" | "pack" | "import";
-type Recipe = {
+export type Recipe = {
+  canSubmit?: boolean;
   name: string;
   author: string;
   text: string;
@@ -29,6 +30,7 @@ interface Draft {
   busy?: boolean;
   error?: string;
   recipe?: Recipe;
+  submission?: Submission;
 }
 
 // Localize the known capture notes while keeping unknown engine warnings visible.
@@ -126,9 +128,9 @@ function renderPreview(host: PanelHost, draft: Draft, recipe: Recipe) {
         <strong>${t("分享工作流", "Share workflow")}</strong>
         <button type="button" class="cf-btn" id="btn-recipe-copy">${t("复制分享文本", "Copy text")}</button>
         <button type="button" class="cf-btn" id="btn-recipe-download">${t("下载 JSON", "Download JSON")}</button>
-        <button type="button" class="cf-btn cf-btn-ghost" data-ext-url="${submissionUrl}">${recipe.script || recipe.paid ? t("向社区提建议 ↗", "Suggest an idea ↗") : t("向社区投稿 ↗", "Submit to community ↗")}</button>
+        <button type="button" class="cf-btn cf-btn-ghost" id="btn-recipe-submit">${supportsSubmission(recipe) ? t("向社区投稿", "Submit to community") : t("向社区提建议", "Suggest an idea")}</button>
       </div>
-      <p class="cf-card-sub">${t("朋友可在「广场 → 导入」粘贴文本或选择文件。投稿会打开 GitHub 公开表单，提交前请检查内容。", "Friends can paste the text or choose the file in Plaza → Import. Review the contents before submitting to the public GitHub form.")}</p>
+      <p class="cf-card-sub">${t("朋友可在「广场 → 导入」粘贴文本或选择文件。投稿草稿只在本机预览。", "Friends can paste the text or choose the file in Plaza → Import. Community drafts stay local until you submit them on GitHub.")}</p>
       <details id="recipe-contents">
         <summary>${t("查看分享内容", "Review shared text")}</summary>
         <textarea id="recipe-text" class="cf-ai-textarea mono" readonly spellcheck="false" aria-label="${t("分享内容", "Shared text")}">${esc(recipe.text)}</textarea>
@@ -207,6 +209,7 @@ function renderCapture(host: PanelHost, draft: Draft, activePack: any) {
 export function renderRecipeDrawer(host: PanelHost, activePack: any) {
   const draft: Draft = host.state.recipeDraft;
   if (!draft) return "";
+  if (draft.recipe && draft.submission) return renderSubmission(host, draft.recipe, draft.submission);
   const title = draft.recipe ? t("工作流预览", "Workflow preview") :
     draft.from === "import" ? t("导入工作流", "Import workflow") : t("保存为工作流", "Save as workflow");
   return `
@@ -335,6 +338,14 @@ export function bindRecipeEvents(host: PanelHost, activePack: any, values: Recor
   el("btn-recipe-preview")?.addEventListener("click", () => preview(draft));
   const recipe = draft.recipe;
   if (!recipe) return;
+  if (draft.submission) return bindSubmission(host, recipe, draft.submission);
+  el("btn-recipe-submit")?.addEventListener("click", () => {
+    if (state.recipeDraft !== draft || draft.recipe !== recipe) return;
+    const original = draft.from === "import" ? recipe.author :
+      draft.from === "pack" && activePack?.community ? activePack.author : undefined;
+    draft.submission = beginSubmission(recipe, original);
+    render();
+  });
   el("btn-recipe-edit")?.addEventListener("click", () => {
     if (draft.from !== "import") {
       draft.name = recipe.name;

@@ -165,10 +165,12 @@ function validateLocalSteps(flow) {
       input.step >= 0.01 && input.step <= 10);
     inputs.set(input.id, input);
   }
+  const used = new Set();
   function ref(value, type) {
     const id = typeof value === "string" && value.match(/^\{\{inputs\.([A-Za-z][A-Za-z0-9_-]*)\}\}$/)?.[1];
     const input = inputs.get(id);
     ensure(input?.type === type);
+    used.add(id);
     return input;
   }
   function number(value, min, max) {
@@ -202,6 +204,25 @@ function validateLocalSteps(flow) {
       [30, 60].includes(a.fps));
     number(a.durationSec, 1, 10);
     number(a.intensity, 0, 2);
+  }
+  return used.size === inputs.size;
+}
+
+// Apply the stricter public submission rules without limiting private sharing.
+// A preview is advisory. The community repository validates the final bytes.
+export function canSubmitRecipe(flow) {
+  try {
+    if (flow?.community !== true || flow.noApiKey !== true || flow.runtime !== "declarative" ||
+        !/^community-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(flow.id) || flow.id.length > 49 ||
+        !["film", "social", "publishing", "effects", "ecommerce"].includes(flow.category) ||
+        !validateLocalSteps(flow) || Buffer.byteLength(JSON.stringify(flow, null, 2) + "\n") > MAX_FLOW) return false;
+    const publicLabel = (s, limit) => typeof s === "string" && s.length > 0 && s.length <= limit && s.trim() === s &&
+      !/[{}`<>\u0000-\u001f\u007f-\u009f]|[\w-]{32,}/u.test(s.normalize("NFKC"));
+    return publicLabel(flow.badge, 6) && publicLabel(flow.description, 300) && publicLabel(flow.enDescription, 300) &&
+      flow.inputs.every(i => publicLabel(i.label, 90) && publicLabel(i.enLabel, 90)) &&
+      (flow.steps[0].args.clips || []).every(c => publicLabel(c.label, 90));
+  } catch {
+    return false;
   }
 }
 

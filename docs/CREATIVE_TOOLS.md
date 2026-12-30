@@ -117,6 +117,8 @@ In **Flows → Plaza**, review a pack’s source and options before running it. 
 
 Choose **Workflows → Plaza → Refresh community** for **Before & After** and **Three-shot Lookbook**. Install these 2 examples from GitHub, then use FFmpeg and FFprobe to render your own photos locally. Choose **Save as workflow** to reuse project or form settings. See [sharing, import and submission](COMMUNITY_PLAZA.md).
 
+**In development** · The development branch adds stills from six rendered examples to the client. The public catalog has two of these workflows. The other four are candidates. Stills appear only when the workflow ID and SHA-256 digest both match. Viewing them never runs a workflow. The 0.6.0 downloads do not include these previews or the draft editor. See [sample outputs and local submission drafts](COMMUNITY_PLAZA.md#in-development).
+
 ### Make a pop-out clip from two images
 
 [Mecha sample images](https://github.com/ZSeven-W/craft-flow/releases/download/v0.6.0/Craft-Flow-Mecha-Sample.zip)
