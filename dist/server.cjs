@@ -39157,11 +39157,12 @@ function rankReleases(rows, platform, channel) {
       candidates.push({ r, version: version2, tag: tag2, name, channel: "stable" });
     }
   }
-  requireValid(candidates.length, "network");
+  requireValid(candidates.length, linux && !preview ? "no_stable" : "network");
   return candidates.sort((a, b) => compare(b.version, a.version) || (a.channel === b.channel ? 0 : b.channel === "stable" ? 1 : -1));
 }
 function selectRelease(rows, platform, channel) {
-  const { r, version: version2, tag: tag2, name, channel: offerChannel } = rankReleases(rows, platform, channel)[0];
+  const candidates = rankReleases(rows, platform, channel);
+  const { r, version: version2, tag: tag2, name, channel: offerChannel } = candidates[0];
   const asset = (file, max) => {
     const url = "https://github.com/" + repository + "/releases/download/" + tag2 + "/" + file;
     const found = r.assets?.filter((a) => a.name === file);
@@ -39170,7 +39171,7 @@ function selectRelease(rows, platform, channel) {
     requireValid(item.state === "uploaded" && item.browser_download_url === url && Number.isSafeInteger(item.size) && item.size > 0 && item.size <= max && /^sha256:[0-9a-f]{64}$/.test(item.digest));
     return { url, size: item.size, hash: item.digest.slice(7) };
   };
-  return { version: version2, tag: tag2, name, channel: offerChannel, zip: asset(name, maxZip), sums: asset("SHA256.txt", 8192) };
+  return { version: version2, tag: tag2, name, channel: offerChannel, hasStable: candidates.some((c) => c.channel === "stable"), zip: asset(name, maxZip), sums: asset("SHA256.txt", 8192) };
 }
 async function webRelease(platform, channel, get, signal) {
   const page = (await get(releasesPage, 2 * 1024 * 1024, signal)).toString("utf8");
@@ -39201,9 +39202,9 @@ async function webRelease(platform, channel, get, signal) {
       requireValid(controls2.length === 1 && digest5 && controls2[0].includes('aria-label="Copy to clipboard digest for ' + file + '"') && matches2[0].includes(">sha256:" + digest5 + "</span>"));
       return { url, size: null, hash: digest5 };
     };
-    return { version: version2, tag: tag2, name, channel: offerChannel, zip: asset(name), sums: asset("SHA256.txt"), web: true };
+    return { version: version2, tag: tag2, name, channel: offerChannel, hasStable: offerChannel === "stable", zip: asset(name), sums: asset("SHA256.txt"), web: true };
   }
-  throw updateError("network");
+  throw updateError(platform === "linux" && channel === "stable" ? "no_stable" : "network");
 }
 async function verifiedDownload(release, get = releaseBytes, signal) {
   const read = async (asset) => {
@@ -39397,7 +39398,7 @@ function createUpdater({
     requireValid(matchesPlatformDisplay(info.displayName, platform), "location");
     const isPreview = /preview/i.test(info.displayName);
     requireValid(!isPreview || platform !== "linux" || /linux/i.test(info.displayName), "location");
-    base.canSwitch = (platform === "darwin" || platform === "linux") && isPreview;
+    base.canSwitch = platform === "darwin" && isPreview;
     return isPreview ? "preview" : "stable";
   }
   function eligible({ offer, from, channel: channel2 }) {
@@ -39407,7 +39408,7 @@ function createUpdater({
   function display() {
     const { offer, from, channel: channel2, expires, id } = cached2;
     const newer = eligible(cached2);
-    const canSwitch = base.canSwitch && !(newer && from === "preview" && channel2 === "preview" && offer.channel === "stable");
+    const canSwitch = (platform === "darwin" ? from === "preview" : platform === "linux" && from === "preview" && !!offer.hasStable) && !(newer && from === "preview" && channel2 === "preview" && offer.channel === "stable");
     return success({
       channel: from,
       canSwitch,
@@ -39420,7 +39421,7 @@ function createUpdater({
   }
   async function check(action, signal) {
     const from = channel();
-    requireValid(action !== "stable" || base.canSwitch, "unsupported");
+    requireValid(action !== "stable" || (platform === "darwin" || platform === "linux") && from === "preview", "unsupported");
     const target = action === "stable" ? "stable" : from;
     if (action === "auto" && cached2?.from === from && cached2.channel === target && now() < cached2.time + 6 * 36e5) {
       if (now() >= cached2.expires) {

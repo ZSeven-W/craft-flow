@@ -33,6 +33,8 @@ function explanation(reason?: string) {
       return t("更新文件校验失败，已停止安装。请稍后重新检查。", "Verification failed. Installation stopped. Check again later.");
     case "limit":
       return t("GitHub 暂时限制了请求，请稍后重试。", "GitHub is limiting requests. Try again later.");
+    case "no_stable":
+      return t("尚未找到兼容的 Linux 正式版。", "No compatible Linux stable release is available yet.");
     case "expired":
       return t("版本信息已过期，请重新检查。", "This update offer expired. Check again.");
     case "unknown":

@@ -102,13 +102,14 @@ function rankReleases(rows,platform,channel){
       candidates.push({r,version,tag,name,channel:"stable"});
     }
   }
-  requireValid(candidates.length,"network");
+  requireValid(candidates.length,linux && !preview?"no_stable":"network");
   return candidates.sort((a,b)=>
     compare(b.version,a.version) || (a.channel===b.channel?0:b.channel==="stable"?1:-1));
 }
 
 export function selectRelease(rows,platform,channel){
-  const {r,version,tag,name,channel:offerChannel}=rankReleases(rows,platform,channel)[0];
+  const candidates=rankReleases(rows,platform,channel);
+  const {r,version,tag,name,channel:offerChannel}=candidates[0];
   const asset=(file,max)=>{
     const url="https://github.com/"+repository+"/releases/download/"+tag+"/"+file;
     const found=r.assets?.filter(a=>a.name===file);
@@ -118,7 +119,7 @@ export function selectRelease(rows,platform,channel){
       Number.isSafeInteger(item.size) && item.size>0 && item.size<=max && /^sha256:[0-9a-f]{64}$/.test(item.digest));
     return {url,size:item.size,hash:item.digest.slice(7)};
   };
-  return {version,tag,name,channel:offerChannel,zip:asset(name,maxZip),sums:asset("SHA256.txt",8192)};
+  return {version,tag,name,channel:offerChannel,hasStable:candidates.some(c=>c.channel==="stable"),zip:asset(name,maxZip),sums:asset("SHA256.txt",8192)};
 }
 
 // GitHub's unauthenticated API quota can be shared by an entire network.
@@ -158,9 +159,9 @@ async function webRelease(platform,channel,get,signal){
         matches[0].includes(">sha256:"+digest+"</span>"));
       return {url,size:null,hash:digest};
     };
-    return {version,tag,name,channel:offerChannel,zip:asset(name),sums:asset("SHA256.txt"),web:true};
+    return {version,tag,name,channel:offerChannel,hasStable:offerChannel==="stable",zip:asset(name),sums:asset("SHA256.txt"),web:true};
   }
-  throw updateError("network");
+  throw updateError(platform==="linux" && channel==="stable"?"no_stable":"network");
 }
 
 export async function verifiedDownload(release,get=releaseBytes,signal){
@@ -346,7 +347,7 @@ export function createUpdater({root,dataDir,current,platform=process.platform,ar
     requireValid(matchesPlatformDisplay(info.displayName,platform),"location");
     const isPreview=/preview/i.test(info.displayName);
     requireValid(!isPreview || platform!=="linux" || /linux/i.test(info.displayName),"location");
-    base.canSwitch=(platform==="darwin" || platform==="linux") && isPreview;
+    base.canSwitch=platform==="darwin" && isPreview;
     return isPreview?"preview":"stable";
   }
   function eligible({offer,from,channel}){
@@ -356,13 +357,14 @@ export function createUpdater({root,dataDir,current,platform=process.platform,ar
   function display(){
     const {offer,from,channel,expires,id}=cached;
     const newer=eligible(cached);
-    const canSwitch=base.canSwitch && !(newer && from==="preview" && channel==="preview" && offer.channel==="stable");
+    const canSwitch=(platform==="darwin"?from==="preview":platform==="linux" && from==="preview" && !!offer.hasStable) &&
+      !(newer && from==="preview" && channel==="preview" && offer.channel==="stable");
     return success({channel:from,canSwitch,switching:from!==channel,web:!!offer.web,state:newer?"available":"current",checkedAt:cached.time,
       ...(newer?{version:offer.version,id,expires,size:offer.zip.size,tag:offer.tag}:{})});
   }
   async function check(action,signal){
     const from=channel();
-    requireValid(action!=="stable" || base.canSwitch,"unsupported");
+    requireValid(action!=="stable" || ((platform==="darwin" || platform==="linux") && from==="preview"),"unsupported");
     const target=action==="stable"?"stable":from;
     if(action==="auto" && cached?.from===from && cached.channel===target && now()<cached.time+6*3600000){
       if(now()>=cached.expires){cached.id=randomUUID();cached.expires=now()+600000;}

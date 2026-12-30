@@ -376,7 +376,8 @@ test("Linux discovers preview and stable releases, ignores Mac-only stable relea
   const stable=selectRelease(rows,"linux","stable");
   assert.equal(stable.version,"0.10.0");
   assert.equal(stable.tag,"v0.10.0");
-  assert.throws(()=>selectRelease([release("linux-preview","0.11.0").row],"linux","stable"));
+  assert.throws(()=>selectRelease([release("linux-preview","0.11.0").row],"linux","stable"),{updateReason:"no_stable"});
+  assert.throws(()=>selectRelease([release("stable","1.2.0").row,release("linux-preview","0.11.0").row],"linux","stable"),{updateReason:"no_stable"});
   assert.throws(()=>selectRelease([release("linux-preview","0.11.0").row],"darwin","preview"));
   assert.throws(()=>selectRelease([release("linux-preview","0.11.0").row],"win32","preview"));
 });
@@ -461,11 +462,9 @@ test("Linux preview upgrades seamlessly to newer stable and supports explicit pr
     const zip=archive(t,"linux",{"plugin.json":JSON.stringify({name:"craft-flow",displayName:"Craft Flow",version})});
     const rel=release("linux-stable",version,zip);
     const f=setup(t,{linux:true,override:{get:async url=>url===api?Buffer.from(JSON.stringify([rel.row,release("linux-preview","0.9.9").row])):rel.data.get(url)}});
-    if(version==="0.9.9"){
-      const check=await f.update({action:"check"});
-      assert.equal(check.state,"current");
-      assert.equal(check.canSwitch,true);
-    }
+    const check=await f.update({action:"check"});
+    assert.equal(check.state,"current");
+    assert.equal(check.canSwitch,true);
     const sw=await f.update({action:"stable"});
     assert.equal(sw.switching,true);
     assert.equal(sw.channel,"preview");
@@ -473,6 +472,16 @@ test("Linux preview upgrades seamlessly to newer stable and supports explicit pr
     assert.equal((await f.update({action:"install",id:sw.id})).state,"installed");
     assert.equal(JSON.parse(fs.readFileSync(f.manifest,"utf8")).displayName,"Craft Flow");
   }
+
+  // Linux preview hides switch and returns distinct no_stable when only Mac-only stable releases exist.
+  const noStable=setup(t,{linux:true,override:{get:async url=>url===api?Buffer.from(JSON.stringify([release("stable","1.2.0").row,release("linux-preview","0.9.9").row])):Buffer.alloc(0)}});
+  const noStableCheck=await noStable.update({action:"check"});
+  assert.equal(noStableCheck.state,"current");
+  assert.equal(noStableCheck.canSwitch,false);
+  const noStableSw=await noStable.update({action:"stable"});
+  assert.equal(noStableSw.state,"error");
+  assert.equal(noStableSw.reason,"no_stable");
+  assert.equal(noStableSw.canSwitch,false);
 
   // Linux stable cannot switch to preview via action:"stable".
   const st=setup(t,{linux:true,stable:true});
@@ -546,4 +555,26 @@ test("Linux webRelease skips Mac-only Latest releases and supports non-Latest st
   assert.ok(offerC.web && offerC.state==="available");
   assert.equal(offerC.tag,"v0.10.0");
   assert.equal(offerC.switching,true);
+
+  // (d) Web quota fallback with only Mac-only stable entries + linux-preview.
+  const linuxPrev9=release("linux-preview","0.9.9",archive(t,"linux",{"plugin.json":JSON.stringify({name:"craft-flow",displayName:"Craft Flow (Linux Preview)",version:"0.9.9"})}));
+  const fD=setup(t,{linux:true,override:{get:makeWeb(
+    [{row:macOnly11.row,latest:true},{row:linuxPrev9.row,latest:false}],
+    new Map([...macOnly11.data,...linuxPrev9.data])
+  )}});
+  const checkD=await fD.update({action:"check"});
+  assert.ok(checkD.web && checkD.state==="current");
+  assert.equal(checkD.canSwitch,false);
+  const stableD=await fD.update({action:"stable"});
+  assert.equal(stableD.state,"error");
+  assert.equal(stableD.reason,"no_stable");
+  assert.equal(stableD.canSwitch,false);
+});
+
+test("rebuilt UI bundle handles no_stable distinctly from network errors",()=>{
+  const app=fs.readFileSync(path.join(process.cwd(),"dist","app.html"),"utf8");
+  const match=app.match(/case\s*"no_stable":([\s\S]*?)case\s*"expired":/);
+  assert.ok(match,"expected no_stable case before expired in dist/app.html");
+  assert.ok(match[1].includes("No compatible Linux stable release is available yet."));
+  assert.ok(!match[1].includes("Could not reach GitHub"));
 });
