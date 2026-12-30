@@ -107,9 +107,7 @@ function rankReleases(rows,platform,channel){
     compare(b.version,a.version) || (a.channel===b.channel?0:b.channel==="stable"?1:-1));
 }
 
-export function selectRelease(rows,platform,channel){
-  const candidates=rankReleases(rows,platform,channel);
-  const {r,version,tag,name,channel:offerChannel}=candidates[0];
+function apiOffer({r,version,tag,name,channel:offerChannel}){
   const asset=(file,max)=>{
     const url="https://github.com/"+repository+"/releases/download/"+tag+"/"+file;
     const found=r.assets?.filter(a=>a.name===file);
@@ -119,13 +117,25 @@ export function selectRelease(rows,platform,channel){
       Number.isSafeInteger(item.size) && item.size>0 && item.size<=max && /^sha256:[0-9a-f]{64}$/.test(item.digest));
     return {url,size:item.size,hash:item.digest.slice(7)};
   };
-  return {version,tag,name,channel:offerChannel,hasStable:candidates.some(c=>c.channel==="stable"),zip:asset(name,maxZip),sums:asset("SHA256.txt",8192)};
+  return {version,tag,name,channel:offerChannel,zip:asset(name,maxZip),sums:asset("SHA256.txt",8192)};
+}
+
+export function selectRelease(rows,platform,channel,current="0.0.0"){
+  const candidates=rankReleases(rows,platform,channel);
+  const offer=apiOffer(candidates[0]);
+  const stable=candidates.find(c=>c.channel==="stable");
+  // An optional channel switch must have the same usable assets as a direct check.
+  let hasStable=!!stable && compare(stable.version,current)>=0;
+  if(hasStable && stable!==candidates[0]){
+    try{apiOffer(stable);}catch{hasStable=false;}
+  }
+  return {...offer,hasStable};
 }
 
 // GitHub's unauthenticated API quota can be shared by an entire network.
 // Only accept GitHub's own release headers and per-asset digest controls.
 // Release notes, links supplied by users and rounded file sizes are ignored.
-async function webRelease(platform,channel,get,signal){
+async function webRelease(platform,channel,get,signal,current){
   const page=(await get(releasesPage,2*1024*1024,signal)).toString("utf8");
   const rows=[];
   for(const block of page.split('<section id="release-').slice(1)){
@@ -133,22 +143,24 @@ async function webRelease(platform,channel,get,signal){
     const header=section.split(/<select-panel|data-test-selector="body-content"|class="markdown-body/)[0];
     const tag=header.split('"')[0];
     const preview=header.includes(">Pre-release</span>");
+    const latest=header.includes(">Latest</span>");
+    // Only Linux has to look behind a Mac-only Latest release for stable builds.
     if(!/^v[0-9.]+(?:-(?:windows-|linux-)?preview)?$/.test(tag) ||
       !header.includes('data-release-anchor="release-'+tag+'"') ||
       !header.includes('href="/'+repository+'/releases/tag/'+tag+'"') ||
-      (preview && header.includes(">Latest</span>")) ||
+      (preview ? latest : platform!=="linux" && !latest) ||
       !section.includes('src="'+releasesPage+'/expanded_assets/'+tag+'"'))continue;
     rows.push({tag_name:tag,draft:false,prerelease:preview,published_at:true});
   }
   requireValid(rows.length,"limit");
   const candidates=rankReleases(rows,platform,channel);
-  for(const {version,tag,name,channel:offerChannel} of candidates){
+  async function webOffer({version,tag,name,channel:offerChannel}){
     signal?.throwIfAborted();
     const html=(await get(releasesPage+"/expanded_assets/"+tag,512*1024,signal)).toString("utf8");
     const items=html.split("<li ").slice(1).map(item=>item.split("</li>")[0]);
     const zipUrl=releasesPage+"/download/"+tag+"/"+name;
     const zipMatches=items.filter(item=>item.includes('href="'+new URL(zipUrl).pathname+'"'));
-    if(platform==="linux" && zipMatches.length===0)continue;
+    if(platform==="linux" && zipMatches.length===0)return null;
     const asset=file=>{
       const url=releasesPage+"/download/"+tag+"/"+file;
       const matches=file===name?zipMatches:items.filter(item=>item.includes('href="'+new URL(url).pathname+'"'));
@@ -159,8 +171,28 @@ async function webRelease(platform,channel,get,signal){
         matches[0].includes(">sha256:"+digest+"</span>"));
       return {url,size:null,hash:digest};
     };
-    return {version,tag,name,channel:offerChannel,hasStable:offerChannel==="stable",zip:asset(name),sums:asset("SHA256.txt"),web:true};
+    return {version,tag,name,channel:offerChannel,zip:asset(name),sums:asset("SHA256.txt"),web:true};
   }
+  let preview;
+  for(const candidate of candidates){
+    if(preview){
+      // A newer preview can coexist with an installable stable version.
+      if(compare(candidate.version,current)<0)break;
+      if(candidate.channel!=="stable")continue;
+    }
+    let offer;
+    try{offer=await webOffer(candidate);}
+    catch(error){
+      if(!preview || signal?.aborted)throw error;
+      break; // Optional discovery must not invalidate a verified preview.
+    }
+    if(!offer)continue;
+    if(preview)return {...preview,hasStable:true};
+    if(platform!=="linux" || offer.channel!=="preview")
+      return {...offer,hasStable:offer.channel==="stable" && compare(offer.version,current)>=0};
+    preview=offer;
+  }
+  if(preview)return {...preview,hasStable:false};
   throw updateError(platform==="linux" && channel==="stable"?"no_stable":"network");
 }
 
@@ -360,7 +392,7 @@ export function createUpdater({root,dataDir,current,platform=process.platform,ar
     const canSwitch=(platform==="darwin"?from==="preview":platform==="linux" && from==="preview" && !!offer.hasStable) &&
       !(newer && from==="preview" && channel==="preview" && offer.channel==="stable");
     return success({channel:from,canSwitch,switching:from!==channel,web:!!offer.web,state:newer?"available":"current",checkedAt:cached.time,
-      ...(newer?{version:offer.version,id,expires,size:offer.zip.size,tag:offer.tag}:{})});
+      ...(newer?{version:offer.version,id,expires,size:offer.zip.size,tag:offer.tag,targetChannel:offer.channel}:{})});
   }
   async function check(action,signal){
     const from=channel();
@@ -373,13 +405,13 @@ export function createUpdater({root,dataDir,current,platform=process.platform,ar
     cached=null;
     let offer;
     if(now()>=limitedUntil){
-      try{offer=selectRelease(json(await get(api,2*1024*1024,signal)),platform,target);}
+      try{offer=selectRelease(json(await get(api,2*1024*1024,signal)),platform,target,current);}
       catch(error){
         if(error.updateReason!=="limit" || signal?.aborted)throw error;
         limitedUntil=now()+600000;
       }
     }
-    if(!offer)offer=await webRelease(platform,target,get,signal);
+    if(!offer)offer=await webRelease(platform,target,get,signal,current);
     signal?.throwIfAborted();
     cached={from,channel:target,offer,time:now(),expires:now()+600000,id:randomUUID()};
     return display();

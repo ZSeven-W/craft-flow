@@ -10,6 +10,7 @@ type Result = {
   switching?: boolean;
   web?: boolean;
   channel?: "stable" | "preview";
+  targetChannel?: "stable" | "preview";
   id?: string;
   reason?: string;
   backup?: string;
@@ -76,7 +77,8 @@ export function updatePanel(current: string, esc: (s: string) => string,
         t("。请在 Antigravity 中仅重启 Craft Flow 服务，再打开面板。旧版备份在 .gemini/config/craft-flow-backups/", ". Restart just the Craft Flow service in Antigravity, then reopen the panel. Backup in .gemini/config/craft-flow-backups/") + r.backup;
       actions = "";
     } else if (r?.state === "available") {
-      details = (r.switching ? t("切换到正式版 ", "Switch to stable ") : t("可更新至 ", "Update available · ")) +
+      const toStable = r.switching || (r.channel === "preview" && r.targetChannel === "stable");
+      details = (toStable ? t("切换到正式版 ", "Switch to stable ") : t("可更新至 ", "Update available · ")) +
         r.version + (r.size ? " · " + (r.size / 1048576).toFixed(1) + " MB" : "");
       if (phase === "confirm") {
         details += local ? t("。按 GitHub 摘要校验 ", ". Check against GitHub's digest for ") + local.name :
@@ -88,7 +90,7 @@ export function updatePanel(current: string, esc: (s: string) => string,
         if (r.reason === "download") details += t("。下载中断，请重试或选择从 GitHub 下载的同版 ZIP。", ". Download interrupted. Retry or select the same ZIP from GitHub.");
         actions = button("check", r.switching ? t("返回预览版", "Back to preview") : t("重新检查", "Recheck")) +
           ((r.size || 0) <= 4194304 ? '<input type="file" accept=".zip" hidden data-update-file>' + button("file", t("选择 ZIP", "Choose ZIP")) : "") +
-          button("review", r.switching ? t("切换版本", "Switch channel") : t("更新", "Update"), true);
+          button("review", toStable ? t("切换版本", "Switch channel") : t("更新", "Update"), true);
       }
     } else if (r?.state === "current") details = r.switching
       ? t("正式版比当前预览版旧，已保留预览版。", "Stable is older. Keeping the current preview.")

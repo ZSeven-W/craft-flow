@@ -1,5 +1,5 @@
 import { setupStatus, taskModal, type TaskList, type Setup } from "./flow-tasks";
-import { showFlowMusic } from "./modules/audio-panel";
+import { pendingMusicPoll, showFlowMusic } from "./modules/audio-panel";
 import { App, applyDocumentTheme, applyHostStyleVariables } from "@modelcontextprotocol/ext-apps";
 import { diagnosticText } from "./diagnostics";
 import { flowStudioPanel } from "./flow-studio";
@@ -218,7 +218,7 @@ interface MockBridge {
 // ============================================================================
 
 const mockBridge: MockBridge | null = (window as any).__CRAFT_FLOW_MOCK__ || null;
-const appInfo = { name: "Craft Flow", version: "0.5.10" };
+const appInfo = { name: "Craft Flow", version: "0.5.11" };
 const mcpApp = mockBridge ? null : new App(appInfo, {});
 const updates = updatePanel(appInfo.version, esc,
   args => callTool("studio_plugin_update", args, {timeoutMs: 160_000}),
@@ -6867,10 +6867,11 @@ async function boot() {
       return;
     }
     const polledId = state.project.id;
+    const musicPoll = pendingMusicPoll(state);
     try {
-      const res = await callTool<{ changed?: boolean; deleted?: boolean; activeProject?: Project | null; recentProjects?: ProjectSummary[]; ingredients?: any[]; workflows?: any[] }>(
+      const res = await callTool<{ changed?: boolean; musicChoice?: unknown; deleted?: boolean; activeProject?: Project | null; recentProjects?: ProjectSummary[]; ingredients?: any[]; workflows?: any[] }>(
         "studio_check_rev",
-        { projectId: polledId, knownRev: (state.project as any).rev || 0 }
+        { projectId: polledId, knownRev: (state.project as any).rev || 0, ...(musicPoll ? {musicPendingId:musicPoll.pendingId} : {}) }
       );
       if (editSeq > savedSeq || saveInFlightPromise || state.conflictServerProject || state.project?.id !== polledId) {
         return;
@@ -6888,6 +6889,8 @@ async function boot() {
         safeAsyncRender();
       } else if (res?.changed && res.activeProject) {
         hydrateFromPayload({ ...res, forceRefresh: true }, { preserveMode: true });
+        safeAsyncRender();
+      } else if (res?.musicChoice && !state.modal && !isTypingInField() && !isPointerEditing && musicPoll?.apply(res.musicChoice)) {
         safeAsyncRender();
       }
     } catch {}

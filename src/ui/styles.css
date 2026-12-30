@@ -3318,6 +3318,13 @@ input[type="range"]::-moz-range-thumb {
 .cf-account-modal .cf-account-error { color: var(--cf-accent-hover); }
 .cf-header-actions { flex: none; }
 .cf-project-picker .cf-picker-btn { width: 100%; }
+/* Host actions and the update badge can exceed one line even in a wide pane.
+   Wrap those actions before they cover the project and drawer controls. */
+@media (min-width: 681px) {
+  .cf-header { height: auto; flex-shrink: 0; padding-block: 6px; }
+  .cf-header-left { flex: none; max-width: 40%; }
+  .cf-header-actions { flex: 0 1 auto; justify-content: flex-end; flex-wrap: wrap; }
+}
 @media (max-width: 1160px) {
   .cf-header-actions .cf-btn-attach, .cf-brand-sub { display: none; }
   .cf-account-btn.is-in .cf-account-caption { display: none; }

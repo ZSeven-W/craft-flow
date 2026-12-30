@@ -198,11 +198,14 @@ function archive(t,platform="darwin",extra={},symlink=null){
   if(symlink){
     const linkPath=path.join(dir,"craft-flow",symlink);
     fs.mkdirSync(path.dirname(linkPath),{recursive:true});
-    fs.symlinkSync("/etc/passwd",linkPath);
+    fs.symlinkSync("../naked-eye-3d/run.py",linkPath);
     names.push("craft-flow/"+symlink);
   }
   if(zipAvailable){
-    return execFileSync("zip",["-q","-X",...(symlink?["-y"]:[]),"-",...names],{cwd:dir,env:{PATH:process.env.PATH,COPYFILE_DISABLE:"1"}});
+    // Apple Info-ZIP cannot stream stored entries such as symlinks to a pipe.
+    const out=path.join(dir,"__test__.zip");
+    execFileSync("zip",["-q","-X",...(symlink?["-y"]:[]),out,...names],{cwd:dir,env:{PATH:process.env.PATH,COPYFILE_DISABLE:"1"}});
+    return fs.readFileSync(out);
   }
   const pyZip=`
 import os, stat, sys, zipfile
@@ -401,7 +404,7 @@ test("Linux unpackUpdate validates cross-OS boundaries, displayName variants, un
 
   // Unexpected files and symlinks rejected.
   await assert.rejects(unpackUpdate(archive(t,"linux",{"extra.txt":"x"}),"linux","0.10.0","preview"));
-  await assert.rejects(unpackUpdate(archive(t,"linux",{}, "evil-link"),"linux","0.10.0","preview"));
+  await assert.rejects(unpackUpdate(archive(t,"linux",{},"dist/workflows/linked/run.py"),"linux","0.10.0","preview"));
 });
 
 test("Linux atomic swap preserves verify-linux.sh mode 0755, local config, rollback and quota fallback",{skip:!canZip},async t=>{
@@ -449,6 +452,7 @@ test("Linux preview upgrades seamlessly to newer stable and supports explicit pr
   assert.equal(offer.tag,"v0.10.0");
   assert.equal(offer.canSwitch,false);
   assert.equal(offer.switching,false);
+  assert.equal(offer.targetChannel,"stable");
   assert.equal((await autoUp.update({action:"install",id:offer.id})).state,"installed");
   assert.equal(JSON.parse(fs.readFileSync(autoUp.manifest,"utf8")).displayName,"Craft Flow (Linux)");
 
@@ -464,7 +468,7 @@ test("Linux preview upgrades seamlessly to newer stable and supports explicit pr
     const f=setup(t,{linux:true,override:{get:async url=>url===api?Buffer.from(JSON.stringify([rel.row,release("linux-preview","0.9.9").row])):rel.data.get(url)}});
     const check=await f.update({action:"check"});
     assert.equal(check.state,"current");
-    assert.equal(check.canSwitch,true);
+    assert.equal(check.canSwitch,version==="0.9.9");
     const sw=await f.update({action:"stable"});
     assert.equal(sw.switching,true);
     assert.equal(sw.channel,"preview");
@@ -487,6 +491,23 @@ test("Linux preview upgrades seamlessly to newer stable and supports explicit pr
   const st=setup(t,{linux:true,stable:true});
   assert.equal((await st.update({action:"stable"})).reason,"unsupported");
   assert.deepEqual(st.calls,[]);
+});
+
+test("a newer Linux preview keeps only installable stable choices",async t=>{
+  const preview=release("linux-preview","0.11.0");
+  const stable=release("linux-stable","0.10.0");
+  for(const [row,canSwitch] of [
+    [stable.row,true],
+    [release("linux-stable","0.9.8").row,false],
+    [{...stable.row,assets:stable.row.assets.slice(0,1)},false],
+    [{...stable.row,assets:stable.row.assets.map(a=>({...a,state:"new"}))},false],
+  ]){
+    const f=setup(t,{linux:true,override:{get:async()=>Buffer.from(JSON.stringify([preview.row,row]))}});
+    const offer=await f.update({action:"auto"});
+    assert.equal(offer.tag,preview.row.tag_name);
+    assert.equal(offer.targetChannel,"preview");
+    assert.equal(offer.canSwitch,canSwitch);
+  }
 });
 
 test("Linux webRelease skips Mac-only Latest releases and supports non-Latest stable releases",{skip:!canZip},async t=>{
@@ -542,6 +563,13 @@ test("Linux webRelease skips Mac-only Latest releases and supports non-Latest st
   assert.equal((await fB.update({action:"install",id:offerB.id})).state,"installed");
   assert.equal(JSON.parse(fs.readFileSync(fB.manifest,"utf8")).displayName,"Craft Flow (Linux)");
 
+  // Mac quota fallback still requires the release marked Latest.
+  const unmarkedMac=release("stable","0.11.1");
+  const mac=setup(t,{stable:true,override:{get:makeWeb(
+    [{row:unmarkedMac.row,latest:false},{row:macOnly10.row,latest:true}],new Map()
+  )}});
+  assert.equal((await mac.update({action:"check"})).tag,macOnly10.row.tag_name);
+
   // (c) >10 newer Mac-only stable entries ahead of a compatible Linux release under API rate limit.
   const macOnlyNewer=Array.from({length:12},(_,i)=>({
     row:release("stable","0."+(22-i)+".0").row,
@@ -555,6 +583,23 @@ test("Linux webRelease skips Mac-only Latest releases and supports non-Latest st
   assert.ok(offerC.web && offerC.state==="available");
   assert.equal(offerC.tag,"v0.10.0");
   assert.equal(offerC.switching,true);
+
+  // A newer preview must not hide a compatible stable alternative in the web fallback.
+  const newer=release("linux-preview","0.11.1",previewZip);
+  const lookup=makeWeb([{row:newer.row},{row:linuxStable10.row,latest:true}],new Map(linuxStable10.data));
+  const fBoth=setup(t,{linux:true,override:{get:lookup}});
+  const checkBoth=await fBoth.update({action:"auto"});
+  assert.equal(checkBoth.tag,newer.row.tag_name);
+  assert.equal(checkBoth.canSwitch,true);
+  assert.equal((await fBoth.update({action:"stable"})).tag,linuxStable10.row.tag_name);
+  // A failed optional stable lookup must not make the usable preview unavailable.
+  const failed=setup(t,{linux:true,override:{get:async url=>{
+    if(url.endsWith("/expanded_assets/"+linuxStable10.row.tag_name))throw new Error("offline");
+    return lookup(url);
+  }}});
+  const previewOnly=await failed.update({action:"check"});
+  assert.equal(previewOnly.tag,newer.row.tag_name);
+  assert.equal(previewOnly.canSwitch,false);
 
   // (d) Web quota fallback with only Mac-only stable entries + linux-preview.
   const linuxPrev9=release("linux-preview","0.9.9",archive(t,"linux",{"plugin.json":JSON.stringify({name:"craft-flow",displayName:"Craft Flow (Linux Preview)",version:"0.9.9"})}));

@@ -119,10 +119,10 @@ def verify(browser, uri, fixture, screenshots=False):
     page.context.close()
 
     page = load(launch=False, locale="en-US")
-    page.locator("#btn-api-settings").click()
+    page.locator("#btn-studio-settings").click()
     page.locator("[data-update=check]").click()
     page.locator("[data-update=stable]").click()
-    expect(page.locator("#cf-update")).to_contain_text("Switch to stable 0.5.10")
+    expect(page.locator("#cf-update")).to_contain_text("Switch to stable 0.5.11")
     expect(page.locator("#cf-update")).not_to_contain_text("0.0 MB")
     page.locator("[data-update=review]").click()
     expect(page.locator("[data-update=install]")).to_be_visible()

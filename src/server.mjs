@@ -195,18 +195,11 @@ function musicProject(projectId) {
 }
 const mediaMonitor=resultMonitor();
 const musicMonitor=resultMonitor();
-const pendingMusicChoices = new Map();
-const saveMusicChoice = (projectId, pendingId, candidates, message) => {
-  const key = `${projectId}:${pendingId}`;
-  pendingMusicChoices.delete(key);
-  if (pendingMusicChoices.size >= 16) pendingMusicChoices.delete(pendingMusicChoices.keys().next().value);
-  pendingMusicChoices.set(key, { candidates, message });
-};
 let activeMediaTarget = null;
 let activeMusicTarget = null;
 const shutdownAbortController = new AbortController();
 let shuttingDown = false;
-const pluginInfo = { name: "craft-flow", version: "0.5.10" };
+const pluginInfo = { name: "craft-flow", version: "0.5.11" };
 let activeCalls = 0;
 const activeCallPromises = new Set();
 const updatePlugin = createUpdater({
@@ -4021,7 +4014,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
       name: "studio_check_rev",
       title: "UI Check Project Revision",
       description: "App-only lightweight project revision poller for Chat <-> Side-Pane sync.",
-      inputSchema: { type: "object", properties: { projectId: { type: "string" }, knownRev: { type: "number" } } },
+      inputSchema: { type: "object", properties: { projectId: { type: "string" }, knownRev: { type: "number" }, musicPendingId: { type: "string", maxLength:36 } } },
       _meta: { ui: { visibility: ["app"] } },
     },
   ],
@@ -5425,34 +5418,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
           const started = trackMusic(musicMonitor,async target=>{
             assertStudioStorageReady(target.projectId);
             return studioMusic(target);
-          },{projectId:args.projectId,pendingId:state.pendingId},expires,res=>{
-            saveMusicChoice(args.projectId, state.pendingId, res.candidates, res.message);
-          });
+          },{projectId:args.projectId,pendingId:state.pendingId},expires);
           if (started) activeMusicTarget = { projectId: args.projectId, id: state.pendingId };
         }
-        if (state.pendingId) {
-          const choiceKey = `${args.projectId}:${state.pendingId}`;
-          if (args.action === "forget" || state.pending === false) {
-            pendingMusicChoices.delete(choiceKey);
-          } else if (args.action === "collect") {
-            if (state.needsChoice === true && Array.isArray(state.candidates) && state.candidates.length) {
-              saveMusicChoice(args.projectId, state.pendingId, state.candidates, state.message);
-            } else {
-              pendingMusicChoices.delete(choiceKey);
-            }
-          } else if (args.action === "inspect" && state.pending === true) {
-            const savedChoice = pendingMusicChoices.get(choiceKey);
-            if (savedChoice && !state.needsChoice) {
-              state.needsChoice = true;
-              state.retryable = false;
-              state.candidates = savedChoice.candidates;
-              if (!state.message && savedChoice.message) state.message = savedChoice.message;
-            }
-          }
-          state.backgroundUntil=musicMonitor.until(args.projectId,state.pendingId);
-        } else if (args.action === "forget" || args.action === "collect") {
-          if (args.pendingId) pendingMusicChoices.delete(`${args.projectId}:${args.pendingId}`);
-        }
+        if (state.pendingId) state.backgroundUntil=musicMonitor.until(args.projectId,state.pendingId);
         return { content: [{ type: "text", text: state.audio ? "已收取配乐。" : "OK" }], structuredContent: state };
       }
       const result = args.action === "open"
@@ -6477,9 +6446,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
           },
         };
       }
+      const musicChoice = args.musicPendingId && requestMusic.peekChoice(proj.id, args.musicPendingId);
       return {
         content: [{ type: "text", text: "Up to date." }],
-        structuredContent: { changed: false, rev: proj.rev },
+        structuredContent: { changed: false, rev: proj.rev, ...(musicChoice ? {musicChoice} : {}) },
       };
     }
 

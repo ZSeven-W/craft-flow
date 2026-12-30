@@ -228,8 +228,8 @@ export async function pickLinuxDownloads(
     } catch (err) {
       if (err?.name === "AbortError") throw err;
       if (err?.code === "ENOENT") continue;
-      // Non-zero exit from kdialog/zenity indicates user cancelled the dialog.
-      if (typeof err?.code === "number") return null;
+      // Both tools use exit code 1 on cancel. Other failures must reach the panel.
+      if (err?.code === 1) return null;
       throw err;
     }
   }

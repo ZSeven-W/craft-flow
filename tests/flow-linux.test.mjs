@@ -118,6 +118,26 @@ test("pickLinuxDownloads invokes kdialog/zenity cleanly and returns null on canc
   );
 });
 
+test("Linux folder picker distinguishes broken tools from cancellation and retries missing binaries", async () => {
+  const options = {
+    startDir: "/home/user/Downloads",
+    order: ["zenity", "kdialog"],
+    findBin: name => "/usr/bin/" + name,
+  };
+  const failure = Object.assign(new Error("failed to start dialog"), { code: 255 });
+  await assert.rejects(pickLinuxDownloads(undefined, {
+    ...options, run: async () => { throw failure; },
+  }), err => err === failure);
+  const chosen = await pickLinuxDownloads(undefined, {
+    ...options,
+    run: async bin => {
+      if (bin.endsWith("/zenity")) throw Object.assign(new Error("gone"), { code: "ENOENT" });
+      return { stdout: "/home/user/Chosen\n" };
+    },
+  });
+  assert.equal(chosen, "/home/user/Chosen");
+});
+
 test("isNodeVersionSupported requires Node >= 22 and WebSocket on Linux, Node >= 20 elsewhere", () => {
   assert.equal(isNodeVersionSupported({ platform: "linux", nodeVersion: "20.18.0", hasWebSocket: false }), false);
   assert.equal(isNodeVersionSupported({ platform: "linux", nodeVersion: "20.18.0", hasWebSocket: true }), false);

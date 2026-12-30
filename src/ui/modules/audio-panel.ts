@@ -115,6 +115,27 @@ function validCandidates(list: unknown): list is Array<{ id: string; title: stri
     );
 }
 
+// A late poll must never resurrect a stale picker after a manual check, an
+// account switch, navigation or a completed import.
+export function pendingMusicPoll(state: any) {
+  const draft: AudioDraft = state.audDraft;
+  if (!draft?.flowPending || !draft.backgroundUntil || draft.backgroundUntil <= Date.now() || !musicPanelActive(state, draft)) return;
+  const { flowPending, backgroundUntil, flowConnection } = draft;
+  return {
+    pendingId: flowPending,
+    apply(choice: any) {
+      if (state.busy || !musicPanelActive(state, draft) || draft.flowPending !== flowPending ||
+          draft.backgroundUntil !== backgroundUntil || draft.flowConnection !== flowConnection ||
+          choice?.pendingId !== flowPending || !Number.isSafeInteger(choice.expiresAt) ||
+          choice.expiresAt <= Date.now() || !validCandidates(choice.candidates)) return false;
+      draft.flowCandidates = choice.candidates;
+      draft.backgroundUntil = undefined;
+      draft.flowNote = t("本次回复生成了多首候选曲目，请选择要取回的一首。", "Multiple tracks are ready. Choose one to import.");
+      return true;
+    },
+  };
+}
+
 function renderMusicSession({ esc }: PanelHost, draft: AudioDraft) {
   const { flowConnection: page, flowPending, flowApproval } = draft;
   const balance = page?.credits == null ? t("未知", "unknown") : String(page.credits);
@@ -141,7 +162,9 @@ function renderMusicSession({ esc }: PanelHost, draft: AudioDraft) {
     ${draft.flowNote ? `<p class="cf-card-sub" role="status">${esc(draft.flowNote)}</p>` : ""}
     ${flowApproval || flowPending ? `<p class="cf-card-sub">${t("只下载唯一匹配的 MP3，最多 60 秒内只识别本次下载。时间线没有配乐时自动加入，已有配乐时仅保存到工程音轨。", "Only a unique MP3 match is downloaded. Craft Flow watches for that download alone for up to 60 seconds. If the timeline already has music, the new track stays in Project tracks. Otherwise it goes straight to the timeline.")}</p>` : ""}
     ${flowPending ? `
-      <p class="cf-card-sub">${draft.backgroundUntil && Date.now()<draft.backgroundUntil
+      <p class="cf-card-sub">${draft.flowCandidates?.length
+        ? t("请选择要取回的版本。列表过期时会重新核对。", "Choose a track to import. Expired choices will be rechecked.")
+        : draft.backgroundUntil && Date.now()<draft.backgroundUntil
         ? t("可切换面板。插件将在 30 分钟内尝试查收，保留浏览器原对话。手动检查将接管本次查收。","You can switch panels. Keep the original browser chat selected for checks over the next 30 minutes. A manual check takes over.")
         : draft.flowCheck
         ? t("正在等待自动取回。请保持本面板打开，并在浏览器选中原对话。手动检查会停止自动查收。", "Waiting to retrieve your music automatically. Keep this panel open and the original browser chat selected. Checking manually stops automatic checks.")
@@ -481,6 +504,7 @@ async function runMusicSession(host: PanelHost, draft: AudioDraft, action: Sessi
   } else if (action === "collect" || action === "forget") {
     if (!pendingId) return;
     args.pendingId = pendingId;
+    draft.backgroundUntil = undefined;
     if (action === "collect" && candidateId) args.candidateId = candidateId;
   } else if (action === "draft" || action === "confirmSend") {
     if (pendingId || !page?.connectionId || !page.model) return;
@@ -503,7 +527,10 @@ async function runMusicSession(host: PanelHost, draft: AudioDraft, action: Sessi
   }
   // Consume the local confirmation before any await, including a cancelled or uncertain send.
   if (!auto) stopMusicChecks(draft);
-  if (action === "inspect" || action === "confirmSend") disconnectMusic(draft);
+  if (action === "inspect" || action === "confirmSend") {
+    draft.backgroundUntil = undefined;
+    disconnectMusic(draft);
+  }
   const check = action === "confirmSend"
     ? (draft.flowCheck = { attempt: 0, deadline: Date.now() + 120_000 })
     : auto;
@@ -649,23 +676,26 @@ export function bindAudioEvents(host: PanelHost) {
     el(`btn-aud-${source}`)?.addEventListener("click", () => select(source));
   }
   el("btn-aud-settings")?.addEventListener("click", () => host.openSettingsModal?.("api"));
-  const { flowApproval, flowPending, flowConnection } = draft;
+  const { flowApproval, flowPending, flowConnection, song, flowCandidates } = draft;
   for (const [name, action] of [["connect", "inspect"], ["draft", "draft"], ["send", "confirmSend"],
     ["existing","reviewExisting"], ["receive","collectExisting"], ["collect", "collect"], ["forget", "forget"]] as const) {
     el(`btn-music-${name}`)?.addEventListener("click", (event) => {
-      if (event.detail > 1 || draft.flowApproval !== flowApproval || draft.flowPending !== flowPending) return;
+      if (event.detail > 1 || draft.flowApproval !== flowApproval || draft.flowPending !== flowPending ||
+          draft.song !== song || draft.flowCandidates !== flowCandidates) return;
       return runMusicSession(host, draft, action);
     });
   }
   document.querySelectorAll<HTMLElement>("[data-music-receive-id]").forEach((button) => {
     button.addEventListener("click", (event) => {
-      if (event.detail > 1 || draft.flowApproval !== flowApproval || draft.flowPending !== flowPending) return;
+      if (event.detail > 1 || draft.flowApproval !== flowApproval || draft.flowPending !== flowPending ||
+          draft.song !== song || draft.flowCandidates !== flowCandidates) return;
       return runMusicSession(host, draft, "collectExisting", undefined, button.dataset.musicReceiveId);
     });
   });
   document.querySelectorAll<HTMLElement>("[data-music-collect-id]").forEach((button) => {
     button.addEventListener("click", (event) => {
-      if (event.detail > 1 || draft.flowApproval !== flowApproval || draft.flowPending !== flowPending) return;
+      if (event.detail > 1 || draft.flowApproval !== flowApproval || draft.flowPending !== flowPending ||
+          draft.song !== song || draft.flowCandidates !== flowCandidates) return;
       return runMusicSession(host, draft, "collect", undefined, button.dataset.musicCollectId);
     });
   });

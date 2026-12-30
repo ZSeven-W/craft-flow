@@ -49,6 +49,7 @@ function createEgoMock({
   tabs: initialTabs = null,
   url = MUSIC_URL,
   sent = false,
+  secondTake = null,
   downloadFilename = "Paper Boat.mp3",
   downloadFailure = null,
   downloadTimeout = false,
@@ -116,6 +117,19 @@ function createEgoMock({
       );
     }
 
+    if (state.sent && secondTake) {
+      const { id, title } = secondTake;
+      list.find(n => n.nodeId === "song-wrap").childIds.splice(1, 0, "song-card-2");
+      list.push(
+        ax("song-card-2", "generic", { backendDOMNodeId: 51, childIds: ["play-btn-2"] }),
+        ax("play-btn-2", "button", { name: "Play " + title, backendDOMNodeId: 52, childIds: ["song-link-2", "song-dur-2", "remix-btn-2", "song-more-2"] }),
+        ax("song-link-2", "link", { name: title, backendDOMNodeId: 53, properties: [prop("url", "https://www.flowmusic.app/song/" + id)] }),
+        ax("song-dur-2", "StaticText", { name: "00:01 • Lyria 4", backendDOMNodeId: 54 }),
+        ax("remix-btn-2", "button", { name: "Remix " + title, backendDOMNodeId: 55 }),
+        ax("song-more-2", "button", { name: "More options for " + title, backendDOMNodeId: 56, properties: [prop("expanded", state.secondSelected === true)] }),
+      );
+    }
+
     if (state.panel === "settings") {
       rootKids.push("menu-settings");
       list.push(
@@ -135,7 +149,7 @@ function createEgoMock({
       const menuKids = ["mi-dl"];
       if (state.panel === "download-sub") menuKids.push("sub-dl");
       list.push(
-        ax("menu-song", "menu", { name: "More options for Paper Boat", backendDOMNodeId: 80, childIds: menuKids }),
+        ax("menu-song", "menu", { name: "More options for " + (state.secondSelected ? secondTake.title : "Paper Boat"), backendDOMNodeId: 80, childIds: menuKids }),
         ax("mi-dl", "menuitem", { name: "Download", backendDOMNodeId: 81, properties: [prop("expanded", state.panel === "download-sub")] })
       );
       if (state.panel === "download-sub") {
@@ -156,6 +170,7 @@ function createEgoMock({
     [12, { x: 120, y: 120 }],
     [17, { x: 170, y: 170 }],
     [46, { x: 460, y: 460 }],
+    [56, { x: 560, y: 560 }],
     [72, { x: 720, y: 720 }],
     [81, { x: 810, y: 810 }],
     [84, { x: 840, y: 840 }],
@@ -175,8 +190,13 @@ function createEgoMock({
       const p = params || {};
       if (method === "Accessibility.getFullAXTree") return { nodes: buildCurrentAx() };
       if (method === "DOM.getDocument") return { root: { nodeId: 1 } };
-      if (method === "DOM.querySelectorAll") return { nodeIds: state.sent ? [410, 180] : [180] };
+      if (method === "DOM.querySelectorAll") {
+        if (p.selector === "#__next-route-announcer__") return { nodeIds: [180] };
+        assert.equal(p.selector, '[id^="song-"]');
+        return { nodeIds: state.sent ? (secondTake ? [410, 510] : [410]) : [] };
+      }
       if (method === "DOM.describeNode") {
+        if (p.nodeId === 510) return { node: { backendNodeId: 51, attributes: ["id", "song-" + secondTake.id] } };
         if (p.nodeId === 410) return { node: { backendNodeId: 41, attributes: ["id", `song-${SONG_ID}`] } };
         return { node: { backendNodeId: 18, attributes: ["id", "__next-route-announcer__"] } };
       }
@@ -227,8 +247,10 @@ function createEgoMock({
             if (onSendRelease) onSendRelease(state);
             state.sent = true;
             state.draft = "";
-          } else if (p.x === 460) state.panel = "song-menu";
-          else if (p.x === 810) state.panel = "download-sub";
+          } else if (p.x === 460 || p.x === 560) {
+            state.secondSelected = p.x === 560;
+            state.panel = "song-menu";
+          } else if (p.x === 810) state.panel = "download-sub";
           else if (p.x === 840) {
             state.panel = null;
             if (pendingDownloadReject && downloadTimeout) {
@@ -332,11 +354,8 @@ test("buildEgoMusicScript and buildEgoOpenMusicScript parse cleanly without top-
   }
 });
 
-test("runEgoMusicSession handles inspect, draft, confirmSend, find, reviewExisting, and direct download with spaceId 0 and inactive p2", async (t) => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cf-ego-music-"));
-  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
-  const mock = createEgoMock({ spaceId: 0, ownership: "user", now: () => 1000 });
-  const driver = createMusicEgo({
+function serializedDriver(mock) {
+  return createMusicEgo({
     getBinary: () => "/Users/test/.local/bin/ego-browser",
     execScript: async (script) => {
       // Exercise the actual stdin program with an isolated TaskSpace. Calling
@@ -351,6 +370,13 @@ test("runEgoMusicSession handles inspect, draft, confirmSend, find, reviewExisti
       return JSON.parse(lines[0].slice("__CF_JSON__:".length));
     },
   });
+}
+
+test("runEgoMusicSession handles inspect, draft, confirmSend, find, reviewExisting, and direct download with spaceId 0 and inactive p2", async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cf-ego-music-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const mock = createEgoMock({ spaceId: 0, ownership: "user", now: () => 1000 });
+  const driver = serializedDriver(mock);
 
   const info = await driver({ op: "inspect" });
   assert.equal(info.profile, "alice");
@@ -815,7 +841,9 @@ test("inspect cleans up a self-opened Settings menu on error but never dismisses
 });
 
 test("collectMusicDomMarkers still neutralizes #__next-route-announcer__ when song query fails", async () => {
-  const mock = createEgoMock({ spaceId: 1, sent: true });
+  const mock = createEgoMock({ spaceId: 1, sent: true, extraAx(list) {
+    list.find(n => n.nodeId === "announcer").name.value = "Flow Music";
+  } });
   const info = await runEgoMusicSession({ op: "inspect" }, mock.env);
   const origCdp = mock.pageObj.cdp;
   mock.pageObj.cdp = async (method, params, opts) => {
@@ -827,4 +855,78 @@ test("collectMusicDomMarkers still neutralizes #__next-route-announcer__ when so
   const res = await runEgoMusicSession({ ...info, op: "find", promptHash: sha(promptText) }, mock.env);
   assert.notEqual(res.error, "MENU");
   assert.equal(res.profile, "alice");
+});
+
+test("Ego-lite serialized driver downloads only the selected second take", async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cf-ego-takes-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const secondTake = { id: "12345678-aaaa-4444-9999-eeeeeeeeeeee", title: "Autumn Shore", durationSec: 1 };
+  const mock = createEgoMock({ sent: true, secondTake, downloadFilename: "Autumn Shore.mp3" });
+  const driver = serializedDriver(mock);
+  const info = await driver({ op: "inspect" });
+  const found = await driver({ ...info, op: "find", promptHash: sha(promptText) });
+  assert.deepEqual(found.candidates, [{ id: SONG_ID, title: "Paper Boat", durationSec: 1 }, secondTake]);
+  const outputPath = path.join(tmp, "out.mp3");
+  const result = await driver({ ...info, op: "download", promptHash: sha(promptText), candidate: found.candidates[1], outputPath });
+  assert.equal(result.filename, "Autumn Shore.mp3");
+  assert.equal(mock.state.secondSelected, true);
+  assert.ok(!mock.state.mouseEvents.some(e => e.x === 460));
+  assert.equal(mock.state.clickedSend, 0);
+  assert.deepEqual(fs.readFileSync(outputPath), validMp3);
+});
+
+test("Ego-lite never sends cleanup Escape after navigation or replacement of its settings panel", async () => {
+  for (const navigation of [true, false]) {
+    const mock = createEgoMock();
+    const cdp = mock.pageObj.cdp;
+    mock.pageObj.cdp = async (method, params, opts) => {
+      const result = await cdp(method, params, opts);
+      if (method === "Input.dispatchMouseEvent" && params.type === "mouseReleased" && params.x === 120) {
+        if (navigation) mock.state.url = PROJECT_URL;
+        else mock.state.panel = "producer";
+      }
+      return result;
+    };
+    const result = await runEgoMusicSession({ op: "inspect" }, mock.env);
+    assert.equal(result.error, navigation ? "CHANGED" : "MENU");
+    assert.deepEqual(mock.state.keyEvents, []);
+  }
+});
+
+test("Ego-lite checks for a still-open menu before falling back from a rejected keyboard press", async () => {
+  for (const dismissed of [false, true]) {
+    const mock = createEgoMock();
+    mock.pageObj.keyboard = { async press() {
+      if (dismissed) mock.state.panel = null;
+      throw new Error("lost keyboard acknowledgement");
+    } };
+    const result = await runEgoMusicSession({ op: "inspect" }, mock.env);
+    assert.equal(result.credits, 120);
+    assert.equal(mock.state.panel, null);
+    assert.equal(mock.state.keyEvents.length, dismissed ? 0 : 2);
+  }
+});
+
+test("Ego-lite retries a transient route-announcer description failure without hiding real alerts", async () => {
+  for (const hasAlert of [false, true]) {
+    const mock = createEgoMock({ extraAx(list, rootKids) {
+      list.find(n => n.nodeId === "announcer").name.value = "Flow Music";
+      if (hasAlert) {
+        rootKids.push("login-alert");
+        list.push(ax("login-alert", "alert", { name: "Sign in", backendDOMNodeId: 19 }));
+      }
+    } });
+    const cdp = mock.pageObj.cdp;
+    let attempts = 0;
+    mock.pageObj.cdp = async (method, params, opts) => {
+      if (method === "DOM.describeNode" && params.nodeId === 180 && ++attempts === 1) {
+        throw new Error("transient description error");
+      }
+      return cdp(method, params, opts);
+    };
+    const result = await runEgoMusicSession({ op: "inspect" }, mock.env);
+    assert.ok(attempts >= 2);
+    if (hasAlert) assert.equal(result.error, "MENU");
+    else assert.equal(result.credits, 120);
+  }
 });

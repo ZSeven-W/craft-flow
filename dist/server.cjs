@@ -31667,7 +31667,7 @@ async function pickLinuxDownloads(signal, {
     } catch (err2) {
       if (err2?.name === "AbortError") throw err2;
       if (err2?.code === "ENOENT") continue;
-      if (typeof err2?.code === "number") return null;
+      if (err2?.code === 1) return null;
       throw err2;
     }
   }
@@ -39183,9 +39183,7 @@ function rankReleases(rows, platform, channel) {
   requireValid(candidates.length, linux && !preview ? "no_stable" : "network");
   return candidates.sort((a, b) => compare(b.version, a.version) || (a.channel === b.channel ? 0 : b.channel === "stable" ? 1 : -1));
 }
-function selectRelease(rows, platform, channel) {
-  const candidates = rankReleases(rows, platform, channel);
-  const { r, version: version2, tag: tag2, name, channel: offerChannel } = candidates[0];
+function apiOffer({ r, version: version2, tag: tag2, name, channel: offerChannel }) {
   const asset = (file, max) => {
     const url = "https://github.com/" + repository + "/releases/download/" + tag2 + "/" + file;
     const found = r.assets?.filter((a) => a.name === file);
@@ -39194,28 +39192,43 @@ function selectRelease(rows, platform, channel) {
     requireValid(item.state === "uploaded" && item.browser_download_url === url && Number.isSafeInteger(item.size) && item.size > 0 && item.size <= max && /^sha256:[0-9a-f]{64}$/.test(item.digest));
     return { url, size: item.size, hash: item.digest.slice(7) };
   };
-  return { version: version2, tag: tag2, name, channel: offerChannel, hasStable: candidates.some((c) => c.channel === "stable"), zip: asset(name, maxZip), sums: asset("SHA256.txt", 8192) };
+  return { version: version2, tag: tag2, name, channel: offerChannel, zip: asset(name, maxZip), sums: asset("SHA256.txt", 8192) };
 }
-async function webRelease(platform, channel, get, signal) {
+function selectRelease(rows, platform, channel, current = "0.0.0") {
+  const candidates = rankReleases(rows, platform, channel);
+  const offer = apiOffer(candidates[0]);
+  const stable = candidates.find((c) => c.channel === "stable");
+  let hasStable = !!stable && compare(stable.version, current) >= 0;
+  if (hasStable && stable !== candidates[0]) {
+    try {
+      apiOffer(stable);
+    } catch {
+      hasStable = false;
+    }
+  }
+  return { ...offer, hasStable };
+}
+async function webRelease(platform, channel, get, signal, current) {
   const page = (await get(releasesPage, 2 * 1024 * 1024, signal)).toString("utf8");
   const rows = [];
   for (const block of page.split('<section id="release-').slice(1)) {
     const section = block.split("</section>")[0];
     const header = section.split(/<select-panel|data-test-selector="body-content"|class="markdown-body/)[0];
     const tag2 = header.split('"')[0];
-    const preview = header.includes(">Pre-release</span>");
-    if (!/^v[0-9.]+(?:-(?:windows-|linux-)?preview)?$/.test(tag2) || !header.includes('data-release-anchor="release-' + tag2 + '"') || !header.includes('href="/' + repository + "/releases/tag/" + tag2 + '"') || preview && header.includes(">Latest</span>") || !section.includes('src="' + releasesPage + "/expanded_assets/" + tag2 + '"')) continue;
-    rows.push({ tag_name: tag2, draft: false, prerelease: preview, published_at: true });
+    const preview2 = header.includes(">Pre-release</span>");
+    const latest = header.includes(">Latest</span>");
+    if (!/^v[0-9.]+(?:-(?:windows-|linux-)?preview)?$/.test(tag2) || !header.includes('data-release-anchor="release-' + tag2 + '"') || !header.includes('href="/' + repository + "/releases/tag/" + tag2 + '"') || (preview2 ? latest : platform !== "linux" && !latest) || !section.includes('src="' + releasesPage + "/expanded_assets/" + tag2 + '"')) continue;
+    rows.push({ tag_name: tag2, draft: false, prerelease: preview2, published_at: true });
   }
   requireValid(rows.length, "limit");
   const candidates = rankReleases(rows, platform, channel);
-  for (const { version: version2, tag: tag2, name, channel: offerChannel } of candidates) {
+  async function webOffer({ version: version2, tag: tag2, name, channel: offerChannel }) {
     signal?.throwIfAborted();
     const html = (await get(releasesPage + "/expanded_assets/" + tag2, 512 * 1024, signal)).toString("utf8");
     const items = html.split("<li ").slice(1).map((item) => item.split("</li>")[0]);
     const zipUrl = releasesPage + "/download/" + tag2 + "/" + name;
     const zipMatches = items.filter((item) => item.includes('href="' + new URL(zipUrl).pathname + '"'));
-    if (platform === "linux" && zipMatches.length === 0) continue;
+    if (platform === "linux" && zipMatches.length === 0) return null;
     const asset = (file) => {
       const url = releasesPage + "/download/" + tag2 + "/" + file;
       const matches2 = file === name ? zipMatches : items.filter((item) => item.includes('href="' + new URL(url).pathname + '"'));
@@ -39225,8 +39238,28 @@ async function webRelease(platform, channel, get, signal) {
       requireValid(controls2.length === 1 && digest5 && controls2[0].includes('aria-label="Copy to clipboard digest for ' + file + '"') && matches2[0].includes(">sha256:" + digest5 + "</span>"));
       return { url, size: null, hash: digest5 };
     };
-    return { version: version2, tag: tag2, name, channel: offerChannel, hasStable: offerChannel === "stable", zip: asset(name), sums: asset("SHA256.txt"), web: true };
+    return { version: version2, tag: tag2, name, channel: offerChannel, zip: asset(name), sums: asset("SHA256.txt"), web: true };
   }
+  let preview;
+  for (const candidate of candidates) {
+    if (preview) {
+      if (compare(candidate.version, current) < 0) break;
+      if (candidate.channel !== "stable") continue;
+    }
+    let offer;
+    try {
+      offer = await webOffer(candidate);
+    } catch (error2) {
+      if (!preview || signal?.aborted) throw error2;
+      break;
+    }
+    if (!offer) continue;
+    if (preview) return { ...preview, hasStable: true };
+    if (platform !== "linux" || offer.channel !== "preview")
+      return { ...offer, hasStable: offer.channel === "stable" && compare(offer.version, current) >= 0 };
+    preview = offer;
+  }
+  if (preview) return { ...preview, hasStable: false };
   throw updateError(platform === "linux" && channel === "stable" ? "no_stable" : "network");
 }
 async function verifiedDownload(release, get = releaseBytes, signal) {
@@ -39439,7 +39472,7 @@ function createUpdater({
       web: !!offer.web,
       state: newer ? "available" : "current",
       checkedAt: cached2.time,
-      ...newer ? { version: offer.version, id, expires, size: offer.zip.size, tag: offer.tag } : {}
+      ...newer ? { version: offer.version, id, expires, size: offer.zip.size, tag: offer.tag, targetChannel: offer.channel } : {}
     });
   }
   async function check(action, signal) {
@@ -39457,13 +39490,13 @@ function createUpdater({
     let offer;
     if (now() >= limitedUntil) {
       try {
-        offer = selectRelease(json(await get(api, 2 * 1024 * 1024, signal)), platform, target);
+        offer = selectRelease(json(await get(api, 2 * 1024 * 1024, signal)), platform, target, current);
       } catch (error2) {
         if (error2.updateReason !== "limit" || signal?.aborted) throw error2;
         limitedUntil = now() + 6e5;
       }
     }
-    if (!offer) offer = await webRelease(platform, target, get, signal);
+    if (!offer) offer = await webRelease(platform, target, get, signal, current);
     signal?.throwIfAborted();
     cached2 = { from, channel: target, offer, time: now(), expires: now() + 6e5, id: (0, import_node_crypto13.randomUUID)() };
     return display();
@@ -42295,7 +42328,10 @@ async function runEgoMusicSession(q, env) {
         "DOM.describeNode",
         { nodeId, depth: 0 },
         cdpTimeout(budget(Math.min(3e3, timeoutMs)))
-      ).catch(() => null);
+      ).catch((err) => {
+        if (err?.beforeSendPreflight || selector === "#__next-route-announcer__") throw err;
+        return null;
+      });
       const node2 = desc?.node;
       const backendId = node2?.backendNodeId;
       if (!Number.isInteger(backendId) || backendId <= 0 || !Array.isArray(node2?.attributes)) continue;
@@ -42465,8 +42501,7 @@ async function runEgoMusicSession(q, env) {
   let dlPromise = null;
   let downloadClicked = false;
   let downloadFailed = false;
-  let openedPanel = false;
-  let currentPage = null;
+  let cleanupPanel = null;
   try {
     let assertLiveTarget2 = function(node2) {
       const fresh = live(node2);
@@ -42560,7 +42595,6 @@ async function runEgoMusicSession(q, env) {
     if (!docId) reject3(q.ref ? "CHANGED" : "CONNECT");
     const page = tab.page || (tab.label ? task.page(tab.label) : null);
     if (!page) reject3(q.ref ? "CHANGED" : "CONNECT");
-    currentPage = page;
     const ref = { pid: refPid, window: refWindow, doc: docId, url: tab.url };
     let doc = null;
     let index = /* @__PURE__ */ new Map();
@@ -42672,8 +42706,14 @@ async function runEgoMusicSession(q, env) {
       if (expandMenu) await sleep2(60);
       await resolveClickPoint2(page, fresh, ref.url, pt);
       await dispatchClick(pt, false, mp3);
-      if (SETTINGS_LABEL_RE.test(fresh.name) || PRODUCER_LABEL_RE.test(fresh.name)) openedPanel = true;
-      else if (CLOSE_LABEL_RE.test(fresh.name)) openedPanel = false;
+      if (SETTINGS_LABEL_RE.test(fresh.name) || PRODUCER_LABEL_RE.test(fresh.name)) {
+        cleanupPanel = async () => {
+          await refresh({ includeSongs: false, timeoutMs: 2e3 });
+          const settings = SETTINGS_LABEL_RE.test(fresh.name);
+          const panels = [...index.values()].filter((item) => settings ? item.AXRole === "AXMenu" && SETTINGS_LABEL_RE.test(item.name) : item.AXRole === "AXDialog" && PRODUCER_LABEL_RE.test(item.name));
+          if (panels.length === 1) await cancelMenu(panels[0]);
+        };
+      } else if (CLOSE_LABEL_RE.test(fresh.name)) cleanupPanel = null;
       return true;
     }
     async function expand(node2) {
@@ -42692,18 +42732,19 @@ async function runEgoMusicSession(q, env) {
       }
     }
     async function cancelMenu(menu) {
-      await sendEscape(menu);
+      cleanupPanel = null;
+      await sendEscape(menu).catch(() => {
+      });
       await sleep2(120);
       await refresh({ includeSongs: false });
-      const stillOpen = menu ? live(menu) : null;
-      if (stillOpen) {
+      const stillOpen = live(menu);
+      if (stillOpen && stillOpen.AXRole === menu.AXRole && stillOpen.name === menu.name) {
         if (Number.isInteger(stillOpen.backendDOMNodeId)) {
           await page.cdp("DOM.focus", { backendNodeId: stillOpen.backendDOMNodeId }, cdpTimeout(2e3)).catch(() => {
           });
         }
         await sendCdpEscapeFor(page);
       }
-      openedPanel = false;
       return true;
     }
     async function setDraft(node2, text) {
@@ -42781,16 +42822,9 @@ async function runEgoMusicSession(q, env) {
     }
     return sessionResult;
   } catch (err) {
-    if (openedPanel && !attempted && !downloadClicked && currentPage) {
-      try {
-        if (typeof currentPage.keyboard?.press === "function") {
-          await currentPage.keyboard.press("Escape");
-        } else {
-          await sendCdpEscapeFor(currentPage);
-        }
-      } catch {
-      }
-      openedPanel = false;
+    if (cleanupPanel && !attempted && !downloadClicked && err?.code !== "CHANGED") {
+      await cleanupPanel().catch(() => {
+      });
     }
     if (attempted) return { error: "UNCERTAIN" };
     if (err?.detailed && err?.code) {
@@ -43606,6 +43640,20 @@ function createFlowMusic({
   }
 } = {}) {
   let connection, approval, selection;
+  const choices = /* @__PURE__ */ new Map();
+  function rememberChoices(projectId, job, found) {
+    const candidates = found.map(({ id, title, durationSec }) => ({ id, title, durationSec }));
+    const reply2 = {
+      retryable: false,
+      needsChoice: true,
+      candidates,
+      message: "\u672C\u6B21\u56DE\u590D\u751F\u6210\u4E86\u591A\u9996\u5019\u9009\u66F2\u76EE\uFF0C\u8BF7\u9009\u62E9\u8981\u53D6\u56DE\u7684\u4E00\u9996\u3002"
+    };
+    choices.delete(job.id);
+    if (choices.size >= 16) choices.delete(choices.keys().next().value);
+    choices.set(job.id, { projectId, session: job.session, reply: structuredClone(reply2), expiresAt: now() + 12e4 });
+    return reply2;
+  }
   let inFlight = false;
   const isDirect = async (signal) => typeof directDownload === "function" ? Boolean(await directDownload(signal)) : Boolean(directDownload);
   function connect(page, projectId, pending) {
@@ -43631,6 +43679,11 @@ function createFlowMusic({
       if (action === "inspect") {
         connection = approval = null;
         const page = await driver({ op: "inspect" }, signal);
+        const choice = job && choices.get(job.id);
+        if (choice && (choice.expiresAt <= now() || identity3(page) !== job.session)) choices.delete(job.id);
+        else if (choice && choice.projectId === projectId && choice.session === job.session) {
+          Object.assign(pending, structuredClone(choice.reply));
+        }
         return connect(page, projectId, pending);
       }
       if (action === "reviewExisting") {
@@ -43661,7 +43714,7 @@ function createFlowMusic({
       if (action === "collectExisting") {
         if (job || !selected || selected.selectionId !== args.selectionId || selected.projectId !== projectId || selected.expiresAt <= now()) throw new Error(stale2);
         const picked = selected.candidate ? selected.candidate : typeof args.candidateId === "string" && selected.candidates?.find((c) => c.id === args.candidateId) || null;
-        if (!picked) throw new Error(stale2);
+        if (!picked || args.candidateId !== void 0 && picked.id !== args.candidateId) throw new Error(stale2);
         const page = await driver({ op: "locate" }, signal);
         if (!samePage2(page, selected.page)) throw new Error(stale2);
         const id = digest3(JSON.stringify([identity3(page), picked.id]));
@@ -43672,34 +43725,29 @@ function createFlowMusic({
         if (!job || job.id !== args.pendingId) throw new Error("\u672A\u627E\u5230\u5BF9\u5E94\u7684\u672C\u673A\u97F3\u4E50\u4EFB\u52A1\u3002\u8BF7\u91CD\u65B0\u8FDE\u63A5\u3002");
         if (action === "forget") {
           import_node_fs26.default.unlinkSync(file);
+          choices.delete(job.id);
           connection = approval = null;
           return { pending: false, forgotten: true };
         }
         const page = await driver({ op: "locate" }, signal);
         if (identity3(page) !== job.session) throw new Error("\u8BF7\u5148\u9009\u4E2D\u539F\u6765\u7684 Flow Music \u8D26\u53F7\u548C\u5BF9\u8BDD\u3002");
         const found = await results.find(page, job, signal);
+        const choice = choices.get(job.id);
+        choices.delete(job.id);
+        const requested = choice && choice.projectId === projectId && choice.session === job.session && choice.expiresAt > now() ? choice.reply.candidates.find((c) => c.id === args.candidateId) : null;
+        const matches2 = (c) => requested && c.id === requested.id && c.title === requested.title && c.durationSec === requested.durationSec;
+        let candidate = found;
         if (Array.isArray(found)) {
-          if (found.length < 2) return { ...pending, retryable: true, message: "\u5C1A\u672A\u8BC6\u522B\u5230\u552F\u4E00\u5339\u914D\u7684\u6B4C\u66F2\u3002\u53EF\u7A0D\u540E\u518D\u68C0\u67E5\u6216\u4ECE\u5B98\u7F51\u624B\u52A8\u5BFC\u5165\uFF0C\u8BF7\u52FF\u91CD\u590D\u751F\u6210\u3002" };
-          const pick2 = typeof args.candidateId === "string" ? found.find((c) => c.id === args.candidateId) : null;
-          if (!pick2) {
-            return {
-              ...pending,
-              retryable: false,
-              needsChoice: true,
-              candidates: found.map(({ id, title, durationSec }) => ({ id, title, durationSec })),
-              message: "\u672C\u6B21\u56DE\u590D\u751F\u6210\u4E86\u591A\u9996\u5019\u9009\u66F2\u76EE\uFF0C\u8BF7\u9009\u62E9\u8981\u53D6\u56DE\u7684\u4E00\u9996\u3002"
-            };
-          }
-          const result2 = await receive(page, job, pick2, () => readMusicReceipt(file)?.id === job.id);
-          import_node_fs26.default.unlinkSync(file);
-          return result2;
+          if (found.length < 2 || found.length > 4) return { ...pending, retryable: true, message: "\u5C1A\u672A\u8BC6\u522B\u5230\u552F\u4E00\u5339\u914D\u7684\u6B4C\u66F2\u3002\u53EF\u7A0D\u540E\u518D\u68C0\u67E5\u6216\u4ECE\u5B98\u7F51\u624B\u52A8\u5BFC\u5165\uFF0C\u8BF7\u52FF\u91CD\u590D\u751F\u6210\u3002" };
+          candidate = found.find(matches2);
+          if (!candidate) return { ...pending, ...rememberChoices(projectId, job, found) };
+        } else if (!found) {
+          return { ...pending, retryable: true, message: "\u5C1A\u672A\u8BC6\u522B\u5230\u552F\u4E00\u5339\u914D\u7684\u6B4C\u66F2\u3002\u53EF\u7A0D\u540E\u518D\u68C0\u67E5\u6216\u4ECE\u5B98\u7F51\u624B\u52A8\u5BFC\u5165\uFF0C\u8BF7\u52FF\u91CD\u590D\u751F\u6210\u3002" };
+        } else if (args.candidateId !== void 0 && !matches2(found)) {
+          return { ...pending, retryable: false, message: "\u5019\u9009\u66F2\u76EE\u5DF2\u53D8\u5316\u6216\u8FC7\u671F\uFF0C\u8BF7\u91CD\u65B0\u68C0\u67E5\uFF0C\u672A\u4E0B\u8F7D\u3002" };
         }
-        const candidate = found;
-        if (!candidate) return { ...pending, retryable: true, message: "\u5C1A\u672A\u8BC6\u522B\u5230\u552F\u4E00\u5339\u914D\u7684\u6B4C\u66F2\u3002\u53EF\u7A0D\u540E\u518D\u68C0\u67E5\u6216\u4ECE\u5B98\u7F51\u624B\u52A8\u5BFC\u5165\uFF0C\u8BF7\u52FF\u91CD\u590D\u751F\u6210\u3002" };
-        if (typeof args.candidateId === "string" && candidate.id !== args.candidateId) {
-          return { ...pending, retryable: false, message: "\u6240\u9009\u66F2\u76EE\u4E0E\u5F53\u524D\u552F\u4E00\u5339\u914D\u7ED3\u679C\u4E0D\u7B26\uFF0C\u672A\u4E0B\u8F7D\u3002" };
-        }
-        const result = await receive(page, job, candidate, () => readMusicReceipt(file)?.id === job.id);
+        const current = (arming = false) => readMusicReceipt(file)?.id === job.id && (!arming || !requested || now() < choice.expiresAt);
+        const result = await receive(page, job, candidate, current);
         import_node_fs26.default.unlinkSync(file);
         return result;
       }
@@ -43791,9 +43839,17 @@ function createFlowMusic({
       release();
     }
   }
+  request.peekChoice = (projectId, pendingId) => {
+    const choice = choices.get(pendingId);
+    if (!choice || choice.projectId !== projectId || choice.expiresAt <= now() || inFlight) return;
+    const receipt2 = readMusicReceipt(import_node_path28.default.join(directory, "flow-music-" + digest3(projectId) + ".json"));
+    if (receipt2?.id !== pendingId || receipt2.session !== choice.session) return;
+    return { pendingId, expiresAt: choice.expiresAt, candidates: structuredClone(choice.reply.candidates) };
+  };
   request.busy = () => inFlight;
   request.reset = () => {
     connection = approval = selection = null;
+    choices.clear();
   };
   return request;
 }
@@ -45268,18 +45324,11 @@ function musicProject(projectId) {
 }
 var mediaMonitor = resultMonitor();
 var musicMonitor = resultMonitor();
-var pendingMusicChoices = /* @__PURE__ */ new Map();
-var saveMusicChoice = (projectId, pendingId, candidates, message2) => {
-  const key2 = `${projectId}:${pendingId}`;
-  pendingMusicChoices.delete(key2);
-  if (pendingMusicChoices.size >= 16) pendingMusicChoices.delete(pendingMusicChoices.keys().next().value);
-  pendingMusicChoices.set(key2, { candidates, message: message2 });
-};
 var activeMediaTarget = null;
 var activeMusicTarget = null;
 var shutdownAbortController = new AbortController();
 var shuttingDown = false;
-var pluginInfo = { name: "craft-flow", version: "0.5.10" };
+var pluginInfo = { name: "craft-flow", version: "0.5.11" };
 var activeCalls = 0;
 var activeCallPromises = /* @__PURE__ */ new Set();
 var updatePlugin = createUpdater({
@@ -48917,7 +48966,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
       name: "studio_check_rev",
       title: "UI Check Project Revision",
       description: "App-only lightweight project revision poller for Chat <-> Side-Pane sync.",
-      inputSchema: { type: "object", properties: { projectId: { type: "string" }, knownRev: { type: "number" } } },
+      inputSchema: { type: "object", properties: { projectId: { type: "string" }, knownRev: { type: "number" }, musicPendingId: { type: "string", maxLength: 36 } } },
       _meta: { ui: { visibility: ["app"] } }
     }
   ]
@@ -50187,34 +50236,10 @@ ${committed2.blueprint.items.map((it) => `- [${it.id}] ${it.name} (${it.category
           const started = trackMusic(musicMonitor, async (target) => {
             assertStudioStorageReady(target.projectId);
             return studioMusic(target);
-          }, { projectId: args.projectId, pendingId: state.pendingId }, expires, (res) => {
-            saveMusicChoice(args.projectId, state.pendingId, res.candidates, res.message);
-          });
+          }, { projectId: args.projectId, pendingId: state.pendingId }, expires);
           if (started) activeMusicTarget = { projectId: args.projectId, id: state.pendingId };
         }
-        if (state.pendingId) {
-          const choiceKey = `${args.projectId}:${state.pendingId}`;
-          if (args.action === "forget" || state.pending === false) {
-            pendingMusicChoices.delete(choiceKey);
-          } else if (args.action === "collect") {
-            if (state.needsChoice === true && Array.isArray(state.candidates) && state.candidates.length) {
-              saveMusicChoice(args.projectId, state.pendingId, state.candidates, state.message);
-            } else {
-              pendingMusicChoices.delete(choiceKey);
-            }
-          } else if (args.action === "inspect" && state.pending === true) {
-            const savedChoice = pendingMusicChoices.get(choiceKey);
-            if (savedChoice && !state.needsChoice) {
-              state.needsChoice = true;
-              state.retryable = false;
-              state.candidates = savedChoice.candidates;
-              if (!state.message && savedChoice.message) state.message = savedChoice.message;
-            }
-          }
-          state.backgroundUntil = musicMonitor.until(args.projectId, state.pendingId);
-        } else if (args.action === "forget" || args.action === "collect") {
-          if (args.pendingId) pendingMusicChoices.delete(`${args.projectId}:${args.pendingId}`);
-        }
+        if (state.pendingId) state.backgroundUntil = musicMonitor.until(args.projectId, state.pendingId);
         return { content: [{ type: "text", text: state.audio ? "\u5DF2\u6536\u53D6\u914D\u4E50\u3002" : "OK" }], structuredContent: state };
       }
       const result = args.action === "open" ? linuxFlow ? await openFlowMusic((url) => linuxFlow.openMusic(url, signal)) : browserBackendStore && await resolveMacMusicBackend(signal) === "ego-lite" ? await openFlowMusic((url) => egoMusicDriver.openMusic(url, signal), { browser: "ego-lite" }) : await openFlowMusic() : await importFlowMusic(args, signal, (buffer, fileName) => {
@@ -51131,9 +51156,10 @@ ${committed2.blueprint.items.map((it) => `- [${it.id}] ${it.name} (${it.category
           }
         };
       }
+      const musicChoice = args.musicPendingId && requestMusic.peekChoice(proj.id, args.musicPendingId);
       return {
         content: [{ type: "text", text: "Up to date." }],
-        structuredContent: { changed: false, rev: proj.rev }
+        structuredContent: { changed: false, rev: proj.rev, ...musicChoice ? { musicChoice } : {} }
       };
     }
     if (name === "studio_bootstrap") {

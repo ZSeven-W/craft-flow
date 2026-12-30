@@ -9,7 +9,7 @@ const read=file=>readFileSync(resolve(root,file),"utf8");
 const {version, displayName}=JSON.parse(read("plugin.json"));
 // Windows remains an independent preview until its own release checks pass.
 const stable=version;
-const publishedPreview="0.5.10";
+const publishedPreview="0.5.11";
 
 test("Mac stable and Windows preview have separate download and update paths",()=>{
   for (const file of ["package.json","package-lock.json"]) assert.equal(JSON.parse(read(file)).version,version);
@@ -52,8 +52,9 @@ test("Mac stable and Windows preview have separate download and update paths",()
 });
 
 
-test("Linux preview uses a dedicated download and manual update guide",()=>{
+test("Linux preview keeps its own ZIP and explains the transition to in-panel updates",()=>{
   const tag="v"+version+"-linux-preview";
+  assert.ok(read("packaging/arch/PKGBUILD").includes("\npkgver="+version+"\n"));
   const base="https://github.com/ZSeven-W/craft-flow/releases/";
   const zip=base+"download/"+tag+"/Craft-Flow-"+version+"-Linux.zip";
   for (const file of ["README.md","docs/README.zh-CN.md","docs/LINUX_QUICKSTART.md"]) {
@@ -61,7 +62,10 @@ test("Linux preview uses a dedicated download and manual update guide",()=>{
   }
   for (const file of ["docs/INSTALL_AGENT.md","docs/LINUX_QUICKSTART.md"]) {
     assert.ok(read(file).includes(base+"tag/"+tag+")"),file);
-    assert.match(read(file),/updates are manual/i);
+    assert.match(read(file),/0\.5\.10[^\n]*manually once/i);
+    assert.ok(read(file).toLowerCase().includes("install "+version+" manually once"),file);
+    assert.match(read(file),/Settings → Check for updates/);
+    assert.doesNotMatch(read(file),/updates are manual|后续需手动更新/i);
   }
 });
 

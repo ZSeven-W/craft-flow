@@ -318,6 +318,11 @@ test("built dist/app.html contains single #cf-update-badge and responsive 680px 
   assert.match(stylesSource, /\.cf-settings-btn\s*\{/);
   assert.match(stylesSource, /#cf-settings-api\s*\{[^}]*scroll-margin-top:\s*12px;/);
   assert.match(stylesSource, /@media\s*\(max-width:\s*680px\)/);
+  // Above the narrow layout, a long update badge, Vertex and host actions
+  // must wrap before the project picker and drawer toggles are obscured.
+  const wide = stylesSource.split("@media (min-width: 681px)")[1]?.split("@media")[0] || "";
+  assert.match(wide, /\.cf-header-left\s*\{[^}]*flex:\s*none/);
+  assert.match(wide, /\.cf-header-actions\s*\{[^}]*flex:\s*0 1 auto;[^}]*flex-wrap:\s*wrap/);
   assert.doesNotMatch(stylesSource, /\.cf-settings-label/);
 
   const built = fs.readFileSync(appHtmlPath, "utf8");

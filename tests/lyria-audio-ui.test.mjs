@@ -55,7 +55,7 @@ function fixture(apiStatus = { configured: true, effectiveAuthMode: "api_key" },
     hydrate: result => { host.hydrated = result; },
     ensureAsset: async () => "blob:local",
     scheduleSave: () => { host.saved = true; },
-    window, timers,
+    window, timers, musicPoll: () => panel.pendingMusicPoll(state),
     tick() {
       assert.equal(timers.size, 1);
       const [[id, timer]] = timers;
@@ -73,7 +73,7 @@ function fixture(apiStatus = { configured: true, effectiveAuthMode: "api_key" },
       }
       host.html = panel.renderAudioView(host);
       controls = new Map();
-      for (const [, attr, value] of host.html.matchAll(/ (id|data-aud-[\w-]+)="([^"]+)"/g)) {
+      for (const [, attr, value] of host.html.matchAll(/ (id|data-aud-[\w-]+|data-music-[\w-]+)="([^"]+)"/g)) {
         const name = attr.replace(/^data-/, "").replace(/-([a-z])/g, (_, c) => c.toUpperCase());
         const key = attr === "id" ? value : `[${attr}]`;
         controls.set(key, {
@@ -644,4 +644,50 @@ test("Music UI handles multi-take reviewExisting, multi-take collect needsChoice
   assert.match(h.html, /data-music-collect-id="take-2"/);
   assert.match(h.html, /Obsidian Woods · 197s/);
   assert.match(h.html, /Obsidian Forest · 148s/);
+});
+
+test("A detached track picker cannot consume a newer single-track selection or a refreshed pending list", async () => {
+  const h = member("zh");
+  const candidates = [{id:"one",title:"One",durationSec:10},{id:"two",title:"Two",durationSec:15}];
+  h.respond = () => ({ selectionId:"old", profile:"demo", candidates });
+  await h.fire("btn-music-existing");
+  const oldReceive = h.control("[data-music-receive-id]").click;
+  h.respond = () => ({ selectionId:"new", profile:"demo", title:"Other", durationSec:23 });
+  await h.fire("btn-music-existing");
+  await oldReceive({detail:1});
+  assert.equal(h.calls.length, 2);
+  assert.equal(h.state.audDraft.song.selectionId, "new");
+  h.respond = () => ({ ...page, ...pending, needsChoice:true, candidates });
+  await h.fire("btn-music-connect");
+  const oldCollect = h.control("[data-music-collect-id]").click;
+  h.respond = () => ({ ...page, ...pending, needsChoice:true, candidates:[...candidates].reverse() });
+  await h.fire("btn-music-connect");
+  await oldCollect({detail:1});
+  assert.equal(h.calls.length, 4);
+  await h.fire("[data-music-collect-id]");
+  assert.equal(h.calls.at(-1).candidateId, "one");
+});
+
+test("An idle revision poll can reveal a background picker without a browser call or stale reactivation", async () => {
+  const h = member("en");
+  h.state.runtimeHealth.backgroundMusic = true;
+  await prepare(h);
+  h.respond = () => ({...pending, backgroundUntil:Date.now() + 1_800_000});
+  await h.fire("btn-music-send");
+  const poll = h.musicPoll();
+  assert.equal(poll.pendingId, "job");
+  const choice = {pendingId:"job", expiresAt:Date.now() + 120000, candidates:[
+    {id:"one",title:"One",durationSec:10},{id:"two",title:"Two",durationSec:15},
+  ]};
+  assert.equal(poll.apply({...choice, pendingId:"different"}), false);
+  assert.equal(poll.apply({...choice, expiresAt:Date.now() - 1}), false);
+  h.state.activeModule = "timeline";
+  assert.equal(poll.apply(choice), false);
+  h.state.activeModule = "audio";
+  assert.equal(poll.apply(choice), true);
+  h.render();
+  assert.match(h.html, /data-music-collect-id="two"/);
+  assert.equal(poll.apply(choice), false);
+  assert.equal(h.musicPoll(), undefined);
+  assert.deepEqual(h.calls.map(c => c.action), ["inspect", "draft", "confirmSend"]);
 });

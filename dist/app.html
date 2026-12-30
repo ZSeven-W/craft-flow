@@ -3325,6 +3325,13 @@ input[type="range"]::-moz-range-thumb {
 .cf-account-modal .cf-account-error { color: var(--cf-accent-hover); }
 .cf-header-actions { flex: none; }
 .cf-project-picker .cf-picker-btn { width: 100%; }
+/* Host actions and the update badge can exceed one line even in a wide pane.
+   Wrap those actions before they cover the project and drawer controls. */
+@media (min-width: 681px) {
+  .cf-header { height: auto; flex-shrink: 0; padding-block: 6px; }
+  .cf-header-left { flex: none; max-width: 40%; }
+  .cf-header-actions { flex: 0 1 auto; justify-content: flex-end; flex-wrap: wrap; }
+}
 @media (max-width: 1160px) {
   .cf-header-actions .cf-btn-attach, .cf-brand-sub { display: none; }
   .cf-account-btn.is-in .cf-account-caption { display: none; }
@@ -3753,6 +3760,21 @@ input[type="range"]::-moz-range-thumb {
       (c2) => typeof c2?.id === "string" && c2.id.length > 0 && typeof c2?.title === "string" && c2.title.length > 0 && Number.isSafeInteger(c2?.durationSec) && c2.durationSec > 0
     );
   }
+  function pendingMusicPoll(state2) {
+    const draft = state2.audDraft;
+    if (!draft?.flowPending || !draft.backgroundUntil || draft.backgroundUntil <= Date.now() || !musicPanelActive(state2, draft)) return;
+    const { flowPending, backgroundUntil, flowConnection } = draft;
+    return {
+      pendingId: flowPending,
+      apply(choice) {
+        if (state2.busy || !musicPanelActive(state2, draft) || draft.flowPending !== flowPending || draft.backgroundUntil !== backgroundUntil || draft.flowConnection !== flowConnection || choice?.pendingId !== flowPending || !Number.isSafeInteger(choice.expiresAt) || choice.expiresAt <= Date.now() || !validCandidates(choice.candidates)) return false;
+        draft.flowCandidates = choice.candidates;
+        draft.backgroundUntil = void 0;
+        draft.flowNote = t("\u672C\u6B21\u56DE\u590D\u751F\u6210\u4E86\u591A\u9996\u5019\u9009\u66F2\u76EE\uFF0C\u8BF7\u9009\u62E9\u8981\u53D6\u56DE\u7684\u4E00\u9996\u3002", "Multiple tracks are ready. Choose one to import.");
+        return true;
+      }
+    };
+  }
   function renderMusicSession({ esc: esc3 }, draft) {
     const { flowConnection: page, flowPending, flowApproval } = draft;
     const balance2 = page?.credits == null ? t("\u672A\u77E5", "unknown") : String(page.credits);
@@ -3777,7 +3799,7 @@ input[type="range"]::-moz-range-thumb {
     ${draft.flowNote ? `<p class="cf-card-sub" role="status">${esc3(draft.flowNote)}</p>` : ""}
     ${flowApproval || flowPending ? `<p class="cf-card-sub">${t("\u53EA\u4E0B\u8F7D\u552F\u4E00\u5339\u914D\u7684 MP3\uFF0C\u6700\u591A 60 \u79D2\u5185\u53EA\u8BC6\u522B\u672C\u6B21\u4E0B\u8F7D\u3002\u65F6\u95F4\u7EBF\u6CA1\u6709\u914D\u4E50\u65F6\u81EA\u52A8\u52A0\u5165\uFF0C\u5DF2\u6709\u914D\u4E50\u65F6\u4EC5\u4FDD\u5B58\u5230\u5DE5\u7A0B\u97F3\u8F68\u3002", "Only a unique MP3 match is downloaded. Craft Flow watches for that download alone for up to 60 seconds. If the timeline already has music, the new track stays in Project tracks. Otherwise it goes straight to the timeline.")}</p>` : ""}
     ${flowPending ? `
-      <p class="cf-card-sub">${draft.backgroundUntil && Date.now() < draft.backgroundUntil ? t("\u53EF\u5207\u6362\u9762\u677F\u3002\u63D2\u4EF6\u5C06\u5728 30 \u5206\u949F\u5185\u5C1D\u8BD5\u67E5\u6536\uFF0C\u4FDD\u7559\u6D4F\u89C8\u5668\u539F\u5BF9\u8BDD\u3002\u624B\u52A8\u68C0\u67E5\u5C06\u63A5\u7BA1\u672C\u6B21\u67E5\u6536\u3002", "You can switch panels. Keep the original browser chat selected for checks over the next 30 minutes. A manual check takes over.") : draft.flowCheck ? t("\u6B63\u5728\u7B49\u5F85\u81EA\u52A8\u53D6\u56DE\u3002\u8BF7\u4FDD\u6301\u672C\u9762\u677F\u6253\u5F00\uFF0C\u5E76\u5728\u6D4F\u89C8\u5668\u9009\u4E2D\u539F\u5BF9\u8BDD\u3002\u624B\u52A8\u68C0\u67E5\u4F1A\u505C\u6B62\u81EA\u52A8\u67E5\u6536\u3002", "Waiting to retrieve your music automatically. Keep this panel open and the original browser chat selected. Checking manually stops automatic checks.") : t("\u8BF7\u9009\u4E2D\u539F\u5BF9\u8BDD\uFF0C\u70B9\u51FB\u300C\u68C0\u67E5\u4F5C\u54C1\u300D\u53D6\u56DE\u914D\u4E50\uFF0C\u4E5F\u53EF\u624B\u52A8\u5BFC\u5165\u3002", "Select the original chat and check for your track, or import it manually.")}</p>
+      <p class="cf-card-sub">${draft.flowCandidates?.length ? t("\u8BF7\u9009\u62E9\u8981\u53D6\u56DE\u7684\u7248\u672C\u3002\u5217\u8868\u8FC7\u671F\u65F6\u4F1A\u91CD\u65B0\u6838\u5BF9\u3002", "Choose a track to import. Expired choices will be rechecked.") : draft.backgroundUntil && Date.now() < draft.backgroundUntil ? t("\u53EF\u5207\u6362\u9762\u677F\u3002\u63D2\u4EF6\u5C06\u5728 30 \u5206\u949F\u5185\u5C1D\u8BD5\u67E5\u6536\uFF0C\u4FDD\u7559\u6D4F\u89C8\u5668\u539F\u5BF9\u8BDD\u3002\u624B\u52A8\u68C0\u67E5\u5C06\u63A5\u7BA1\u672C\u6B21\u67E5\u6536\u3002", "You can switch panels. Keep the original browser chat selected for checks over the next 30 minutes. A manual check takes over.") : draft.flowCheck ? t("\u6B63\u5728\u7B49\u5F85\u81EA\u52A8\u53D6\u56DE\u3002\u8BF7\u4FDD\u6301\u672C\u9762\u677F\u6253\u5F00\uFF0C\u5E76\u5728\u6D4F\u89C8\u5668\u9009\u4E2D\u539F\u5BF9\u8BDD\u3002\u624B\u52A8\u68C0\u67E5\u4F1A\u505C\u6B62\u81EA\u52A8\u67E5\u6536\u3002", "Waiting to retrieve your music automatically. Keep this panel open and the original browser chat selected. Checking manually stops automatic checks.") : t("\u8BF7\u9009\u4E2D\u539F\u5BF9\u8BDD\uFF0C\u70B9\u51FB\u300C\u68C0\u67E5\u4F5C\u54C1\u300D\u53D6\u56DE\u914D\u4E50\uFF0C\u4E5F\u53EF\u624B\u52A8\u5BFC\u5165\u3002", "Select the original chat and check for your track, or import it manually.")}</p>
       <div class="cf-aud-actions">
         ${draft.flowCandidates?.length ? draft.flowCandidates.map((c2) => `<button type="button" class="cf-btn cf-btn-primary" data-music-collect-id="${esc3(c2.id)}">${esc3(c2.title)} \xB7 ${esc3(String(c2.durationSec))}s</button>`).join("") : `<button type="button" class="cf-btn cf-btn-primary" id="btn-music-collect">${t("\u68C0\u67E5\u4F5C\u54C1", "Check track")}</button>`}
         <button type="button" class="cf-chip" id="btn-music-forget">${t("\u7ED3\u675F\u672C\u673A\u8DDF\u8E2A", "Stop tracking locally")}</button>
@@ -4076,6 +4098,7 @@ input[type="range"]::-moz-range-thumb {
     } else if (action === "collect" || action === "forget") {
       if (!pendingId) return;
       args.pendingId = pendingId;
+      draft.backgroundUntil = void 0;
       if (action === "collect" && candidateId) args.candidateId = candidateId;
     } else if (action === "draft" || action === "confirmSend") {
       if (pendingId || !page?.connectionId || !page.model) return;
@@ -4097,7 +4120,10 @@ input[type="range"]::-moz-range-thumb {
       }
     }
     if (!auto) stopMusicChecks(draft);
-    if (action === "inspect" || action === "confirmSend") disconnectMusic(draft);
+    if (action === "inspect" || action === "confirmSend") {
+      draft.backgroundUntil = void 0;
+      disconnectMusic(draft);
+    }
     const check2 = action === "confirmSend" ? draft.flowCheck = { attempt: 0, deadline: Date.now() + 12e4 } : auto;
     const busy = {
       reviewExisting: t("\u6838\u5BF9\u5F53\u524D\u97F3\u4E50\u5BF9\u8BDD", "Checking current chat"),
@@ -4224,7 +4250,7 @@ input[type="range"]::-moz-range-thumb {
       el(`btn-aud-${source}`)?.addEventListener("click", () => select(source));
     }
     el("btn-aud-settings")?.addEventListener("click", () => host.openSettingsModal?.("api"));
-    const { flowApproval, flowPending, flowConnection } = draft;
+    const { flowApproval, flowPending, flowConnection, song, flowCandidates } = draft;
     for (const [name, action] of [
       ["connect", "inspect"],
       ["draft", "draft"],
@@ -4235,19 +4261,19 @@ input[type="range"]::-moz-range-thumb {
       ["forget", "forget"]
     ]) {
       el(`btn-music-${name}`)?.addEventListener("click", (event) => {
-        if (event.detail > 1 || draft.flowApproval !== flowApproval || draft.flowPending !== flowPending) return;
+        if (event.detail > 1 || draft.flowApproval !== flowApproval || draft.flowPending !== flowPending || draft.song !== song || draft.flowCandidates !== flowCandidates) return;
         return runMusicSession(host, draft, action);
       });
     }
     document.querySelectorAll("[data-music-receive-id]").forEach((button) => {
       button.addEventListener("click", (event) => {
-        if (event.detail > 1 || draft.flowApproval !== flowApproval || draft.flowPending !== flowPending) return;
+        if (event.detail > 1 || draft.flowApproval !== flowApproval || draft.flowPending !== flowPending || draft.song !== song || draft.flowCandidates !== flowCandidates) return;
         return runMusicSession(host, draft, "collectExisting", void 0, button.dataset.musicReceiveId);
       });
     });
     document.querySelectorAll("[data-music-collect-id]").forEach((button) => {
       button.addEventListener("click", (event) => {
-        if (event.detail > 1 || draft.flowApproval !== flowApproval || draft.flowPending !== flowPending) return;
+        if (event.detail > 1 || draft.flowApproval !== flowApproval || draft.flowPending !== flowPending || draft.song !== song || draft.flowCandidates !== flowCandidates) return;
         return runMusicSession(host, draft, "collect", void 0, button.dataset.musicCollectId);
       });
     });
@@ -31241,7 +31267,8 @@ container holding the app. Specify either width or maxWidth, and either height o
         details = t("\u5DF2\u5B89\u88C5 ", "Installed ") + r.version + t("\u3002\u8BF7\u5728 Antigravity \u4E2D\u4EC5\u91CD\u542F Craft Flow \u670D\u52A1\uFF0C\u518D\u6253\u5F00\u9762\u677F\u3002\u65E7\u7248\u5907\u4EFD\u5728 .gemini/config/craft-flow-backups/", ". Restart just the Craft Flow service in Antigravity, then reopen the panel. Backup in .gemini/config/craft-flow-backups/") + r.backup;
         actions = "";
       } else if (r?.state === "available") {
-        details = (r.switching ? t("\u5207\u6362\u5230\u6B63\u5F0F\u7248 ", "Switch to stable ") : t("\u53EF\u66F4\u65B0\u81F3 ", "Update available \xB7 ")) + r.version + (r.size ? " \xB7 " + (r.size / 1048576).toFixed(1) + " MB" : "");
+        const toStable = r.switching || r.channel === "preview" && r.targetChannel === "stable";
+        details = (toStable ? t("\u5207\u6362\u5230\u6B63\u5F0F\u7248 ", "Switch to stable ") : t("\u53EF\u66F4\u65B0\u81F3 ", "Update available \xB7 ")) + r.version + (r.size ? " \xB7 " + (r.size / 1048576).toFixed(1) + " MB" : "");
         if (phase === "confirm") {
           details += local ? t("\u3002\u6309 GitHub \u6458\u8981\u6821\u9A8C ", ". Check against GitHub's digest for ") + local.name : t("\u3002\u4ECE GitHub \u4E0B\u8F7D\u5E76\u6821\u9A8C", ". Download from GitHub and verify");
           details += t("\u3002\u5907\u4EFD\u65E7\u7248\uFF0C\u4FDD\u7559\u5DE5\u7A0B\u548C\u8BBE\u7F6E\u3002\u5B89\u88C5\u540E\u9700\u91CD\u542F\u63D2\u4EF6\u670D\u52A1\u3002", ". Back up the previous version and keep projects and settings. Restart the plugin service afterwards.");
@@ -31249,7 +31276,7 @@ container holding the app. Specify either width or maxWidth, and either height o
           actions = button("cancel", t("\u53D6\u6D88", "Cancel")) + button("install", t("\u786E\u8BA4\u5B89\u88C5", "Confirm install"), true);
         } else {
           if (r.reason === "download") details += t("\u3002\u4E0B\u8F7D\u4E2D\u65AD\uFF0C\u8BF7\u91CD\u8BD5\u6216\u9009\u62E9\u4ECE GitHub \u4E0B\u8F7D\u7684\u540C\u7248 ZIP\u3002", ". Download interrupted. Retry or select the same ZIP from GitHub.");
-          actions = button("check", r.switching ? t("\u8FD4\u56DE\u9884\u89C8\u7248", "Back to preview") : t("\u91CD\u65B0\u68C0\u67E5", "Recheck")) + ((r.size || 0) <= 4194304 ? '<input type="file" accept=".zip" hidden data-update-file>' + button("file", t("\u9009\u62E9 ZIP", "Choose ZIP")) : "") + button("review", r.switching ? t("\u5207\u6362\u7248\u672C", "Switch channel") : t("\u66F4\u65B0", "Update"), true);
+          actions = button("check", r.switching ? t("\u8FD4\u56DE\u9884\u89C8\u7248", "Back to preview") : t("\u91CD\u65B0\u68C0\u67E5", "Recheck")) + ((r.size || 0) <= 4194304 ? '<input type="file" accept=".zip" hidden data-update-file>' + button("file", t("\u9009\u62E9 ZIP", "Choose ZIP")) : "") + button("review", toStable ? t("\u5207\u6362\u7248\u672C", "Switch channel") : t("\u66F4\u65B0", "Update"), true);
         }
       } else if (r?.state === "current") details = r.switching ? t("\u6B63\u5F0F\u7248\u6BD4\u5F53\u524D\u9884\u89C8\u7248\u65E7\uFF0C\u5DF2\u4FDD\u7559\u9884\u89C8\u7248\u3002", "Stable is older. Keeping the current preview.") : t("\u5F53\u524D\u5DF2\u662F\u6B64\u6E20\u9053\u7684\u6700\u65B0\u7248\u672C\u3002", "Up to date on this channel.");
       else if (r?.state === "error" && r.reason === "unsupported") {
@@ -34428,7 +34455,7 @@ Overwriting will replace the matching folder in ~/.craft-flow/workflows/.`
 
   // src/ui/app.ts
   var mockBridge = window.__CRAFT_FLOW_MOCK__ || null;
-  var appInfo = { name: "Craft Flow", version: "0.5.10" };
+  var appInfo = { name: "Craft Flow", version: "0.5.11" };
   var mcpApp = mockBridge ? null : new l(appInfo, {});
   var updates = updatePanel(
     appInfo.version,
@@ -40238,10 +40265,11 @@ ${t("\u8BF7\u57FA\u4E8E\u6211\u5728 Craft Flow \u91CC\u9009\u4E2D\u7684\u5F53\u5
         return;
       }
       const polledId = state.project.id;
+      const musicPoll = pendingMusicPoll(state);
       try {
         const res = await callTool(
           "studio_check_rev",
-          { projectId: polledId, knownRev: state.project.rev || 0 }
+          { projectId: polledId, knownRev: state.project.rev || 0, ...musicPoll ? { musicPendingId: musicPoll.pendingId } : {} }
         );
         if (editSeq > savedSeq || saveInFlightPromise || state.conflictServerProject || state.project?.id !== polledId) {
           return;
@@ -40259,6 +40287,8 @@ ${t("\u8BF7\u57FA\u4E8E\u6211\u5728 Craft Flow \u91CC\u9009\u4E2D\u7684\u5F53\u5
           safeAsyncRender();
         } else if (res?.changed && res.activeProject) {
           hydrateFromPayload({ ...res, forceRefresh: true }, { preserveMode: true });
+          safeAsyncRender();
+        } else if (res?.musicChoice && !state.modal && !isTypingInField() && !isPointerEditing && musicPoll?.apply(res.musicChoice)) {
           safeAsyncRender();
         }
       } catch {

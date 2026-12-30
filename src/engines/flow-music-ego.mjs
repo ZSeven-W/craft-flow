@@ -342,7 +342,12 @@ export async function runEgoMusicSession(q, env) {
         "DOM.describeNode",
         { nodeId, depth: 0 },
         cdpTimeout(budget(Math.min(3_000, timeoutMs)))
-      ).catch(() => null);
+      ).catch(err => {
+        // The announcer lookup has its own bounded retry. Keep a stale song
+        // node local to that card, without dropping the other song markers.
+        if (err?.beforeSendPreflight || selector === "#__next-route-announcer__") throw err;
+        return null;
+      });
       const node = desc?.node;
       const backendId = node?.backendNodeId;
       if (!Number.isInteger(backendId) || backendId <= 0 || !Array.isArray(node?.attributes)) continue;
@@ -522,8 +527,7 @@ export async function runEgoMusicSession(q, env) {
   let dlPromise = null;
   let downloadClicked = false;
   let downloadFailed = false;
-  let openedPanel = false;
-  let currentPage = null;
+  let cleanupPanel = null;
 
   try {
     const spaces = await listTaskSpaces();
@@ -610,7 +614,6 @@ export async function runEgoMusicSession(q, env) {
     if (!docId) reject(q.ref ? "CHANGED" : "CONNECT");
     const page = tab.page || (tab.label ? task.page(tab.label) : null);
     if (!page) reject(q.ref ? "CHANGED" : "CONNECT");
-    currentPage = page;
 
     const ref = { pid: refPid, window: refWindow, doc: docId, url: tab.url };
     let doc = null;
@@ -766,8 +769,18 @@ export async function runEgoMusicSession(q, env) {
       if (expandMenu) await sleep(60);
       await resolveClickPoint(page, fresh, ref.url, pt);
       await dispatchClick(pt, false, mp3);
-      if (SETTINGS_LABEL_RE.test(fresh.name) || PRODUCER_LABEL_RE.test(fresh.name)) openedPanel = true;
-      else if (CLOSE_LABEL_RE.test(fresh.name)) openedPanel = false;
+      if (SETTINGS_LABEL_RE.test(fresh.name) || PRODUCER_LABEL_RE.test(fresh.name)) {
+        cleanupPanel = async () => {
+          // Escape is page-wide. A navigation or a different dialog must never
+          // receive cleanup input intended for a panel we opened.
+          await refresh({ includeSongs: false, timeoutMs: 2_000 });
+          const settings = SETTINGS_LABEL_RE.test(fresh.name);
+          const panels = [...index.values()].filter(item => settings
+            ? item.AXRole === "AXMenu" && SETTINGS_LABEL_RE.test(item.name)
+            : item.AXRole === "AXDialog" && PRODUCER_LABEL_RE.test(item.name));
+          if (panels.length === 1) await cancelMenu(panels[0]);
+        };
+      } else if (CLOSE_LABEL_RE.test(fresh.name)) cleanupPanel = null;
       return true;
     }
 
@@ -788,17 +801,19 @@ export async function runEgoMusicSession(q, env) {
     }
 
     async function cancelMenu(menu) {
-      await sendEscape(menu);
+      cleanupPanel = null;
+      // A rejected keyboard request can still have dismissed the menu.
+      // Re-read the original target before issuing a second Escape.
+      await sendEscape(menu).catch(() => {});
       await sleep(120);
       await refresh({ includeSongs: false });
-      const stillOpen = menu ? live(menu) : null;
-      if (stillOpen) {
+      const stillOpen = live(menu);
+      if (stillOpen && stillOpen.AXRole === menu.AXRole && stillOpen.name === menu.name) {
         if (Number.isInteger(stillOpen.backendDOMNodeId)) {
           await page.cdp("DOM.focus", { backendNodeId: stillOpen.backendDOMNodeId }, cdpTimeout(2_000)).catch(() => {});
         }
         await sendCdpEscapeFor(page);
       }
-      openedPanel = false;
       return true;
     }
 
@@ -878,15 +893,8 @@ export async function runEgoMusicSession(q, env) {
 
     return sessionResult;
   } catch (err) {
-    if (openedPanel && !attempted && !downloadClicked && currentPage) {
-      try {
-        if (typeof currentPage.keyboard?.press === "function") {
-          await currentPage.keyboard.press("Escape");
-        } else {
-          await sendCdpEscapeFor(currentPage);
-        }
-      } catch {}
-      openedPanel = false;
+    if (cleanupPanel && !attempted && !downloadClicked && err?.code !== "CHANGED") {
+      await cleanupPanel().catch(() => {});
     }
     if (attempted) return { error: "UNCERTAIN" };
     if (err?.detailed && err?.code) {

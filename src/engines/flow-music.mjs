@@ -55,6 +55,18 @@ export function createFlowMusic({directory, verifyProject, save, mac,
       },
     }} = {}) {
   let connection, approval, selection;
+  // Both background and foreground checks pass through here, under the same
+  // lock. Only restore candidates after verifying the receipt and current chat.
+  const choices = new Map();
+  function rememberChoices(projectId, job, found) {
+    const candidates = found.map(({id, title, durationSec}) => ({id, title, durationSec}));
+    const reply = { retryable:false, needsChoice:true, candidates,
+      message:"本次回复生成了多首候选曲目，请选择要取回的一首。" };
+    choices.delete(job.id);
+    if (choices.size >= 16) choices.delete(choices.keys().next().value);
+    choices.set(job.id, {projectId, session:job.session, reply:structuredClone(reply), expiresAt:now()+120_000});
+    return reply;
+  }
   let inFlight = false;
   const isDirect = async signal => typeof directDownload === "function" ? Boolean(await directDownload(signal)) : Boolean(directDownload);
   function connect(page, projectId, pending) {
@@ -80,6 +92,11 @@ export function createFlowMusic({directory, verifyProject, save, mac,
       if (action === "inspect") {
         connection = approval = null;
         const page = await driver({op:"inspect"}, signal);
+        const choice = job && choices.get(job.id);
+        if (choice && (choice.expiresAt <= now() || identity(page) !== job.session)) choices.delete(job.id);
+        else if (choice && choice.projectId === projectId && choice.session === job.session) {
+          Object.assign(pending, structuredClone(choice.reply));
+        }
         return connect(page, projectId, pending);
       }
       // A song from a different device has no local submission receipt.
@@ -112,7 +129,7 @@ export function createFlowMusic({directory, verifyProject, save, mac,
         const picked = selected.candidate
           ? selected.candidate
           : (typeof args.candidateId === "string" && selected.candidates?.find(c => c.id === args.candidateId)) || null;
-        if (!picked) throw new Error(stale);
+        if (!picked || (args.candidateId !== undefined && picked.id !== args.candidateId)) throw new Error(stale);
         const page = await driver({op:"locate"}, signal);
         if (!samePage(page,selected.page)) throw new Error(stale);
         const id = digest(JSON.stringify([identity(page),picked.id]));
@@ -123,6 +140,7 @@ export function createFlowMusic({directory, verifyProject, save, mac,
         if (!job || job.id !== args.pendingId) throw new Error("未找到对应的本机音乐任务。请重新连接。");
         if (action === "forget") {
           fs.unlinkSync(file);
+          choices.delete(job.id);
           connection = approval = null;
           return {pending:false, forgotten:true};
         }
@@ -131,30 +149,27 @@ export function createFlowMusic({directory, verifyProject, save, mac,
         const page = await driver({op:"locate"}, signal);
         if (identity(page) !== job.session) throw new Error("请先选中原来的 Flow Music 账号和对话。");
         const found = await results.find(page, job, signal);
+        const choice = choices.get(job.id);
+        // A fresh lookup replaces any older picker, even when the result is
+        // now empty, a single track, or a different set of takes.
+        choices.delete(job.id);
+        const requested = choice && choice.projectId === projectId && choice.session === job.session && choice.expiresAt > now()
+          ? choice.reply.candidates.find(c => c.id === args.candidateId) : null;
+        const matches = c => requested && c.id === requested.id && c.title === requested.title &&
+          c.durationSec === requested.durationSec;
+        let candidate = found;
         if (Array.isArray(found)) {
-          if (found.length < 2) return {...pending, retryable:true, message:"尚未识别到唯一匹配的歌曲。可稍后再检查或从官网手动导入，请勿重复生成。"};
-          const pick = typeof args.candidateId === "string"
-            ? found.find(c => c.id === args.candidateId)
-            : null;
-          if (!pick) {
-            return {
-              ...pending,
-              retryable: false,
-              needsChoice: true,
-              candidates: found.map(({id, title, durationSec}) => ({id, title, durationSec})),
-              message: "本次回复生成了多首候选曲目，请选择要取回的一首。",
-            };
-          }
-          const result = await receive(page,job,pick,()=>readMusicReceipt(file)?.id===job.id);
-          fs.unlinkSync(file);
-          return result;
+          if (found.length < 2 || found.length > 4) return {...pending, retryable:true, message:"尚未识别到唯一匹配的歌曲。可稍后再检查或从官网手动导入，请勿重复生成。"};
+          candidate = found.find(matches);
+          if (!candidate) return {...pending, ...rememberChoices(projectId, job, found)};
+        } else if (!found) {
+          return {...pending, retryable:true, message:"尚未识别到唯一匹配的歌曲。可稍后再检查或从官网手动导入，请勿重复生成。"};
+        } else if (args.candidateId !== undefined && !matches(found)) {
+          return {...pending, retryable:false, message:"候选曲目已变化或过期，请重新检查，未下载。"};
         }
-        const candidate = found;
-        if (!candidate) return {...pending, retryable:true, message:"尚未识别到唯一匹配的歌曲。可稍后再检查或从官网手动导入，请勿重复生成。"};
-        if (typeof args.candidateId === "string" && candidate.id !== args.candidateId) {
-          return {...pending, retryable:false, message:"所选曲目与当前唯一匹配结果不符，未下载。"};
-        }
-        const result = await receive(page,job,candidate,()=>readMusicReceipt(file)?.id===job.id);
+        const current = (arming=false) => readMusicReceipt(file)?.id === job.id &&
+          (!arming || !requested || now() < choice.expiresAt);
+        const result = await receive(page,job,candidate,current);
         fs.unlinkSync(file);
         return result;
       }
@@ -241,7 +256,16 @@ export function createFlowMusic({directory, verifyProject, save, mac,
       return {pending:true,pendingId:record.id};
     } finally { inFlight = false; release(); }
   }
+  // The existing project revision poll may reveal a pending picker, never
+  // start a browser operation, take over a monitor or authorize a download.
+  request.peekChoice = (projectId, pendingId) => {
+    const choice = choices.get(pendingId);
+    if (!choice || choice.projectId !== projectId || choice.expiresAt <= now() || inFlight) return;
+    const receipt = readMusicReceipt(path.join(directory, "flow-music-" + digest(projectId) + ".json"));
+    if (receipt?.id !== pendingId || receipt.session !== choice.session) return;
+    return {pendingId, expiresAt:choice.expiresAt, candidates:structuredClone(choice.reply.candidates)};
+  };
   request.busy = () => inFlight;
-  request.reset = () => { connection = approval = selection = null; };
+  request.reset = () => { connection = approval = selection = null; choices.clear(); };
   return request;
 }
