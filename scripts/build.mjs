@@ -9,8 +9,12 @@ const DIST = path.join(ROOT, "dist");
 
 fs.mkdirSync(DIST, { recursive: true });
 
+// An enclosing workspace's tsconfig must not change the shipped bundles.
+const tsconfigRaw = {};
+
 // 1. Bundle MCP server into a standalone CommonJS file (zero runtime node_modules needed)
 await esbuild.build({
+  tsconfigRaw,
   entryPoints: [path.join(ROOT, "src", "server.mjs")],
   outfile: path.join(DIST, "server.cjs"),
   bundle: true,
@@ -28,6 +32,7 @@ const uiEntry = fs.existsSync(path.join(ROOT, "src", "ui", "app.ts"))
   : path.join(ROOT, "src", "ui", "app.js");
 
 const uiBuild = await esbuild.build({
+  tsconfigRaw,
   entryPoints: [uiEntry],
   bundle: true,
   write: false,

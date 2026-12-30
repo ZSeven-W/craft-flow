@@ -1,4 +1,3 @@
-"use strict";
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -29069,12 +29068,11 @@ function readAudioPreviewChunk(file, index, expectedSha = "") {
   }
   const fd = import_node_fs6.default.openSync(file, "r");
   try {
-    let readAt2 = function(start) {
+    let readAt = function(start) {
       const length = Math.min(AUDIO_CHUNK_BYTES, sizeBytes - start);
       if (import_node_fs6.default.readSync(fd, chunk, 0, length, start) !== length) throw new Error("\u97F3\u9891\u5206\u6BB5\u8BFB\u53D6\u4E0D\u5B8C\u6574\u3002");
       return chunk.subarray(0, length);
     };
-    var readAt = readAt2;
     const stat = import_node_fs6.default.fstatSync(fd);
     const sizeBytes = stat.size;
     if (!stat.isFile() || sizeBytes > MAX_AUDIO_PREVIEW_BYTES) throw new Error("\u97F3\u9891\u8BD5\u542C\u4E0A\u9650\u4E3A 64 MiB\u3002");
@@ -29090,7 +29088,7 @@ function readAudioPreviewChunk(file, index, expectedSha = "") {
     let sha256;
     if (index === 0 || expected) {
       const hash3 = import_node_crypto2.default.createHash("sha256");
-      for (let start = 0; start < sizeBytes; start += AUDIO_CHUNK_BYTES) hash3.update(readAt2(start));
+      for (let start = 0; start < sizeBytes; start += AUDIO_CHUNK_BYTES) hash3.update(readAt(start));
       sha256 = hash3.digest("hex");
       if (expected && expected !== sha256) throw new Error("\u97F3\u9891\u7684 SHA-256 \u6458\u8981\u4E0E\u9884\u671F\u4E0D\u7B26\u3002");
     }
@@ -29099,7 +29097,7 @@ function readAudioPreviewChunk(file, index, expectedSha = "") {
       sizeBytes,
       sha256,
       mime: isWav ? "audio/wav" : "audio/mpeg",
-      base64: readAt2(offset).toString("base64")
+      base64: readAt(offset).toString("base64")
     };
   } finally {
     import_node_fs6.default.closeSync(fd);
@@ -40606,7 +40604,7 @@ function musicSession(q, ui) {
     if (!remounted && key2(ready.input) !== key2(before.input) || !senderRemounted && key2(ready.sender) !== key2(before.sender) || ready.placeholder !== before.placeholder) stop("CHANGED");
     guard();
     if (confirming) {
-      let recheckSend2 = function() {
+      let recheckSend = function() {
         const rows = page();
         skipDuplicate(rows);
         const current = editor(rows, false);
@@ -40614,12 +40612,11 @@ function musicSession(q, ui) {
         consent();
         return current.input;
       };
-      var recheckSend = recheckSend2;
       if (attr(ready.sender, "AXRole") !== "AXButton" || !send.test(name(ready.sender)) || attr(ready.sender, "AXEnabled") !== true || attr(ready.input, "AXValue") !== q.prompt) stop("INPUT");
       consent();
       let accepted = false;
       try {
-        accepted = yield ui.press(ready.sender, recheckSend2);
+        accepted = yield ui.press(ready.sender, recheckSend);
       } catch (_) {
         stop("UNCERTAIN");
       }
@@ -42503,18 +42500,18 @@ async function runEgoMusicSession(q, env) {
   let downloadFailed = false;
   let cleanupPanel = null;
   try {
-    let assertLiveTarget2 = function(node2) {
+    let assertLiveTarget = function(node2) {
       const fresh = live(node2);
       if (!fresh || !fresh.AXEnabled || fresh.name !== node2.name || fresh.AXRole !== node2.AXRole || !Number.isInteger(fresh.backendDOMNodeId)) {
         reject3("CHANGED");
       }
       return fresh;
-    }, remainingSendMs2 = function() {
+    }, remainingSendMs = function() {
       if (!Number.isSafeInteger(q.expiresAt)) rejectBeforeSend2("EXPIRED");
       const remaining = q.expiresAt - now();
       if (remaining <= 0) rejectBeforeSend2("EXPIRED");
       return remaining;
-    }, isMp3MenuTarget2 = function(fresh) {
+    }, isMp3MenuTarget = function(fresh) {
       const labels2 = (fresh.children || []).filter((c) => c.AXRole === "AXStaticText").map((c) => typeof c.AXValue === "string" && c.AXValue || c.AXDescription || c.name || "");
       if (fresh.name !== "MP3" && !labels2.includes("MP3")) return false;
       if (fresh.name && fresh.name !== "MP3" || labels2.length > 1 || labels2.some((t) => t !== "MP3")) {
@@ -42522,7 +42519,6 @@ async function runEgoMusicSession(q, env) {
       }
       return true;
     };
-    var assertLiveTarget = assertLiveTarget2, remainingSendMs = remainingSendMs2, isMp3MenuTarget = isMp3MenuTarget2;
     const spaces = await listTaskSpaces();
     const selected = spaces.filter((s) => s && s.name === spaceName);
     if (selected.length > 1) reject3("CHANGED");
@@ -42637,7 +42633,7 @@ async function runEgoMusicSession(q, env) {
     const live = (node2) => node2 === doc ? doc : index.get(node2.id);
     async function dispatchClick(pt, isSend, isDownload = false) {
       if (isSend) {
-        remainingSendMs2();
+        remainingSendMs();
         attempted = true;
       }
       if (isDownload) {
@@ -42660,7 +42656,7 @@ async function runEgoMusicSession(q, env) {
       }
     }
     async function press(node2, recheckSend) {
-      const fresh = assertLiveTarget2(node2);
+      const fresh = assertLiveTarget(node2);
       const isSend = SEND_LABEL_RE2.test(fresh.name);
       if (isSend) {
         if (attempted || q.op !== "confirmSend" || q.approvedOnce !== true) {
@@ -42668,20 +42664,20 @@ async function runEgoMusicSession(q, env) {
         }
         if (typeof recheckSend !== "function") rejectBeforeSend2("APPROVAL");
         try {
-          const pt = await resolveClickPoint2(page, fresh, ref.url, null, recheckSend(), remainingSendMs2);
+          const pt = await resolveClickPoint2(page, fresh, ref.url, null, recheckSend(), remainingSendMs);
           await page.cdp(
             "Input.dispatchMouseEvent",
             { type: "mouseMoved", x: pt.x, y: pt.y },
-            cdpTimeout(Math.min(5e3, remainingSendMs2()))
+            cdpTimeout(Math.min(5e3, remainingSendMs()))
           );
-          remainingSendMs2();
+          remainingSendMs();
           await refresh({
-            timeoutMs: Math.min(5e3, remainingSendMs2()),
+            timeoutMs: Math.min(5e3, remainingSendMs()),
             includeSongs: false,
-            remainingMs: remainingSendMs2
+            remainingMs: remainingSendMs
           });
           const input = recheckSend();
-          await resolveClickPoint2(page, assertLiveTarget2(fresh), ref.url, pt, input, remainingSendMs2);
+          await resolveClickPoint2(page, assertLiveTarget(fresh), ref.url, pt, input, remainingSendMs);
           await dispatchClick(pt, true);
           return true;
         } catch (err) {
@@ -42696,7 +42692,7 @@ async function runEgoMusicSession(q, env) {
           rejectBeforeSend2("PAGE");
         }
       }
-      const mp3 = isMp3MenuTarget2(fresh);
+      const mp3 = isMp3MenuTarget(fresh);
       if (mp3 && !armed) reject3("DOWNLOAD");
       return clickControl(fresh, false, mp3);
     }
@@ -42717,7 +42713,7 @@ async function runEgoMusicSession(q, env) {
       return true;
     }
     async function expand(node2) {
-      return clickControl(assertLiveTarget2(node2), true, false);
+      return clickControl(assertLiveTarget(node2), true, false);
     }
     async function sendEscape(menu) {
       const fresh = menu ? live(menu) : null;
@@ -42748,7 +42744,7 @@ async function runEgoMusicSession(q, env) {
       return true;
     }
     async function setDraft(node2, text) {
-      const fresh = assertLiveTarget2(node2);
+      const fresh = assertLiveTarget(node2);
       if (fresh.AXRole !== "AXTextArea") reject3("INPUT");
       return await setTextareaDraft2(page, fresh.backendDOMNodeId, text, ref.url);
     }
