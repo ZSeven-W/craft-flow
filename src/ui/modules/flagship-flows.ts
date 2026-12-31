@@ -64,8 +64,8 @@ function sameSource(a?: Resume, b?: Resume) {
 
 function reuseGuide(id: PackId) {
   return id === "gear-foundry"
-    ? t("主题须与上次相同。计费前会核对主题和已生成的图片。", "Use the same theme. The theme and saved images are checked before billing.")
-    : t("主题和原图须与上次相同。计费前会核对主题、原图和已生成的图片。", "Use the same theme and original image. These and the saved images are checked before billing.");
+    ? t("复用时须使用相同主题。计费前会核对主题和已生成的图片。", "Reuse requires the same theme. We check the theme and saved images before billing.")
+    : t("复用时主题和原图须与上次相同。计费前会核对主题、原图和已生成的图片。", "Reuse requires the same theme and original image. We check both and the saved images before billing.");
 }
 
 function cost(id: PackId, values: Values, resume?: Resume) {
@@ -214,6 +214,7 @@ export function runFlagship(host: PanelHost, pack: any, id: PackId, values: Valu
     return changed();
   }
   const consent = Symbol();
+  let consumed = false;
   pending.set(state, consent);
   const upload = inputs.imagePath
     ? t(`所选参考图「${host.basename(inputs.imagePath)}」和提示词会发送到已配置的 API 服务。`, `The selected reference “${host.basename(inputs.imagePath)}” and prompts will be sent to your configured API service. `)
@@ -223,7 +224,9 @@ export function runFlagship(host: PanelHost, pack: any, id: PackId, values: Valu
     message: upload + cost(id, inputs, resume) + (resume ? " " + reuseGuide(id) : "") + t(" 已完成的请求可能收费，失败后不会自动重试。", " Completed requests may be billed even if the run fails. No automatic retries."),
     confirmLabel: t("确认付费并运行", "Accept charges and run"),
     onConfirm: async () => {
-      if (pending.get(state) !== consent) return;
+      if (consumed) return;
+      consumed = true;
+      if (pending.get(state) !== consent) return changed();
       pending.delete(state);
       const current = latestRun(id, state.project);
       if (state.busy || state.selectedWorkflowId !== id || values.mode !== mode || fields.some(key => values[key] !== inputs[key]) ||

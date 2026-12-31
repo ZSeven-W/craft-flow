@@ -32990,7 +32990,7 @@ ${plain(form.originalAuthor)}`);
     return a2?.projectId === b2?.projectId && a2?.runId === b2?.runId && a2?.count === b2?.count;
   }
   function reuseGuide(id) {
-    return id === "gear-foundry" ? t("\u4E3B\u9898\u987B\u4E0E\u4E0A\u6B21\u76F8\u540C\u3002\u8BA1\u8D39\u524D\u4F1A\u6838\u5BF9\u4E3B\u9898\u548C\u5DF2\u751F\u6210\u7684\u56FE\u7247\u3002", "Use the same theme. The theme and saved images are checked before billing.") : t("\u4E3B\u9898\u548C\u539F\u56FE\u987B\u4E0E\u4E0A\u6B21\u76F8\u540C\u3002\u8BA1\u8D39\u524D\u4F1A\u6838\u5BF9\u4E3B\u9898\u3001\u539F\u56FE\u548C\u5DF2\u751F\u6210\u7684\u56FE\u7247\u3002", "Use the same theme and original image. These and the saved images are checked before billing.");
+    return id === "gear-foundry" ? t("\u590D\u7528\u65F6\u987B\u4F7F\u7528\u76F8\u540C\u4E3B\u9898\u3002\u8BA1\u8D39\u524D\u4F1A\u6838\u5BF9\u4E3B\u9898\u548C\u5DF2\u751F\u6210\u7684\u56FE\u7247\u3002", "Reuse requires the same theme. We check the theme and saved images before billing.") : t("\u590D\u7528\u65F6\u4E3B\u9898\u548C\u539F\u56FE\u987B\u4E0E\u4E0A\u6B21\u76F8\u540C\u3002\u8BA1\u8D39\u524D\u4F1A\u6838\u5BF9\u4E3B\u9898\u3001\u539F\u56FE\u548C\u5DF2\u751F\u6210\u7684\u56FE\u7247\u3002", "Reuse requires the same theme and original image. We check both and the saved images before billing.");
   }
   function cost(id, values, resume) {
     const n = packs[id].requests - (resume?.count ?? 0);
@@ -33128,6 +33128,7 @@ ${plain(form.originalAuthor)}`);
       return changed();
     }
     const consent = Symbol();
+    let consumed = false;
     pending.set(state2, consent);
     const upload = inputs.imagePath ? t(`\u6240\u9009\u53C2\u8003\u56FE\u300C${host.basename(inputs.imagePath)}\u300D\u548C\u63D0\u793A\u8BCD\u4F1A\u53D1\u9001\u5230\u5DF2\u914D\u7F6E\u7684 API \u670D\u52A1\u3002`, `The selected reference \u201C${host.basename(inputs.imagePath)}\u201D and prompts will be sent to your configured API service. `) : t("\u4E3B\u9898\u548C\u63D0\u793A\u8BCD\u4F1A\u53D1\u9001\u5230\u5DF2\u914D\u7F6E\u7684 API \u670D\u52A1\u3002", "Your theme and prompts will be sent to your configured API service. ");
     host.openConfirmModal({
@@ -33135,7 +33136,9 @@ ${plain(form.originalAuthor)}`);
       message: upload + cost(id, inputs, resume) + (resume ? " " + reuseGuide(id) : "") + t(" \u5DF2\u5B8C\u6210\u7684\u8BF7\u6C42\u53EF\u80FD\u6536\u8D39\uFF0C\u5931\u8D25\u540E\u4E0D\u4F1A\u81EA\u52A8\u91CD\u8BD5\u3002", " Completed requests may be billed even if the run fails. No automatic retries."),
       confirmLabel: t("\u786E\u8BA4\u4ED8\u8D39\u5E76\u8FD0\u884C", "Accept charges and run"),
       onConfirm: async () => {
-        if (pending.get(state2) !== consent) return;
+        if (consumed) return;
+        consumed = true;
+        if (pending.get(state2) !== consent) return changed();
         pending.delete(state2);
         const current = latestRun(id, state2.project);
         if (state2.busy || state2.selectedWorkflowId !== id || values.mode !== mode || fields.some((key) => values[key] !== inputs[key]) || state2.project?.id !== projectId || current?.runId !== runId || current?.status !== status2 || current?.reusableCount !== reusableCount || selections.get(values) !== resume) return changed();

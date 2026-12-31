@@ -37,11 +37,18 @@ function panel(id, lang = "en", source = "builtin") {
   const h = {
     state, icons: {}, basename: p => p.split(/[\\/]/).at(-1), esc: v => String(v ?? "").replaceAll("<", "&lt;"),
     calls: [], notices: [], openConfirmModal: opts => { h.dialog = opts; },
-    setBusy() {}, clearBusy() {}, hydrate() {}, toast: v => h.notices.push(v),
+    setBusy() {}, clearBusy() {},
+    hydrate(data) {
+      if (data.project) {
+        state.project = data.project;
+        h.render();
+      }
+    },
+    toast: v => h.notices.push(v),
     callTool: async (name, args) => {
       h.calls.push([name, JSON.parse(JSON.stringify(args))]);
       if (name === "studio_upload_image") return { path: "/local/" + args.name };
-      if (h.fail) throw new Error("Stopped");
+      if (h.fail) throw Object.assign(new Error("Stopped"), { structuredContent: h.partial });
       return { run: {} };
     },
     render() {
@@ -269,4 +276,26 @@ test("Losing the selected source before opening the dialog never silently upgrad
   h.state.project.id = "p3";
   await h.dialog.onConfirm();
   assert.equal(h.calls.length, 0);
+});
+
+test("A failed paid run hydrates the partial project without automatically opting in or retrying", async () => {
+  const h = panel("sticker-factory");
+  h.values.imagePath = "/local/character.png";
+  h.select("ai");
+  const run = { workflowId: "sticker-factory", runId: "wf_sticker-factory_abc", status: "failed_partial", reusableCount: 3 };
+  h.partial = { run, project: { id: "interrupted", workflowRuns: [run] } };
+  h.fail = true;
+  await h.run();
+  await h.dialog.onConfirm();
+  assert.equal(h.calls.length, 1);
+  assert.match(h.html, /Reuse 3 saved images/);
+  assert.match(h.html, /4 image requests/);
+  h.resume(true);
+  h.fail = false;
+  await h.run();
+  assert.equal(h.calls.length, 1);
+  assert.match(h.dialog.message, /Only 1 image request via/);
+  await h.dialog.onConfirm();
+  assert.equal(h.calls.length, 2);
+  assert.deepEqual(h.calls.at(-1)[1].inputs.resume, { projectId: "interrupted", runId: run.runId, count: 3 });
 });
