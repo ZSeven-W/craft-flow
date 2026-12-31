@@ -4084,10 +4084,14 @@ input[type="range"]::-moz-range-thumb {
 .cf-flagship { display: grid; gap: 9px; min-width: 0; }
 .cf-flagship .cf-seg { justify-self: start; }
 .cf-flagship-guide {
+  min-width: 0; overflow-wrap: anywhere; display: grid; gap: 7px;
+  grid-template-columns: minmax(0, 1fr);
   font-size: 12px; line-height: 1.6; color: var(--cf-text-2);
   background: var(--cf-well); border: 1px solid var(--cf-line); border-radius: var(--cf-r);
   padding: 10px 12px;
 }
+.cf-flagship-guide .cf-select { min-width: 0; max-width: 100%; width: 100%; }
+.cf-flagship-guide .cf-chip { justify-self: start; }
 .cf-flagship-guide.is-paid { color: var(--cf-text); border-color: var(--cf-amber); background: var(--cf-amber-soft); }
 .cf-flagship-batch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .cf-flagship-batch .cf-btn { min-height: 30px; font-size: 12px; }

@@ -1451,7 +1451,7 @@ export function bindFlowsEvents(host: PanelHost) {
           hydrate({ ...partial, requestedMode: "flows", requestedFlowsTab: "installed", forceRefresh: true });
         }
         const caution = flagship && inputs.confirmApi === true
-          ? t(" 未自动重试。请先核对已生成的素材和费用。", " No automatic retry. Check your generated assets and charges first.")
+          ? t(" 未自动重试。请先核对费用，重新连接后可点「查找中断任务」检查已保存的图片。", " No automatic retry. Check usage first. After reconnecting, use Find interrupted runs to locate saved images.")
           : "";
         toast((err?.message || t("工作流运行失败", "Workflow failed")) + caution, "error");
       } finally {
@@ -1460,7 +1460,7 @@ export function bindFlowsEvents(host: PanelHost) {
     };
     document.getElementById("btn-wf-run")?.addEventListener("click", () => {
       if (!flagship) return run({ ...vals });
-      if (state.busy || document.querySelector("[data-wf-file]:disabled, #flagship-batch:disabled"))
+      if (state.busy || document.querySelector("[data-wf-file]:disabled, #flagship-batch:disabled, #flagship-find:disabled"))
         return toast(t("请等待当前操作完成。", "Wait for the current operation to finish."), "info");
       return runFlagship(host, activePack, flagship, vals, run);
     });

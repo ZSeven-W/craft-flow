@@ -49,6 +49,7 @@ function panel(id, lang = "en", source = "builtin") {
     callTool: async (name, args) => {
       h.calls.push([name, JSON.parse(JSON.stringify(args))]);
       if (name === "studio_upload_image") return { path: "/local/" + args.name };
+      if (name === "studio_refresh_workflows") return { interrupted: h.interrupted };
       if (h.fail) throw Object.assign(new Error("Stopped"), { structuredContent: h.partial });
       return { run: {} };
     },
@@ -65,6 +66,13 @@ function panel(id, lang = "en", source = "builtin") {
       ui.bindFlowsEvents(h);
     },
     run: () => ids.get("btn-wf-run").click(),
+    find: () => ids.get("flagship-find").click(),
+    source(index) {
+      const select = ids.get("flagship-source");
+      assert.ok(select);
+      select.value = String(index);
+      select.change();
+    },
     select: mode => modes.find(it => it.dataset.flagshipMode === mode).click(),
     music(checked) {
       const checkbox = checks.find(it => it.dataset.wfCheck === "lyria");
@@ -223,6 +231,62 @@ test("Reuse is opt-in only, ignores injected draft fields and costs the full amo
   assert.equal(h.calls.length, 0);
   await h.dialog.onConfirm();
   assert.deepEqual(h.calls[0][1].inputs, { mode: "ai", theme: "watercolor", confirmApi: true });
+});
+
+test("A cancelled run can be located after reconnect without switching projects or implicitly charging", async () => {
+  const h = panel("gear-foundry", "zh");
+  const original = h.state.project = { id: "untouched", workflowRuns: [] };
+  h.values.theme = "watercolor";
+  h.select("ai");
+  h.interrupted = [
+    { workflowId: "sticker-factory", projectId: "unrelated", runId: "other", reusableCount: 2, status: "cancelled_partial" },
+    { workflowId: "gear-foundry", projectId: "cancelled", runId: "wf_gear-foundry_123", reusableCount: 5, status: "cancelled_partial", createdAt: "2026-07-17T15:00:00Z" },
+  ];
+  await h.find();
+  assert.deepEqual(h.calls, [["studio_refresh_workflows", { recoveryFor: "gear-foundry" }]]);
+  assert.equal(h.state.project, original);
+  h.source(0);
+  assert.match(h.html, /复用上次中断前完成的 5 张图/);
+  await h.run();
+  assert.equal(h.dialog, undefined);
+  assert.equal(h.calls.length, 1);
+  h.resume(true);
+  await h.run();
+  assert.match(h.dialog.message, /复用 5 张，仅补 5 次生图请求/);
+  assert.equal(h.calls.length, 1);
+  await h.dialog.onConfirm();
+  assert.equal(h.calls.length, 2);
+  assert.deepEqual(h.calls[1][1].inputs.resume, { projectId: "cancelled", runId: "wf_gear-foundry_123", count: 5 });
+  assert.equal(h.state.project, original);
+  h.state.project = { id: "new" };
+  h.render();
+  assert.doesNotMatch(h.html, /flagship-resume|flagship-source/);
+});
+
+test("Cancelled images on the open project support local completion and choosing another run invalidates consent", async () => {
+  const h = interrupted("commerce-director", 3);
+  const run = h.state.project.workflowRuns[0];
+  run.status = "cancelled_partial";
+  h.render();
+  h.resume(true);
+  await h.run();
+  assert.match(h.dialog.message, /0 image requests/);
+  const old = h.dialog;
+  h.interrupted = [{ ...run, projectId: "other", runId: "wf_commerce-director_def", reusableCount: 2 }];
+  await h.find();
+  h.source(0);
+  await old.onConfirm();
+  assert.equal(h.calls.length, 1);
+  h.resume(true);
+  await h.run();
+  assert.match(h.dialog.message, /Only 1 image request/);
+  assert.doesNotMatch(h.dialog.message, /Lyria 4/);
+  const stale = h.dialog;
+  h.interrupted = [];
+  await h.find();
+  assert.doesNotMatch(h.html, /flagship-source/);
+  await stale.onConfirm();
+  assert.deepEqual(h.calls.map(([name]) => name), ["studio_refresh_workflows", "studio_refresh_workflows"]);
 });
 
 test("Resume sends exactly the displayed source after consent and never discounts Lyria", async () => {

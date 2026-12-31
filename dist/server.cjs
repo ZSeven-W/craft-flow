@@ -25442,7 +25442,7 @@ function stripAuthHeaders(headers) {
   }
   return out;
 }
-function requestViaHttpProxy({ targetUrl, proxyUrl, method, headers, bodyBuffer, timeoutMs, maxBytes, signal }) {
+function requestBuffered({ targetUrl, proxyUrl, method, headers, bodyBuffer, timeoutMs, responseTimeout, startedAt, maxBytes, signal }) {
   return new Promise((resolve, reject3) => {
     if (signal?.aborted) {
       const e = new Error("Request aborted");
@@ -25451,8 +25451,8 @@ function requestViaHttpProxy({ targetUrl, proxyUrl, method, headers, bodyBuffer,
       return;
     }
     const target = new URL(targetUrl);
-    const proxy = new URL(proxyUrl);
-    if (proxy.protocol !== "http:") {
+    const proxy = proxyUrl ? new URL(proxyUrl) : null;
+    if (proxy && proxy.protocol !== "http:") {
       reject3(
         new Error(
           `\u6682\u4E0D\u652F\u6301 ${proxy.protocol} \u4EE3\u7406\u534F\u8BAE\uFF08\u5F53\u524D\u4EC5\u652F\u6301\u6807\u51C6 HTTP CONNECT \u4EE3\u7406 http://host:port\uFF09\uFF0C\u8BF7\u8C03\u6574\u4EE3\u7406\u8BBE\u7F6E\u6216\u73AF\u5883\u53D8\u91CF\u3002`
@@ -25462,13 +25462,20 @@ function requestViaHttpProxy({ targetUrl, proxyUrl, method, headers, bodyBuffer,
     }
     const isTargetHttps = target.protocol === "https:";
     const targetPort = Number(target.port) || (isTargetHttps ? 443 : 80);
-    const proxyPort = Number(proxy.port) || 80;
+    const proxyPort = Number(proxy?.port) || 80;
     let settled = false;
     let connectReq = null;
     let mainReq = null;
     let tlsSocket = null;
+    let timer;
+    let maxTimer;
+    let headersAt = null;
+    let lastProgress = startedAt;
+    let receivedBytes = 0;
+    let timeout = null;
     const cleanup = () => {
       clearTimeout(timer);
+      clearTimeout(maxTimer);
       if (signal && onAbort) {
         try {
           signal.removeEventListener("abort", onAbort);
@@ -25488,39 +25495,72 @@ function requestViaHttpProxy({ targetUrl, proxyUrl, method, headers, bodyBuffer,
       if (settled) return;
       settled = true;
       cleanup();
-      if (err) reject3(err);
-      else resolve(val);
+      if (err) {
+        if (responseTimeout) {
+          const now = performance.now();
+          err.transfer = {
+            phase: headersAt === null ? "headers" : "body",
+            receivedBytes,
+            elapsedMs: Math.round(now - startedAt),
+            firstByteMs: headersAt === null ? null : Math.round(headersAt - startedAt),
+            idleMs: Math.round(now - lastProgress),
+            timeout
+          };
+        }
+        reject3(err);
+        destroyAll();
+      } else resolve(val);
     };
     const onAbort = () => {
-      destroyAll();
       const e = new Error("Request aborted");
       e.name = "AbortError";
       done(e);
     };
     if (signal) signal.addEventListener("abort", onAbort, { once: true });
-    const timer = setTimeout(() => {
-      destroyAll();
+    const expire = (reason) => {
+      if (signal?.aborted) return onAbort();
+      timeout = reason;
       const e = new Error("Request timeout");
       e.name = "AbortError";
       done(e);
-    }, timeoutMs);
+    };
+    if (responseTimeout) {
+      const remaining = responseTimeout.maxMs - (performance.now() - startedAt);
+      if (remaining <= 0) return expire("max");
+      maxTimer = setTimeout(expire, Math.ceil(remaining), "max");
+    }
+    timer = setTimeout(expire, timeoutMs, "headers");
     const reqHeaders = { ...headers };
     if (bodyBuffer && !reqHeaders["Content-Length"] && !reqHeaders["content-length"]) {
       reqHeaders["Content-Length"] = String(bodyBuffer.length);
     }
     const collectResponse = (res) => {
+      if (settled) return res.destroy();
       const chunks = [];
-      let total = 0;
+      res.on("error", (e) => done(e));
+      if (responseTimeout) {
+        headersAt = lastProgress = performance.now();
+        clearTimeout(timer);
+        timer = setTimeout(expire, responseTimeout.idleMs, "idle");
+        if (Number(res.headers["content-length"]) > maxBytes) {
+          return done(new Error(`\u54CD\u5E94\u4F53\u8D85\u8FC7\u6700\u5927\u9650\u5236\uFF08>${Math.round(maxBytes / 1024 / 1024)} MB\uFF09`));
+        }
+      }
       res.on("data", (c) => {
-        total += c.length;
-        if (total > maxBytes) {
-          destroyAll();
+        if (settled || !c.length) return;
+        receivedBytes += c.length;
+        if (receivedBytes > maxBytes) {
           done(new Error(`\u54CD\u5E94\u4F53\u8D85\u8FC7\u6700\u5927\u9650\u5236\uFF08>${Math.round(maxBytes / 1024 / 1024)} MB\uFF09`));
           return;
+        }
+        if (responseTimeout) {
+          lastProgress = performance.now();
+          timer.refresh();
         }
         chunks.push(c);
       });
       res.on("end", () => {
+        if (settled) return;
         done(null, {
           ok: (res.statusCode || 0) >= 200 && (res.statusCode || 0) < 300,
           status: res.statusCode || 0,
@@ -25528,23 +25568,27 @@ function requestViaHttpProxy({ targetUrl, proxyUrl, method, headers, bodyBuffer,
           buffer: Buffer.concat(chunks)
         });
       });
-      res.on("error", (e) => done(e));
     };
+    const send = (transport, ...args) => {
+      try {
+        mainReq = transport.request(...args, collectResponse);
+        mainReq.on("error", (e) => done(e));
+        mainReq.end(bodyBuffer || void 0);
+      } catch (err) {
+        done(err);
+      }
+    };
+    if (!proxy) {
+      return send(isTargetHttps ? import_node_https.default : import_node_http.default, target, { method, headers: reqHeaders, agent: false });
+    }
     if (!isTargetHttps) {
-      mainReq = import_node_http.default.request(
-        {
-          host: proxy.hostname,
-          port: proxyPort,
-          method,
-          path: targetUrl,
-          headers: { ...reqHeaders, Host: target.host }
-        },
-        collectResponse
-      );
-      mainReq.on("error", (e) => done(e));
-      if (bodyBuffer) mainReq.write(bodyBuffer);
-      mainReq.end();
-      return;
+      return send(import_node_http.default, {
+        host: proxy.hostname,
+        port: proxyPort,
+        method,
+        path: targetUrl,
+        headers: { ...reqHeaders, Host: target.host }
+      });
     }
     const connectHeaders = { Host: `${target.hostname}:${targetPort}` };
     if (proxy.username || proxy.password) {
@@ -25575,20 +25619,14 @@ function requestViaHttpProxy({ targetUrl, proxyUrl, method, headers, bodyBuffer,
         servername: target.hostname
       });
       tlsSocket.on("error", (e) => done(e));
-      mainReq = import_node_https.default.request(
-        {
-          hostname: target.hostname,
-          port: targetPort,
-          path: target.pathname + target.search,
-          method,
-          headers: reqHeaders,
-          createConnection: () => tlsSocket
-        },
-        collectResponse
-      );
-      mainReq.on("error", (e) => done(e));
-      if (bodyBuffer) mainReq.write(bodyBuffer);
-      mainReq.end();
+      send(import_node_https.default, {
+        hostname: target.hostname,
+        port: targetPort,
+        path: target.pathname + target.search,
+        method,
+        headers: reqHeaders,
+        createConnection: () => tlsSocket
+      });
     });
     connectReq.on("error", (e) => done(e));
     connectReq.end();
@@ -25599,12 +25637,14 @@ async function proxyFetch(url, {
   headers = {},
   body = null,
   timeoutMs = 18e4,
+  responseTimeout = null,
   maxBytes = DEFAULT_MAX_BYTES,
   httpsOnly = false,
   followRedirects = true,
   allowedHostPattern: allowedHostPattern2 = null,
   signal = null,
-  _redirects = 0
+  _redirects = 0,
+  _startedAt = performance.now()
 } = {}) {
   const parsedInitial = new URL(url);
   if (httpsOnly && parsedInitial.protocol !== "https:") {
@@ -25618,17 +25658,27 @@ async function proxyFetch(url, {
     e.name = "AbortError";
     throw e;
   }
+  if (responseTimeout != null) {
+    if (![timeoutMs, responseTimeout.idleMs, responseTimeout.maxMs].every(
+      (ms) => Number.isInteger(ms) && ms > 0 && ms <= 2147483647
+    )) throw new RangeError("Invalid response timeout limits");
+    if (!["http:", "https:"].includes(parsedInitial.protocol) || parsedInitial.username || parsedInitial.password) {
+      throw new Error("Expected an HTTP(S) URL without embedded credentials");
+    }
+  }
   const proxyUrl = resolveProxyUrl(url);
   const bodyBuffer = body == null ? null : Buffer.isBuffer(body) ? body : typeof body === "string" ? Buffer.from(body, "utf8") : Buffer.from(JSON.stringify(body), "utf8");
   let result;
-  if (proxyUrl) {
-    result = await requestViaHttpProxy({
+  if (proxyUrl || responseTimeout) {
+    result = await requestBuffered({
       targetUrl: url,
       proxyUrl,
       method,
       headers,
       bodyBuffer,
       timeoutMs,
+      responseTimeout,
+      startedAt: _startedAt,
       maxBytes,
       signal
     });
@@ -25719,6 +25769,8 @@ async function proxyFetch(url, {
       headers: nextHeaders,
       body: nextBody,
       timeoutMs,
+      responseTimeout,
+      _startedAt,
       maxBytes,
       httpsOnly,
       allowedHostPattern: allowedHostPattern2,
@@ -26839,6 +26891,9 @@ async function callGeminiModel(pluginConfigPath, modelId, payload, timeoutMs = 3
         headers,
         body: JSON.stringify(requestPayload),
         followRedirects: retry,
+        // One-shot image and music calls may return large inline files.
+        // Bound a stalled download separately, within the panel's 600s idle limit.
+        responseTimeout: retry ? void 0 : { idleMs: 9e4, maxMs: Math.min(timeoutMs + 18e4, 54e4) },
         timeoutMs,
         signal
       });
@@ -26869,8 +26924,16 @@ async function callGeminiModel(pluginConfigPath, modelId, payload, timeoutMs = 3
       }
       return json2;
     } catch (err) {
+      if (signal?.aborted) throw new Error(`Gemini (${targetModel}) \u8BF7\u6C42\u5DF2\u53D6\u6D88\u3002`);
+      const code = err?.code || err?.cause?.code;
+      const transfer = err?.transfer;
+      if (!retry && (transfer?.timeout || ["ECONNRESET", "EPIPE", "UND_ERR_SOCKET", "ETIMEDOUT"].includes(code) || /^(aborted|terminated|socket hang up|fetch failed)$/i.test(err?.message))) {
+        const phase = transfer?.phase === "body" ? "\u63A5\u6536\u7ED3\u679C\u65F6" : "\u7B49\u5F85\u54CD\u5E94\u65F6";
+        const reason = transfer?.timeout === "idle" ? "\u4F20\u8F93\u505C\u6EDE" : transfer?.timeout === "max" ? "\u8FBE\u5230\u603B\u65F6\u9650" : transfer?.timeout ? "\u8BF7\u6C42\u8D85\u65F6" : "\u8FDE\u63A5\u4E2D\u65AD";
+        const stats = transfer ? `\uFF08${Math.round(transfer.elapsedMs / 1e3)} \u79D2\uFF0C\u5DF2\u63A5\u6536 ${transfer.receivedBytes} \u5B57\u8282\uFF09` : "";
+        throw new Error(`Gemini (${targetModel}) ${phase}${reason}${stats}\u3002\u53EF\u80FD\u5DF2\u8BA1\u8D39\uFF0C\u8BF7\u5148\u6838\u5BF9\u7528\u91CF\uFF0C\u672A\u81EA\u52A8\u91CD\u8BD5\u3002`, { cause: err });
+      }
       if (err?.name === "AbortError") {
-        if (signal?.aborted) throw new Error(`Gemini (${targetModel}) \u8BF7\u6C42\u5DF2\u53D6\u6D88\u3002`);
         const hint = retry ? "\u8BF7\u91CD\u8BD5\u3002" : "\u670D\u52A1\u5668\u53EF\u80FD\u4ECD\u5728\u5904\u7406\uFF0C\u8BF7\u5148\u6838\u5BF9\u7528\u91CF\uFF0C\u907F\u514D\u91CD\u590D\u4ED8\u8D39\u3002";
         throw new Error(`Gemini (${targetModel}) \u8BF7\u6C42\u8D85\u65F6\uFF08>${Math.round(timeoutMs / 1e3)}s\uFF09\u3002${hint}`);
       }
@@ -46979,7 +47042,7 @@ async function prepareFlagship({ pack, prepared, projectId, configFile, signal, 
       if (typeof prior !== "string" || typeof runId !== "string" || !Number.isInteger(count) || count <= 0 || count > plan.length || !readHistory) reject3();
       const history = readHistory(prior);
       const record3 = history?.runs?.filter((row) => row.workflowId === id).at(-1);
-      if (record3?.runId !== runId || record3.status !== "failed_partial" || record3.planHash !== prepared.planHash || record3.reusableCount !== count || record3.imageHashes?.length !== count || !new RegExp("^wf_" + id + "_[a-z0-9]+$").test(runId)) reject3();
+      if (record3?.runId !== runId || !["failed_partial", "cancelled_partial"].includes(record3.status) || record3.planHash !== prepared.planHash || record3.reusableCount !== count || record3.imageHashes?.length !== count || !new RegExp("^wf_" + id + "_[a-z0-9]+$").test(runId)) reject3();
       const parent = import_node_path34.default.join(history.dir, "workflows", runId);
       for (let i = 0; i < count; i++) {
         const art = record3.outputs?.[i];
@@ -47027,7 +47090,9 @@ async function prepareFlagship({ pack, prepared, projectId, configFile, signal, 
         if (!config2) throw new Error("\u7F3A\u5C11\u672C\u5730\u539F\u56FE\uFF0C\u672A\u53D1\u8D77 API \u8BF7\u6C42\u3002");
         const response = await callGeminiModel(configFile, null, {
           contents: [{ parts: [...reference ? [reference] : [], { text: prompt }] }],
-          generationConfig: { responseModalities: ["IMAGE"], imageConfig: { ...imageConfig, imageSize: "2K" } }
+          // A 1K sheet covers the 240/256px exports and 720p portrait shots.
+          // Keep resolution outside the plan digest so verified 2K originals remain reusable.
+          generationConfig: { responseModalities: ["IMAGE"], imageConfig: { ...imageConfig, imageSize: "1K" } }
         }, 48e4, { signal: signal2, retry: false, config: config2 });
         file = generatedFile(runDir, key2, response);
       }
@@ -47039,9 +47104,8 @@ async function prepareFlagship({ pack, prepared, projectId, configFile, signal, 
       prepared.imageHashes.push(hash4);
       return { path: file, previewImagePath: file, outputs: [{ path: file, kind: "image", label: key2 }] };
     } catch (error2) {
-      const interruption = !signal2?.aborted && (error2.code === "ECONNRESET" || /^(aborted|terminated|socket hang up)$/i.test(error2.message));
-      const detail = interruption ? "\u63A5\u6536\u539F\u56FE\u65F6\u8FDE\u63A5\u4E2D\u65AD\uFF0C\u670D\u52A1\u7AEF\u53EF\u80FD\u5DF2\u5904\u7406\u8BF7\u6C42\u3002\u8BF7\u5148\u6838\u5BF9\u7528\u91CF\u3002" : error2.message;
-      throw new Error("\u7B2C " + (index + 1) + "/" + plan.length + " \u7EC4\uFF08" + key2 + "\uFF09\u5DF2\u6682\u505C\uFF0C\u672A\u81EA\u52A8\u91CD\u8BD5\u3002\u8BF7\u6838\u5BF9 API \u7528\u91CF\u548C\u672C\u6B21\u539F\u56FE " + runDir + "\u3002\n" + detail);
+      if (signal2?.aborted) throw error2;
+      throw new Error("\u7B2C " + (index + 1) + "/" + plan.length + " \u7EC4\uFF08" + key2 + "\uFF09\u5DF2\u6682\u505C\uFF0C\u672A\u81EA\u52A8\u91CD\u8BD5\u3002\u8BF7\u6838\u5BF9 API \u7528\u91CF\u548C\u672C\u6B21\u539F\u56FE " + runDir + "\u3002\n" + error2.message);
     }
   };
 }
@@ -48166,6 +48230,19 @@ function listProjectSummaries() {
     });
   }
   return out;
+}
+function recentInterruptedRuns(workflowId) {
+  if (!isFlagship({ source: "builtin", id: workflowId })) return [];
+  const found = [];
+  for (const projectId of loadIndex().projectIds.slice(0, 40)) {
+    const runs = loadProject(projectId)?.workflowRuns;
+    if (!Array.isArray(runs)) continue;
+    const run = runs.findLast((r) => r?.workflowId === workflowId);
+    if (!["failed_partial", "cancelled_partial"].includes(run?.status) || !run.planHash || !Number.isInteger(run.reusableCount) || run.reusableCount <= 0 || run.imageHashes?.length !== run.reusableCount || typeof run.runId !== "string") continue;
+    const { runId, status, reusableCount, createdAt } = run;
+    found.push({ projectId, workflowId, runId, status, reusableCount, createdAt });
+  }
+  return found;
 }
 function getAppHtmlPath() {
   if (process.env.CRAFT_FLOW_HTML && import_node_fs34.default.existsSync(process.env.CRAFT_FLOW_HTML)) {
@@ -50727,7 +50804,10 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
       name: "studio_refresh_workflows",
       title: "UI Refresh Flow Packs",
       description: "App-only Flow Pack discovery reload.",
-      inputSchema: { type: "object", properties: { community: { type: "string", enum: ["refresh", "cache"] } } },
+      inputSchema: { type: "object", properties: {
+        community: { type: "string", enum: ["refresh", "cache"] },
+        recoveryFor: { type: "string", description: "Only list interrupted AI runs for this built-in workflow." }
+      } },
       _meta: { ui: { visibility: ["app"] } }
     },
     {
@@ -52357,6 +52437,12 @@ ${committed2.blueprint.items.map((it) => `- [${it.id}] ${it.name} (${it.category
       };
     }
     if (name === "list_workflows" || name === "studio_refresh_workflows") {
+      if (name === "studio_refresh_workflows" && args.recoveryFor !== void 0) {
+        return {
+          content: [{ type: "text", text: "Saved interrupted workflows." }],
+          structuredContent: { interrupted: recentInterruptedRuns(args.recoveryFor) }
+        };
+      }
       const discovered = discoverFlowPacks(DATA_DIR, process.cwd());
       const plaza = await loadPlazaCatalog(DATA_DIR, {
         cwd: process.cwd(),
@@ -52447,9 +52533,11 @@ ${committed2.blueprint.items.map((it) => `- [${it.id}] ${it.name} (${it.category
       const useActiveScope = hasExplicitProjectId || pack.projectScope === "active" && !isNaked3dWithFreshImage;
       const recordPartialCancelHistory = (targetId, partialData, phaseText) => {
         try {
+          const recoverable = prepared.planHash && name === "studio_run_flow_pack";
           commitProject(
             targetId,
             (latest) => {
+              if (recoverable && partialData.previewImagePath) latest.latestPreviewPath = partialData.previewImagePath;
               latest.workflowRuns = [
                 ...latest.workflowRuns || [],
                 {
@@ -52457,7 +52545,12 @@ ${committed2.blueprint.items.map((it) => `- [${it.id}] ${it.name} (${it.category
                   workflowId: pack.id,
                   workflowName: pack.zhName,
                   status: "cancelled_partial",
-                  summary: `\u5DE5\u4F5C\u6D41\u300C${pack.zhName}\u300D${phaseText}\uFF08\u524D\u7F6E\u6B65\u9AA4\u5DF2\u5B8C\u6210 ${(partialData.executedSteps || []).filter((s) => !s.skipped).length} \u6B65\uFF0C\u53EF\u80FD\u5DF2\u66F4\u65B0\u5DE5\u7A0B\u7D20\u6750\uFF09\u3002`,
+                  ...recoverable ? {
+                    planHash: prepared.planHash,
+                    imageHashes: prepared.imageHashes,
+                    reusableCount: prepared.imageHashes.length
+                  } : {},
+                  summary: recoverable ? `\u5DF2\u53D6\u6D88\uFF0C\u5DF2\u4FDD\u7559 ${prepared.imageHashes.length} \u5F20\u901A\u8FC7\u68C0\u67E5\u7684\u539F\u56FE\u3002\u8BF7\u5148\u6838\u5BF9\u7528\u91CF\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u91CD\u8BD5\u3002` : `\u5DE5\u4F5C\u6D41\u300C${pack.zhName}\u300D${phaseText}\uFF08\u524D\u7F6E\u6B65\u9AA4\u5DF2\u5B8C\u6210 ${(partialData.executedSteps || []).filter((s) => !s.skipped).length} \u6B65\uFF0C\u53EF\u80FD\u5DF2\u66F4\u65B0\u5DE5\u7A0B\u7D20\u6750\uFF09\u3002`,
                   previewImagePath: partialData.previewImagePath || null,
                   videoPath: partialData.videoPath || null,
                   outputs: partialData.outputs || [],

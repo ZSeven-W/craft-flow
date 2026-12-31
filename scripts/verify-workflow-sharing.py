@@ -122,6 +122,17 @@ def server(home):
     project = home / "data" / "projects" / PROJECT["id"] / "project.json"
     project.parent.mkdir(parents=True)
     project.write_text(json.dumps(PROJECT), encoding="utf-8")
+    # Recovery must not switch projects or silently repeat a generation.
+    prior = project.parent.parent / "qa-interrupted" / "project.json"
+    prior.parent.mkdir()
+    prior.write_text(json.dumps(dict(id=prior.parent.name, workflowRuns=[
+        dict(workflowId="gear-foundry", runId="wf_gear-foundry_test", status="cancelled_partial",
+             reusableCount=5, planHash="a" * 64, imageHashes=["b" * 64] * 5,
+             createdAt="2026-01-01T00:00:00Z"),
+    ])), encoding="utf-8")
+    index = home / "data" / "index.json"
+    index.write_text(json.dumps(dict(activeProjectId=PROJECT["id"],
+                                     projectIds=[PROJECT["id"], prior.parent.name])), encoding="utf-8")
     env = {k: os.environ[k] for k in ("PATH", "SystemRoot", "SYSTEMROOT") if k in os.environ}
     env.update(HOME=str(home), USERPROFILE=str(home), TMPDIR=str(home),
                TMP=str(home), TEMP=str(home), NO_PROXY="*")
@@ -168,6 +179,7 @@ def server(home):
 
         yield call, modules
         assert json.loads(project.read_text(encoding="utf-8")) == PROJECT
+        assert json.loads(index.read_text(encoding="utf-8"))["activeProjectId"] == PROJECT["id"]
     finally:
         proc.stdin.close()
         try:
@@ -197,6 +209,8 @@ def verify(browser, home, call, modules, width, locale, screenshots):
                         modules=modules, activeProject=PROJECT, apiStatus={"configured": False})
         action = args.get("action")
         tool_calls.append((name, action))
+        if name == "studio_refresh_workflows" and args == {"recoveryFor": "gear-foundry"}:
+            return call(name, args)
         if name == "studio_refresh_workflows" and args in ({}, {"community": "refresh"}):
             result = call(name, args)
             statuses.append(result["structuredContent"]["plaza"]["communityStatus"]["state"])
@@ -477,6 +491,22 @@ def verify(browser, home, call, modules, width, locale, screenshots):
             expect(loc("#modal-root")).to_contain_text(f"{count} 次生图" if zh else f"{count} image requests")
             loc("#btn-close-modal-ok").click()
             expect(loc("#btn-confirm-modal-go")).to_be_hidden()
+            if workflow == "gear-foundry":
+                loc("#flagship-find").click()
+                loc("#flagship-source").select_option("0")
+                expect(loc("#flagship-resume")).not_to_be_checked()
+                loc("#btn-wf-run").click()
+                expect(loc("#btn-confirm-modal-go")).to_be_hidden()
+                loc("#flagship-resume").check()
+                expect(loc("#flagship-source")).to_be_in_viewport()
+                expect(loc("#flagship-resume")).to_be_in_viewport()
+                fits(".cf-module-main,.cf-flagship,#flagship-source")
+                shot("recovery")
+                loc("#btn-wf-run").click()
+                expect(loc("#modal-root")).to_contain_text("仅补 5 次生图" if zh else "Only 5 image requests")
+                loc("#btn-close-modal-ok").click()
+                assert tool_calls[before:] == [("studio_refresh_workflows", None)]
+                before += 1
             local.click()
             fits(".cf-module-main,.cf-flow-runner-grid,.cf-flagship,#btn-wf-run")
             assert len(tool_calls) == before and not requests.exists()

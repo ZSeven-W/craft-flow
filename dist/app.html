@@ -4091,10 +4091,14 @@ input[type="range"]::-moz-range-thumb {
 .cf-flagship { display: grid; gap: 9px; min-width: 0; }
 .cf-flagship .cf-seg { justify-self: start; }
 .cf-flagship-guide {
+  min-width: 0; overflow-wrap: anywhere; display: grid; gap: 7px;
+  grid-template-columns: minmax(0, 1fr);
   font-size: 12px; line-height: 1.6; color: var(--cf-text-2);
   background: var(--cf-well); border: 1px solid var(--cf-line); border-radius: var(--cf-r);
   padding: 10px 12px;
 }
+.cf-flagship-guide .cf-select { min-width: 0; max-width: 100%; width: 100%; }
+.cf-flagship-guide .cf-chip { justify-self: start; }
 .cf-flagship-guide.is-paid { color: var(--cf-text); border-color: var(--cf-amber); background: var(--cf-amber-soft); }
 .cf-flagship-batch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .cf-flagship-batch .cf-btn { min-height: 30px; font-size: 12px; }
@@ -5059,6 +5063,299 @@ input[type="range"]::-moz-range-thumb {
         render2();
         toast(t("\u5DF2\u6302\u5165\u65F6\u95F4\u7EBF\u3002", "Added to timeline."), "accent");
       });
+    });
+  }
+
+  // src/ui/modules/flagship-flows.ts
+  var packs = {
+    "gear-foundry": {
+      requests: 10,
+      local: ["blades", "ranged", "helms", "armor", "gloves", "boots", "shields", "rings", "amulets", "arcane"],
+      ai: ["theme"]
+    },
+    "sticker-factory": {
+      requests: 4,
+      local: ["sheet1", "sheet2", "sheet3", "sheet4"],
+      ai: ["imagePath", "theme"]
+    },
+    "commerce-director": {
+      requests: 3,
+      local: ["imagePath", "title", "tagline"],
+      ai: ["imagePath", "title", "tagline", "theme", "lyria"]
+    }
+  };
+  function flagshipId(pack) {
+    return pack?.source === "builtin" && Object.hasOwn(packs, pack.id) ? pack.id : null;
+  }
+  function isFlagshipCard(item) {
+    return item?.builtin === true && item.origin === "official" && Object.hasOwn(packs, item.id);
+  }
+  function flagshipFields(id, values) {
+    return packs[id][values.mode === "ai" ? "ai" : "local"];
+  }
+  var selections = /* @__PURE__ */ new WeakMap();
+  var pending = /* @__PURE__ */ new WeakMap();
+  var lookups = /* @__PURE__ */ new WeakMap();
+  function latestRun(id, project) {
+    const runs = project?.workflowRuns;
+    if (!Array.isArray(runs)) return;
+    for (let i2 = runs.length - 1; i2 >= 0; i2--) {
+      if (runs[i2]?.workflowId === id) return runs[i2];
+    }
+  }
+  function reusable(id, project) {
+    const projectId = project?.id;
+    const run = latestRun(id, project);
+    const count = run?.reusableCount;
+    if (!["failed_partial", "cancelled_partial"].includes(run?.status) || typeof projectId !== "string" || !projectId.trim() || typeof run.runId !== "string" || !run.runId.trim() || !Number.isInteger(count) || count <= 0 || count > packs[id].requests) return;
+    return { projectId, runId: run.runId, count };
+  }
+  function lookupFor(values, project) {
+    const lookup = lookups.get(values);
+    if (values.mode === "ai" && lookup?.owner === project?.id) return lookup;
+    lookups.delete(values);
+  }
+  function candidateFor(id, values, project) {
+    const lookup = lookupFor(values, project);
+    return lookup?.rows[lookup.index]?.source ?? reusable(id, project);
+  }
+  function sameSource(a2, b2) {
+    return a2?.projectId === b2?.projectId && a2?.runId === b2?.runId && a2?.count === b2?.count;
+  }
+  function isLocalFlagshipReuse(id, values, project) {
+    const resume = selections.get(values);
+    return values.mode === "ai" && resume?.count === packs[id].requests && !(id === "commerce-director" && values.lyria === true) && sameSource(resume, candidateFor(id, values, project));
+  }
+  function reuseGuide(id, localOnly) {
+    if (localOnly) return id === "gear-foundry" ? t("\u8BF7\u4F7F\u7528\u76F8\u540C\u4E3B\u9898\u3002\u672C\u673A\u4F1A\u6838\u5BF9\u4E3B\u9898\u548C\u5DF2\u751F\u6210\u7684\u56FE\u7247\u3002", "Use the same theme. The theme and saved images are checked locally.") : t("\u8BF7\u4F7F\u7528\u76F8\u540C\u4E3B\u9898\u548C\u539F\u56FE\u3002\u672C\u673A\u4F1A\u6838\u5BF9\u4E3B\u9898\u3001\u539F\u56FE\u548C\u5DF2\u751F\u6210\u7684\u56FE\u7247\u3002", "Use the same theme and original image. Both are checked locally along with the saved images.");
+    return id === "gear-foundry" ? t("\u590D\u7528\u65F6\u987B\u4F7F\u7528\u76F8\u540C\u4E3B\u9898\u3002\u8BA1\u8D39\u524D\u4F1A\u6838\u5BF9\u4E3B\u9898\u548C\u5DF2\u751F\u6210\u7684\u56FE\u7247\u3002", "Reuse requires the same theme. We check the theme and saved images before billing.") : t("\u590D\u7528\u65F6\u4E3B\u9898\u548C\u539F\u56FE\u987B\u4E0E\u4E0A\u6B21\u76F8\u540C\u3002\u8BA1\u8D39\u524D\u4F1A\u6838\u5BF9\u4E3B\u9898\u3001\u539F\u56FE\u548C\u5DF2\u751F\u6210\u7684\u56FE\u7247\u3002", "Reuse requires the same theme and original image. We check both and the saved images before billing.");
+  }
+  function cost(id, values, resume) {
+    const n = packs[id].requests - (resume?.count ?? 0);
+    const music = id === "commerce-director" && values.lyria === true;
+    if (resume && n === 0) {
+      const reused = t(`\u590D\u7528\u5168\u90E8 ${resume.count} \u5F20\u56FE\uFF0C0 \u6B21\u751F\u56FE\u8BF7\u6C42\u3002`, `Reuse all ${resume.count} images. 0 image requests. `);
+      if (music) return reused + t(
+        "\u539F\u56FE\u7559\u5728\u672C\u673A\u3002\u4EC5\u53D1\u9001\u5305\u542B\u4E3B\u9898\u7684\u914D\u4E50\u63D0\u793A\u8BCD\uFF0C\u8C03\u7528 1 \u6B21 Lyria 4\u3002\u82E5\u4E0A\u6B21\u5DF2\u751F\u6210\u914D\u4E50\uFF0C\u672C\u6B21\u53EF\u80FD\u91CD\u590D\u8BA1\u8D39\u3002",
+        "The original image stays on this device. Only the music prompt, including your theme, is sent for one Lyria 4 request. If music was already generated, you may be charged again."
+      );
+      return reused + t(
+        `\u5168\u7A0B\u5728\u672C\u673A\u5236\u4F5C${id === "commerce-director" ? "\uFF0C\u4F7F\u7528\u672C\u673A\u5408\u6210\u914D\u4E50" : ""}\u3002\u4E0D\u4E0A\u4F20\u56FE\u7247\u6216\u63D0\u793A\u8BCD\uFF0C\u4E0D\u8C03\u7528 API\u3002`,
+        `Render locally${id === "commerce-director" ? " with a locally composed soundtrack" : ""}. No image or prompt uploads. No API calls.`
+      );
+    }
+    return t(
+      `${resume ? `\u590D\u7528 ${resume.count} \u5F20\uFF0C\u4EC5\u8865 ${n} \u6B21\u751F\u56FE\u8BF7\u6C42` : `\u53D1\u8D77 ${n} \u6B21\u751F\u56FE\u8BF7\u6C42`}${music ? "\uFF0C\u53E6\u8C03\u7528 1 \u6B21 Lyria 4 \u914D\u4E50" : ""}\u3002\u901A\u8FC7\u5DF2\u914D\u7F6E\u7684 Gemini \u6216 Vertex AI \u6309\u91CF\u8BA1\u8D39\uFF0C\u4E0D\u4F7F\u7528 Google Flow \u4F1A\u5458\u79EF\u5206\u3002`,
+      `${resume ? `Reuse ${resume.count} ${resume.count === 1 ? "image" : "images"}. Only ` : ""}${n} image ${n === 1 ? "request" : "requests"} via your configured Gemini or Vertex AI endpoint${music ? " plus one Lyria 4 music request" : ""}. API charges apply separately from Flow credits.`
+    );
+  }
+  function localGuide(id) {
+    if (id === "gear-foundry") return t(
+      "\u6BCF\u7C7B\u4E00\u5F20\u7EFF\u5E55\u56FE\uFF0C5 \u5217 \xD7 2 \u884C\u3002\u9010\u7C7B\u68C0\u67E5\u987A\u5E8F\u540E\uFF0C\u5BFC\u51FA 100 \u4EF6\u900F\u660E\u88C5\u5907\u3001\u6E38\u620F\u56FE\u96C6\u548C\u5750\u6807\u6E05\u5355\u3002",
+      "Use one green-screen sheet per category, 5 columns by 2 rows. Check the order to export 100 transparent icons, an atlas and coordinates."
+    );
+    if (id === "sticker-factory") return t(
+      "\u51C6\u5907 4 \u5F20\u539F\u751F\u900F\u660E PNG\uFF0C\u6BCF\u5F20 3 \u5217 \xD7 2 \u884C\u3002\u6309\u4ECE\u5DE6\u5230\u53F3\u3001\u4ECE\u4E0A\u5230\u4E0B\u7684\u987A\u5E8F\u5207\u51FA 24 \u5F20\u8868\u60C5\uFF0C\u9644\u5C01\u9762\u548C\u56FE\u6807\u3002",
+      "Choose four transparent PNG sheets, 3 columns by 2 rows. The 24 stickers are cut in reading order, with a cover and tray icon."
+    );
+    return t("\u9009\u62E9\u4E00\u5F20\u5546\u54C1\u56FE\uFF0C\u81EA\u52A8\u526A\u6210\u5E26\u672C\u5730\u914D\u4E50\u7684\u7AD6\u5C4F\u5E7F\u544A\u3002\u6807\u9898\u548C\u6587\u6848\u53EF\u7559\u7A7A\u3002", "Choose one product shot for a vertical ad with a locally composed soundtrack. The title and tagline are optional.");
+  }
+  function renderFlagship(id, values, project) {
+    const ai = values.mode === "ai";
+    const lookup = lookupFor(values, project);
+    const candidate = ai ? candidateFor(id, values, project) : void 0;
+    if (!sameSource(selections.get(values), candidate)) selections.delete(values);
+    const resume = selections.get(values);
+    const localOnly = isLocalFlagshipReuse(id, values, project);
+    const n = packs[id].local.length;
+    const batch = !ai && id !== "commerce-director";
+    return `<div class="cf-flagship">
+    <div class="cf-seg cf-pop-modes" role="group" aria-label="${t("\u5236\u4F5C\u65B9\u5F0F", "Production mode")}">
+      <button type="button" class="cf-seg-btn ${ai ? "" : "is-active"}" data-flagship-mode="local" aria-pressed="${!ai}">${t("\u672C\u5730\u5236\u4F5C", "Local")}</button>
+      <button type="button" class="cf-seg-btn ${ai ? "is-active" : ""}" data-flagship-mode="ai" aria-pressed="${ai}">${localOnly ? t("\u590D\u7528 AI \u56FE\u7247", "Reuse AI images") : t("AI \u751F\u6210 \xB7 \u4ED8\u8D39", "AI \xB7 Paid API")}</button>
+    </div>
+    <div class="cf-flagship-guide${ai && !localOnly ? " is-paid" : ""}">
+      ${ai ? `<button type="button" class="cf-chip" id="flagship-find">${t("\u67E5\u627E\u4E2D\u65AD\u4EFB\u52A1", "Find interrupted runs")}</button>` : ""}
+      ${lookup?.rows.length ? `<label class="cf-field">${t("\u9009\u62E9\u7D20\u6750\u6765\u6E90\uFF08\u4E0D\u4F1A\u5207\u6362\u5DE5\u7A0B\uFF09\uFF0C\u7136\u540E\u52FE\u9009\u590D\u7528", "Select a source, then check Reuse. Your project stays open.")}
+        <select class="cf-select" id="flagship-source">
+          <option value="-1">${t("\u5F53\u524D\u5DE5\u7A0B", "Current project")}</option>
+          ${lookup.rows.map(({ source, date: date5 }, i2) => `<option value="${i2}" ${i2 === lookup.index ? "selected" : ""}>${t(`${source.count} \u5F20\u56FE`, `${source.count} ${source.count === 1 ? "image" : "images"}`)} \xB7 ${date5}</option>`).join("")}
+        </select>
+      </label>` : ""}
+      ${candidate ? `<label class="cf-flow-toggle">
+        <input id="flagship-resume" type="checkbox" ${resume ? "checked" : ""}/>
+        <span>${t(`\u590D\u7528\u4E0A\u6B21\u4E2D\u65AD\u524D\u5B8C\u6210\u7684 ${candidate.count} \u5F20\u56FE`, `Reuse ${candidate.count} saved ${candidate.count === 1 ? "image" : "images"} from the interrupted run`)}</span>
+      </label>
+      <div>${reuseGuide(id, localOnly)}</div>` : ""}
+      ${ai ? cost(id, values, resume) : localGuide(id)}
+      ${batch ? `<div class="cf-flagship-batch">
+        <button type="button" class="cf-btn" id="btn-flagship-batch">${t(`\u6279\u91CF\u9009\u62E9 ${n} \u5F20`, `Choose ${n} sheets`)}</button>
+        <input type="file" id="flagship-batch" multiple hidden accept="${id === "sticker-factory" ? "image/png" : "image/png,image/jpeg,image/webp"}"/>
+        <span>${t("\u6309\u5206\u7C7B\u6587\u4EF6\u540D\u6216\u7F16\u53F7\u5339\u914D\u3002\u5EFA\u8BAE\u4ECE 01 \u5F00\u59CB\uFF0C\u5355\u5F20\u8D85\u8FC7 6 MB \u8BF7\u7C98\u8D34\u8DEF\u5F84\u3002", "Match by category filename or number from 01. Paste a path for files over 6 MB.")}</span>
+      </div>` : ""}
+    </div>
+  </div>`;
+  }
+  function orderedSheets(keys, files) {
+    const byId = new Map(files.map((file2) => [file2.name.replace(/\.[^.]+$/, "").toLowerCase(), file2]));
+    if (keys.every((key) => byId.has(key))) return keys.map((key) => byId.get(key));
+    return files.sort((a2, b2) => a2.name.localeCompare(b2.name, "en", { numeric: true }));
+  }
+  function bindFlagship(host, id, values, load) {
+    const { toast, state: state2 } = host;
+    const render2 = () => {
+      host.render();
+      document.querySelector(".cf-flagship")?.scrollIntoView({ block: "nearest" });
+    };
+    pending.delete(state2);
+    const candidate = candidateFor(id, values, state2.project);
+    const find = document.getElementById("flagship-find");
+    find?.addEventListener("click", async () => {
+      if (state2.busy || find.disabled) return;
+      const owner = state2.project?.id;
+      find.disabled = true;
+      try {
+        const res = await host.callTool("studio_refresh_workflows", { recoveryFor: id });
+        if (!find.isConnected || state2.busy || state2.modal || state2.project?.id !== owner || state2.selectedWorkflowId !== id || values.mode !== "ai") return;
+        const rows = [];
+        for (const run of res?.interrupted || []) {
+          if (run?.projectId === owner || run?.workflowId !== id) continue;
+          const source = reusable(id, { id: run.projectId, workflowRuns: [run] });
+          if (source) rows.push({ source, date: new Date(run.createdAt).toLocaleString(isEn() ? "en-US" : "zh-CN", { dateStyle: "short", timeStyle: "short" }) });
+        }
+        if (!rows.length) {
+          if (lookups.delete(values)) {
+            selections.delete(values);
+            if (id === "commerce-director") values.lyria = false;
+            render2();
+          }
+          return toast(t(
+            "\u6700\u8FD1 40 \u4E2A\u5DE5\u7A0B\u4E2D\u6CA1\u6709\u5176\u4ED6\u53EF\u590D\u7528\u4EFB\u52A1\u3002\u521A\u505C\u6B62\u7684\u4EFB\u52A1\u53EF\u80FD\u4ECD\u5728\u4FDD\u5B58\uFF0C\u8BF7\u7A0D\u540E\u518D\u67E5\u3002",
+            "No other recoverable runs in the last 40 projects. A stopped run may still be saving. Check again shortly."
+          ), "info");
+        }
+        lookups.set(values, { owner, rows, index: -1 });
+        selections.delete(values);
+        if (id === "commerce-director") values.lyria = false;
+        render2();
+      } catch {
+        toast(t("\u8BFB\u53D6\u5931\u8D25\uFF0C\u8BF7\u91CD\u65B0\u8FDE\u63A5\u540E\u518D\u67E5\u3002\u672A\u53D1\u8D77\u751F\u6210\u3002", "Reconnect to look up saved runs. No generation requested."), "error");
+      } finally {
+        find.disabled = false;
+      }
+    });
+    const select = document.getElementById("flagship-source");
+    select?.addEventListener("change", () => {
+      const lookup = lookupFor(values, state2.project);
+      if (!lookup || !select.isConnected || state2.busy || state2.selectedWorkflowId !== id) return;
+      const index = Number(select.value);
+      lookup.index = lookup.rows[index] ? index : -1;
+      selections.delete(values);
+      if (id === "commerce-director") values.lyria = false;
+      render2();
+    });
+    const checkbox = document.getElementById("flagship-resume");
+    checkbox?.addEventListener("change", () => {
+      if (id === "commerce-director") values.lyria = false;
+      if (checkbox.checked && candidate && values.mode === "ai" && state2.selectedWorkflowId === id && sameSource(candidate, candidateFor(id, values, state2.project))) selections.set(values, candidate);
+      else selections.delete(values);
+      render2();
+    });
+    document.querySelectorAll("[data-flagship-mode]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const mode = button.dataset.flagshipMode;
+        if (values.mode === mode) return;
+        selections.delete(values);
+        values.mode = mode;
+        if (id === "commerce-director") values.lyria = false;
+        render2();
+      });
+    });
+    const picker = document.getElementById("flagship-batch");
+    if (!picker) return;
+    document.getElementById("btn-flagship-batch")?.addEventListener("click", () => picker.click());
+    picker.addEventListener("change", async () => {
+      const files = Array.from(picker.files || []);
+      picker.value = "";
+      if (!files.length) return;
+      const keys = packs[id].local;
+      if (files.length !== keys.length) return toast(t(`\u8BF7\u4E00\u6B21\u9009\u6EE1 ${keys.length} \u5F20\u56FE\u3002`, `Choose exactly ${keys.length} files.`), "error");
+      if (files.some((file2) => file2.size > 6 * 1024 * 1024))
+        return toast(t("\u6709\u56FE\u7247\u8D85\u8FC7 6 MB\uFF0C\u8BF7\u5206\u9879\u7C98\u8D34\u672C\u5730\u8DEF\u5F84\u3002", "Some files exceed 6 MB. Paste their paths individually."), "error");
+      if (files.some((file2) => id === "sticker-factory" ? file2.type !== "image/png" : !["image/png", "image/jpeg", "image/webp"].includes(file2.type)))
+        return toast(id === "sticker-factory" ? t("\u8BF7\u9009\u62E9\u900F\u660E PNG\u3002", "Choose transparent PNG files.") : t("\u8BF7\u9009\u62E9 PNG\u3001JPEG \u6216 WebP\u3002", "Choose PNG, JPEG or WebP."), "error");
+      const sorted = orderedSheets(keys, files);
+      const paths = {};
+      const original = keys.map((key) => values[key]);
+      const current = () => !state2.busy && state2.selectedWorkflowId === id && picker.isConnected && keys.every((key, i2) => values[key] === original[i2]);
+      const button = document.getElementById("btn-flagship-batch");
+      const restore = button.textContent;
+      button.disabled = picker.disabled = true;
+      try {
+        for (const [i2, file2] of sorted.entries()) {
+          if (!current()) return;
+          button.textContent = t(`\u6B63\u5728\u8F7D\u5165 ${i2 + 1}/${keys.length}`, `Loading ${i2 + 1}/${keys.length}`);
+          paths[keys[i2]] = await load(file2);
+        }
+        if (!current()) return;
+        Object.assign(values, paths);
+        render2();
+        toast(t("\u5DF2\u8F7D\u5165\u6574\u7EC4\u56FE\u7247\uFF0C\u8BF7\u68C0\u67E5\u5404\u9879\u987A\u5E8F\u3002", "All sheets loaded. Check their order before running."), "info");
+      } catch (err) {
+        toast(err.message || t("\u8F7D\u5165\u5931\u8D25\uFF0C\u5DF2\u4FDD\u7559\u539F\u9009\u62E9\u3002", "Import failed. Your original selection is intact."), "error");
+      } finally {
+        button.disabled = picker.disabled = false;
+        button.textContent = restore;
+      }
+    });
+  }
+  function runFlagship(host, pack, id, values, run) {
+    const { state: state2, toast } = host;
+    pending.delete(state2);
+    const mode = values.mode === "ai" ? "ai" : "local";
+    const fields = flagshipFields(id, values);
+    const inputs = { mode };
+    for (const key of fields) {
+      const val = values[key];
+      const def = pack.inputs.find((f2) => f2.id === key);
+      if (!def) return toast(t("\u5DE5\u4F5C\u6D41\u914D\u7F6E\u5DF2\u6539\u53D8\uFF0C\u8BF7\u5237\u65B0\u3002", "Workflow changed. Refresh and try again."), "error");
+      if ((def.type === "image" || def.required || id === "gear-foundry" && key === "theme") && def.type !== "boolean" && !String(val ?? "").trim()) {
+        const label = isEn() ? def.enLabel || def.label : def.label;
+        return toast(t(`\u8BF7\u5148\u586B\u5199\u300C${label}\u300D\u3002`, `Complete \u201C${label}\u201D first.`), "error");
+      }
+      inputs[key] = val;
+    }
+    if (mode === "local") return run(inputs);
+    if (!host.openConfirmModal) return toast(t("\u65E0\u6CD5\u6253\u5F00\u786E\u8BA4\u7A97\u53E3\uFF0C\u672A\u8FD0\u884C\u3002", "No confirmation dialog available. No request sent."), "error");
+    const resume = selections.get(values);
+    const projectId = state2.project?.id;
+    const { runId, status: status2, reusableCount } = latestRun(id, state2.project) || {};
+    const changed = () => toast(t("\u5DE5\u7A0B\u3001\u8FD0\u884C\u8BB0\u5F55\u6216\u8F93\u5165\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u786E\u8BA4\u3002", "Project, run or inputs changed. Review again."), "error");
+    if (resume && !sameSource(resume, candidateFor(id, values, state2.project))) {
+      host.render();
+      return changed();
+    }
+    if (!resume && (lookupFor(values, state2.project)?.index ?? -1) >= 0)
+      return toast(t("\u8BF7\u5148\u52FE\u9009\u590D\u7528\uFF0C\u6216\u5C06\u7D20\u6750\u6765\u6E90\u5207\u56DE\u5F53\u524D\u5DE5\u7A0B\u3002", "Check Reuse or return to the current project first."), "info");
+    const consent = Symbol();
+    let consumed = false;
+    pending.set(state2, consent);
+    const localOnly = isLocalFlagshipReuse(id, values, state2.project);
+    const upload = resume?.count === packs[id].requests ? "" : inputs.imagePath ? t(`\u6240\u9009\u53C2\u8003\u56FE\u300C${host.basename(inputs.imagePath)}\u300D\u548C\u63D0\u793A\u8BCD\u4F1A\u53D1\u9001\u5230\u5DF2\u914D\u7F6E\u7684 API \u670D\u52A1\u3002`, `The selected reference \u201C${host.basename(inputs.imagePath)}\u201D and prompts will be sent to your configured API service. `) : t("\u4E3B\u9898\u548C\u63D0\u793A\u8BCD\u4F1A\u53D1\u9001\u5230\u5DF2\u914D\u7F6E\u7684 API \u670D\u52A1\u3002", "Your theme and prompts will be sent to your configured API service. ");
+    host.openConfirmModal({
+      title: localOnly ? t("\u786E\u8BA4\u672C\u5730\u5236\u4F5C", "Confirm local render") : t("\u786E\u8BA4\u672C\u6B21 API \u8D39\u7528", "Confirm API charges"),
+      message: upload + cost(id, inputs, resume) + (resume ? " " + reuseGuide(id, localOnly) : "") + (localOnly ? "" : t(" \u5DF2\u5B8C\u6210\u7684\u8BF7\u6C42\u53EF\u80FD\u6536\u8D39\uFF0C\u5931\u8D25\u540E\u4E0D\u4F1A\u81EA\u52A8\u91CD\u8BD5\u3002", " Completed requests may be billed even if the run fails. No automatic retries.")),
+      confirmLabel: localOnly ? t("\u786E\u8BA4\u5E76\u5728\u672C\u673A\u5236\u4F5C", "Render locally") : t("\u786E\u8BA4\u4ED8\u8D39\u5E76\u8FD0\u884C", "Accept charges and run"),
+      onConfirm: async () => {
+        if (consumed) return;
+        consumed = true;
+        if (pending.get(state2) !== consent) return changed();
+        pending.delete(state2);
+        const current = latestRun(id, state2.project);
+        if (state2.busy || state2.selectedWorkflowId !== id || values.mode !== mode || fields.some((key) => values[key] !== inputs[key]) || state2.project?.id !== projectId || current?.runId !== runId || current?.status !== status2 || current?.reusableCount !== reusableCount || selections.get(values) !== resume) return changed();
+        const confirmation = localOnly ? { confirmLocalReuse: true } : { confirmApi: true };
+        await run({ ...inputs, ...resume ? { resume } : {}, ...confirmation });
+      }
     });
   }
 
@@ -32943,230 +33240,6 @@ ${plain(form.originalAuthor)}`);
     });
   }
 
-  // src/ui/modules/flagship-flows.ts
-  var packs = {
-    "gear-foundry": {
-      requests: 10,
-      local: ["blades", "ranged", "helms", "armor", "gloves", "boots", "shields", "rings", "amulets", "arcane"],
-      ai: ["theme"]
-    },
-    "sticker-factory": {
-      requests: 4,
-      local: ["sheet1", "sheet2", "sheet3", "sheet4"],
-      ai: ["imagePath", "theme"]
-    },
-    "commerce-director": {
-      requests: 3,
-      local: ["imagePath", "title", "tagline"],
-      ai: ["imagePath", "title", "tagline", "theme", "lyria"]
-    }
-  };
-  function flagshipId(pack) {
-    return pack?.source === "builtin" && Object.hasOwn(packs, pack.id) ? pack.id : null;
-  }
-  function isFlagshipCard(item) {
-    return item?.builtin === true && item.origin === "official" && Object.hasOwn(packs, item.id);
-  }
-  function flagshipFields(id, values) {
-    return packs[id][values.mode === "ai" ? "ai" : "local"];
-  }
-  var selections = /* @__PURE__ */ new WeakMap();
-  var pending = /* @__PURE__ */ new WeakMap();
-  function latestRun(id, project) {
-    const runs = project?.workflowRuns;
-    if (!Array.isArray(runs)) return;
-    for (let i2 = runs.length - 1; i2 >= 0; i2--) {
-      if (runs[i2]?.workflowId === id) return runs[i2];
-    }
-  }
-  function reusable(id, project) {
-    const projectId = project?.id;
-    const run = latestRun(id, project);
-    const count = run?.reusableCount;
-    if (run?.status !== "failed_partial" || typeof projectId !== "string" || !projectId.trim() || typeof run.runId !== "string" || !run.runId.trim() || !Number.isInteger(count) || count <= 0 || count > packs[id].requests) return;
-    return { projectId, runId: run.runId, count };
-  }
-  function sameSource(a2, b2) {
-    return a2?.projectId === b2?.projectId && a2?.runId === b2?.runId && a2?.count === b2?.count;
-  }
-  function isLocalFlagshipReuse(id, values, project) {
-    const resume = selections.get(values);
-    return values.mode === "ai" && resume?.count === packs[id].requests && !(id === "commerce-director" && values.lyria === true) && sameSource(resume, reusable(id, project));
-  }
-  function reuseGuide(id, localOnly) {
-    if (localOnly) return id === "gear-foundry" ? t("\u8BF7\u4F7F\u7528\u76F8\u540C\u4E3B\u9898\u3002\u672C\u673A\u4F1A\u6838\u5BF9\u4E3B\u9898\u548C\u5DF2\u751F\u6210\u7684\u56FE\u7247\u3002", "Use the same theme. The theme and saved images are checked locally.") : t("\u8BF7\u4F7F\u7528\u76F8\u540C\u4E3B\u9898\u548C\u539F\u56FE\u3002\u672C\u673A\u4F1A\u6838\u5BF9\u4E3B\u9898\u3001\u539F\u56FE\u548C\u5DF2\u751F\u6210\u7684\u56FE\u7247\u3002", "Use the same theme and original image. Both are checked locally along with the saved images.");
-    return id === "gear-foundry" ? t("\u590D\u7528\u65F6\u987B\u4F7F\u7528\u76F8\u540C\u4E3B\u9898\u3002\u8BA1\u8D39\u524D\u4F1A\u6838\u5BF9\u4E3B\u9898\u548C\u5DF2\u751F\u6210\u7684\u56FE\u7247\u3002", "Reuse requires the same theme. We check the theme and saved images before billing.") : t("\u590D\u7528\u65F6\u4E3B\u9898\u548C\u539F\u56FE\u987B\u4E0E\u4E0A\u6B21\u76F8\u540C\u3002\u8BA1\u8D39\u524D\u4F1A\u6838\u5BF9\u4E3B\u9898\u3001\u539F\u56FE\u548C\u5DF2\u751F\u6210\u7684\u56FE\u7247\u3002", "Reuse requires the same theme and original image. We check both and the saved images before billing.");
-  }
-  function cost(id, values, resume) {
-    const n = packs[id].requests - (resume?.count ?? 0);
-    const music = id === "commerce-director" && values.lyria === true;
-    if (resume && n === 0) {
-      const reused = t(`\u590D\u7528\u5168\u90E8 ${resume.count} \u5F20\u56FE\uFF0C0 \u6B21\u751F\u56FE\u8BF7\u6C42\u3002`, `Reuse all ${resume.count} images. 0 image requests. `);
-      if (music) return reused + t(
-        "\u539F\u56FE\u7559\u5728\u672C\u673A\u3002\u4EC5\u53D1\u9001\u5305\u542B\u4E3B\u9898\u7684\u914D\u4E50\u63D0\u793A\u8BCD\uFF0C\u8C03\u7528 1 \u6B21 Lyria 4\u3002\u82E5\u4E0A\u6B21\u5DF2\u751F\u6210\u914D\u4E50\uFF0C\u672C\u6B21\u53EF\u80FD\u91CD\u590D\u8BA1\u8D39\u3002",
-        "The original image stays on this device. Only the music prompt, including your theme, is sent for one Lyria 4 request. If music was already generated, you may be charged again."
-      );
-      return reused + t(
-        `\u5168\u7A0B\u5728\u672C\u673A\u5236\u4F5C${id === "commerce-director" ? "\uFF0C\u4F7F\u7528\u672C\u673A\u5408\u6210\u914D\u4E50" : ""}\u3002\u4E0D\u4E0A\u4F20\u56FE\u7247\u6216\u63D0\u793A\u8BCD\uFF0C\u4E0D\u8C03\u7528 API\u3002`,
-        `Render locally${id === "commerce-director" ? " with a locally composed soundtrack" : ""}. No image or prompt uploads. No API calls.`
-      );
-    }
-    return t(
-      `${resume ? `\u590D\u7528 ${resume.count} \u5F20\uFF0C\u4EC5\u8865 ${n} \u6B21\u751F\u56FE\u8BF7\u6C42` : `\u53D1\u8D77 ${n} \u6B21\u751F\u56FE\u8BF7\u6C42`}${music ? "\uFF0C\u53E6\u8C03\u7528 1 \u6B21 Lyria 4 \u914D\u4E50" : ""}\u3002\u901A\u8FC7\u5DF2\u914D\u7F6E\u7684 Gemini \u6216 Vertex AI \u6309\u91CF\u8BA1\u8D39\uFF0C\u4E0D\u4F7F\u7528 Google Flow \u4F1A\u5458\u79EF\u5206\u3002`,
-      `${resume ? `Reuse ${resume.count} ${resume.count === 1 ? "image" : "images"}. Only ` : ""}${n} image ${n === 1 ? "request" : "requests"} via your configured Gemini or Vertex AI endpoint${music ? " plus one Lyria 4 music request" : ""}. API charges apply separately from Flow credits.`
-    );
-  }
-  function localGuide(id) {
-    if (id === "gear-foundry") return t(
-      "\u6BCF\u7C7B\u4E00\u5F20\u7EFF\u5E55\u56FE\uFF0C5 \u5217 \xD7 2 \u884C\u3002\u9010\u7C7B\u68C0\u67E5\u987A\u5E8F\u540E\uFF0C\u5BFC\u51FA 100 \u4EF6\u900F\u660E\u88C5\u5907\u3001\u6E38\u620F\u56FE\u96C6\u548C\u5750\u6807\u6E05\u5355\u3002",
-      "Use one green-screen sheet per category, 5 columns by 2 rows. Check the order to export 100 transparent icons, an atlas and coordinates."
-    );
-    if (id === "sticker-factory") return t(
-      "\u51C6\u5907 4 \u5F20\u539F\u751F\u900F\u660E PNG\uFF0C\u6BCF\u5F20 3 \u5217 \xD7 2 \u884C\u3002\u6309\u4ECE\u5DE6\u5230\u53F3\u3001\u4ECE\u4E0A\u5230\u4E0B\u7684\u987A\u5E8F\u5207\u51FA 24 \u5F20\u8868\u60C5\uFF0C\u9644\u5C01\u9762\u548C\u56FE\u6807\u3002",
-      "Choose four transparent PNG sheets, 3 columns by 2 rows. The 24 stickers are cut in reading order, with a cover and tray icon."
-    );
-    return t("\u9009\u62E9\u4E00\u5F20\u5546\u54C1\u56FE\uFF0C\u81EA\u52A8\u526A\u6210\u5E26\u672C\u5730\u914D\u4E50\u7684\u7AD6\u5C4F\u5E7F\u544A\u3002\u6807\u9898\u548C\u6587\u6848\u53EF\u7559\u7A7A\u3002", "Choose one product shot for a vertical ad with a locally composed soundtrack. The title and tagline are optional.");
-  }
-  function renderFlagship(id, values, project) {
-    const ai = values.mode === "ai";
-    const candidate = ai ? reusable(id, project) : void 0;
-    if (!sameSource(selections.get(values), candidate)) selections.delete(values);
-    const resume = selections.get(values);
-    const localOnly = isLocalFlagshipReuse(id, values, project);
-    const n = packs[id].local.length;
-    const batch = !ai && id !== "commerce-director";
-    return `<div class="cf-flagship">
-    <div class="cf-seg cf-pop-modes" role="group" aria-label="${t("\u5236\u4F5C\u65B9\u5F0F", "Production mode")}">
-      <button type="button" class="cf-seg-btn ${ai ? "" : "is-active"}" data-flagship-mode="local" aria-pressed="${!ai}">${t("\u672C\u5730\u5236\u4F5C", "Local")}</button>
-      <button type="button" class="cf-seg-btn ${ai ? "is-active" : ""}" data-flagship-mode="ai" aria-pressed="${ai}">${localOnly ? t("\u590D\u7528 AI \u56FE\u7247", "Reuse AI images") : t("AI \u751F\u6210 \xB7 \u4ED8\u8D39", "AI \xB7 Paid API")}</button>
-    </div>
-    <div class="cf-flagship-guide${ai && !localOnly ? " is-paid" : ""}">
-      ${candidate ? `<label class="cf-flow-toggle">
-        <input id="flagship-resume" type="checkbox" ${resume ? "checked" : ""}/>
-        <span>${t(`\u590D\u7528\u4E0A\u6B21\u4E2D\u65AD\u524D\u5B8C\u6210\u7684 ${candidate.count} \u5F20\u56FE`, `Reuse ${candidate.count} saved ${candidate.count === 1 ? "image" : "images"} from the interrupted run`)}</span>
-      </label>
-      <div>${reuseGuide(id, localOnly)}</div>` : ""}
-      ${ai ? cost(id, values, resume) : localGuide(id)}
-      ${batch ? `<div class="cf-flagship-batch">
-        <button type="button" class="cf-btn" id="btn-flagship-batch">${t(`\u6279\u91CF\u9009\u62E9 ${n} \u5F20`, `Choose ${n} sheets`)}</button>
-        <input type="file" id="flagship-batch" multiple hidden accept="${id === "sticker-factory" ? "image/png" : "image/png,image/jpeg,image/webp"}"/>
-        <span>${t("\u6309\u5206\u7C7B\u6587\u4EF6\u540D\u6216\u7F16\u53F7\u5339\u914D\u3002\u5EFA\u8BAE\u4ECE 01 \u5F00\u59CB\uFF0C\u5355\u5F20\u8D85\u8FC7 6 MB \u8BF7\u7C98\u8D34\u8DEF\u5F84\u3002", "Match by category filename or number from 01. Paste a path for files over 6 MB.")}</span>
-      </div>` : ""}
-    </div>
-  </div>`;
-  }
-  function orderedSheets(keys, files) {
-    const byId = new Map(files.map((file2) => [file2.name.replace(/\.[^.]+$/, "").toLowerCase(), file2]));
-    if (keys.every((key) => byId.has(key))) return keys.map((key) => byId.get(key));
-    return files.sort((a2, b2) => a2.name.localeCompare(b2.name, "en", { numeric: true }));
-  }
-  function bindFlagship(host, id, values, load) {
-    const { render: render2, toast, state: state2 } = host;
-    pending.delete(state2);
-    const candidate = reusable(id, state2.project);
-    const checkbox = document.getElementById("flagship-resume");
-    checkbox?.addEventListener("change", () => {
-      if (id === "commerce-director") values.lyria = false;
-      if (checkbox.checked && candidate && values.mode === "ai" && state2.selectedWorkflowId === id && sameSource(candidate, reusable(id, state2.project))) selections.set(values, candidate);
-      else selections.delete(values);
-      render2();
-    });
-    document.querySelectorAll("[data-flagship-mode]").forEach((button) => {
-      button.addEventListener("click", () => {
-        const mode = button.dataset.flagshipMode;
-        if (values.mode === mode) return;
-        selections.delete(values);
-        values.mode = mode;
-        if (id === "commerce-director") values.lyria = false;
-        render2();
-      });
-    });
-    const picker = document.getElementById("flagship-batch");
-    if (!picker) return;
-    document.getElementById("btn-flagship-batch")?.addEventListener("click", () => picker.click());
-    picker.addEventListener("change", async () => {
-      const files = Array.from(picker.files || []);
-      picker.value = "";
-      if (!files.length) return;
-      const keys = packs[id].local;
-      if (files.length !== keys.length) return toast(t(`\u8BF7\u4E00\u6B21\u9009\u6EE1 ${keys.length} \u5F20\u56FE\u3002`, `Choose exactly ${keys.length} files.`), "error");
-      if (files.some((file2) => file2.size > 6 * 1024 * 1024))
-        return toast(t("\u6709\u56FE\u7247\u8D85\u8FC7 6 MB\uFF0C\u8BF7\u5206\u9879\u7C98\u8D34\u672C\u5730\u8DEF\u5F84\u3002", "Some files exceed 6 MB. Paste their paths individually."), "error");
-      if (files.some((file2) => id === "sticker-factory" ? file2.type !== "image/png" : !["image/png", "image/jpeg", "image/webp"].includes(file2.type)))
-        return toast(id === "sticker-factory" ? t("\u8BF7\u9009\u62E9\u900F\u660E PNG\u3002", "Choose transparent PNG files.") : t("\u8BF7\u9009\u62E9 PNG\u3001JPEG \u6216 WebP\u3002", "Choose PNG, JPEG or WebP."), "error");
-      const sorted = orderedSheets(keys, files);
-      const paths = {};
-      const original = keys.map((key) => values[key]);
-      const current = () => !state2.busy && state2.selectedWorkflowId === id && picker.isConnected && keys.every((key, i2) => values[key] === original[i2]);
-      const button = document.getElementById("btn-flagship-batch");
-      const restore = button.textContent;
-      button.disabled = picker.disabled = true;
-      try {
-        for (const [i2, file2] of sorted.entries()) {
-          if (!current()) return;
-          button.textContent = t(`\u6B63\u5728\u8F7D\u5165 ${i2 + 1}/${keys.length}`, `Loading ${i2 + 1}/${keys.length}`);
-          paths[keys[i2]] = await load(file2);
-        }
-        if (!current()) return;
-        Object.assign(values, paths);
-        render2();
-        toast(t("\u5DF2\u8F7D\u5165\u6574\u7EC4\u56FE\u7247\uFF0C\u8BF7\u68C0\u67E5\u5404\u9879\u987A\u5E8F\u3002", "All sheets loaded. Check their order before running."), "info");
-      } catch (err) {
-        toast(err.message || t("\u8F7D\u5165\u5931\u8D25\uFF0C\u5DF2\u4FDD\u7559\u539F\u9009\u62E9\u3002", "Import failed. Your original selection is intact."), "error");
-      } finally {
-        button.disabled = picker.disabled = false;
-        button.textContent = restore;
-      }
-    });
-  }
-  function runFlagship(host, pack, id, values, run) {
-    const { state: state2, toast } = host;
-    pending.delete(state2);
-    const mode = values.mode === "ai" ? "ai" : "local";
-    const fields = flagshipFields(id, values);
-    const inputs = { mode };
-    for (const key of fields) {
-      const val = values[key];
-      const def = pack.inputs.find((f2) => f2.id === key);
-      if (!def) return toast(t("\u5DE5\u4F5C\u6D41\u914D\u7F6E\u5DF2\u6539\u53D8\uFF0C\u8BF7\u5237\u65B0\u3002", "Workflow changed. Refresh and try again."), "error");
-      if ((def.type === "image" || def.required || id === "gear-foundry" && key === "theme") && def.type !== "boolean" && !String(val ?? "").trim()) {
-        const label = isEn() ? def.enLabel || def.label : def.label;
-        return toast(t(`\u8BF7\u5148\u586B\u5199\u300C${label}\u300D\u3002`, `Complete \u201C${label}\u201D first.`), "error");
-      }
-      inputs[key] = val;
-    }
-    if (mode === "local") return run(inputs);
-    if (!host.openConfirmModal) return toast(t("\u65E0\u6CD5\u6253\u5F00\u786E\u8BA4\u7A97\u53E3\uFF0C\u672A\u8FD0\u884C\u3002", "No confirmation dialog available. No request sent."), "error");
-    const resume = selections.get(values);
-    const projectId = state2.project?.id;
-    const { runId, status: status2, reusableCount } = latestRun(id, state2.project) || {};
-    const changed = () => toast(t("\u5DE5\u7A0B\u3001\u8FD0\u884C\u8BB0\u5F55\u6216\u8F93\u5165\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u786E\u8BA4\u3002", "Project, run or inputs changed. Review again."), "error");
-    if (resume && !sameSource(resume, reusable(id, state2.project))) {
-      host.render();
-      return changed();
-    }
-    const consent = Symbol();
-    let consumed = false;
-    pending.set(state2, consent);
-    const localOnly = isLocalFlagshipReuse(id, values, state2.project);
-    const upload = resume?.count === packs[id].requests ? "" : inputs.imagePath ? t(`\u6240\u9009\u53C2\u8003\u56FE\u300C${host.basename(inputs.imagePath)}\u300D\u548C\u63D0\u793A\u8BCD\u4F1A\u53D1\u9001\u5230\u5DF2\u914D\u7F6E\u7684 API \u670D\u52A1\u3002`, `The selected reference \u201C${host.basename(inputs.imagePath)}\u201D and prompts will be sent to your configured API service. `) : t("\u4E3B\u9898\u548C\u63D0\u793A\u8BCD\u4F1A\u53D1\u9001\u5230\u5DF2\u914D\u7F6E\u7684 API \u670D\u52A1\u3002", "Your theme and prompts will be sent to your configured API service. ");
-    host.openConfirmModal({
-      title: localOnly ? t("\u786E\u8BA4\u672C\u5730\u5236\u4F5C", "Confirm local render") : t("\u786E\u8BA4\u672C\u6B21 API \u8D39\u7528", "Confirm API charges"),
-      message: upload + cost(id, inputs, resume) + (resume ? " " + reuseGuide(id, localOnly) : "") + (localOnly ? "" : t(" \u5DF2\u5B8C\u6210\u7684\u8BF7\u6C42\u53EF\u80FD\u6536\u8D39\uFF0C\u5931\u8D25\u540E\u4E0D\u4F1A\u81EA\u52A8\u91CD\u8BD5\u3002", " Completed requests may be billed even if the run fails. No automatic retries.")),
-      confirmLabel: localOnly ? t("\u786E\u8BA4\u5E76\u5728\u672C\u673A\u5236\u4F5C", "Render locally") : t("\u786E\u8BA4\u4ED8\u8D39\u5E76\u8FD0\u884C", "Accept charges and run"),
-      onConfirm: async () => {
-        if (consumed) return;
-        consumed = true;
-        if (pending.get(state2) !== consent) return changed();
-        pending.delete(state2);
-        const current = latestRun(id, state2.project);
-        if (state2.busy || state2.selectedWorkflowId !== id || values.mode !== mode || fields.some((key) => values[key] !== inputs[key]) || state2.project?.id !== projectId || current?.runId !== runId || current?.status !== status2 || current?.reusableCount !== reusableCount || selections.get(values) !== resume) return changed();
-        const confirmation = localOnly ? { confirmLocalReuse: true } : { confirmApi: true };
-        await run({ ...inputs, ...resume ? { resume } : {}, ...confirmation });
-      }
-    });
-  }
-
   // src/ui/modules/flows-panel.ts
   function resolveWorkflowDesc(w2, plazaPacks) {
     if (!w2) return "";
@@ -34431,7 +34504,7 @@ Overwriting will replace the matching folder in ~/.craft-flow/workflows/.`
           if (flagship && partial2?.run?.status === "failed_partial" && partial2.run.workflowId === flagship && partial2.project) {
             hydrate({ ...partial2, requestedMode: "flows", requestedFlowsTab: "installed", forceRefresh: true });
           }
-          const caution = flagship && inputs.confirmApi === true ? t(" \u672A\u81EA\u52A8\u91CD\u8BD5\u3002\u8BF7\u5148\u6838\u5BF9\u5DF2\u751F\u6210\u7684\u7D20\u6750\u548C\u8D39\u7528\u3002", " No automatic retry. Check your generated assets and charges first.") : "";
+          const caution = flagship && inputs.confirmApi === true ? t(" \u672A\u81EA\u52A8\u91CD\u8BD5\u3002\u8BF7\u5148\u6838\u5BF9\u8D39\u7528\uFF0C\u91CD\u65B0\u8FDE\u63A5\u540E\u53EF\u70B9\u300C\u67E5\u627E\u4E2D\u65AD\u4EFB\u52A1\u300D\u68C0\u67E5\u5DF2\u4FDD\u5B58\u7684\u56FE\u7247\u3002", " No automatic retry. Check usage first. After reconnecting, use Find interrupted runs to locate saved images.") : "";
           toast((err?.message || t("\u5DE5\u4F5C\u6D41\u8FD0\u884C\u5931\u8D25", "Workflow failed")) + caution, "error");
         } finally {
           clearBusy2();
@@ -34439,7 +34512,7 @@ Overwriting will replace the matching folder in ~/.craft-flow/workflows/.`
       };
       document.getElementById("btn-wf-run")?.addEventListener("click", () => {
         if (!flagship) return run({ ...vals });
-        if (state2.busy || document.querySelector("[data-wf-file]:disabled, #flagship-batch:disabled"))
+        if (state2.busy || document.querySelector("[data-wf-file]:disabled, #flagship-batch:disabled, #flagship-find:disabled"))
           return toast(t("\u8BF7\u7B49\u5F85\u5F53\u524D\u64CD\u4F5C\u5B8C\u6210\u3002", "Wait for the current operation to finish."), "info");
         return runFlagship(host, activePack, flagship, vals, run);
       });
@@ -37307,6 +37380,14 @@ Overwriting will replace the matching folder in ~/.craft-flow/workflows/.`
       } catch {
       }
       activeAbortController = null;
+    }
+    const workflow = state.workflows.find((pack) => pack.id === state.selectedWorkflowId);
+    if (state.activeModule === "flows" && flagshipId(workflow) && state.workflowInputs[workflow.id]?.mode === "ai") {
+      showToast(t(
+        "\u5DF2\u8BF7\u6C42\u505C\u6B62\u3002\u53EF\u7528\u300C\u67E5\u627E\u4E2D\u65AD\u4EFB\u52A1\u300D\u67E5\u770B\u5DF2\u4FDD\u5B58\u7684\u56FE\u7247\u3002\u8BF7\u5148\u6838\u5BF9\u7528\u91CF\uFF0C\u5DF2\u63D0\u4EA4\u7684\u8BF7\u6C42\u4ECD\u53EF\u80FD\u8BA1\u8D39\u3002",
+        "Stop requested. Use Find interrupted runs to locate saved images. Check usage first. Submitted requests may still be billed."
+      ), "info");
+      return;
     }
     if (state.activeModule === "audio") {
       showToast(state.busy?.title?.includes("Lyria") ? t("\u5DF2\u505C\u6B62\u7B49\u5F85\u3002\u5DF2\u63D0\u4EA4\u7684\u914D\u4E50\u4ECD\u53EF\u80FD\u8BA1\u8D39\uFF0C\u8BF7\u5148\u6838\u5BF9\u7528\u91CF\u3002", "Stopped waiting. Submitted music requests may still be billed. Check usage before trying again.") : t("\u5DF2\u8BF7\u6C42\u53D6\u6D88\u97F3\u9891\u64CD\u4F5C\u3002", "Audio cancellation requested."), "info");

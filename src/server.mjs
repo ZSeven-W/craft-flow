@@ -117,7 +117,7 @@ import { inspectMusic, openFlowMusic, saveEditRecord } from "./engines/music-fil
 import { createFlowMusicImport, createFlowVideoImport, openGoogleFlow, commitFlowMp4, canImportFlowVideo } from "./engines/google-flow.mjs";
 import { createFlowBrowser } from "./engines/flow-browser.mjs";
 import { completeFlowImage } from "./engines/flow-image.mjs";
-import { prepareFlagship } from "./engines/flagships.mjs";
+import { isFlagship, prepareFlagship } from "./engines/flagships.mjs";
 
 const APP_URI = "ui://craft-flow/app.html";
 const APP_MIME = "text/html;profile=mcp-app";
@@ -1330,6 +1330,24 @@ function listProjectSummaries() {
     });
   }
   return out;
+}
+
+// Cancellation responses may never reach the panel. Return only enough data
+// to identify a saved run. Never change activeProjectId or expose its inputs.
+function recentInterruptedRuns(workflowId) {
+  if (!isFlagship({ source: "builtin", id: workflowId })) return [];
+  const found = [];
+  for (const projectId of loadIndex().projectIds.slice(0, 40)) {
+    const runs = loadProject(projectId)?.workflowRuns;
+    if (!Array.isArray(runs)) continue;
+    const run = runs.findLast(r => r?.workflowId === workflowId);
+    if (!["failed_partial", "cancelled_partial"].includes(run?.status) ||
+        !run.planHash || !Number.isInteger(run.reusableCount) || run.reusableCount <= 0 ||
+        run.imageHashes?.length !== run.reusableCount || typeof run.runId !== "string") continue;
+    const { runId, status, reusableCount, createdAt } = run;
+    found.push({ projectId, workflowId, runId, status, reusableCount, createdAt });
+  }
+  return found;
 }
 
 function getAppHtmlPath() {
@@ -3985,7 +4003,10 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
       name: "studio_refresh_workflows",
       title: "UI Refresh Flow Packs",
       description: "App-only Flow Pack discovery reload.",
-      inputSchema: { type: "object", properties: { community: { type: "string", enum: ["refresh", "cache"] } } },
+      inputSchema: { type: "object", properties: {
+        community: { type: "string", enum: ["refresh", "cache"] },
+        recoveryFor: { type: "string", description: "Only list interrupted AI runs for this built-in workflow." },
+      } },
       _meta: { ui: { visibility: ["app"] } },
     },
     {
@@ -5801,6 +5822,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
 
     // 22. list_workflows / studio_refresh_workflows
     if (name === "list_workflows" || name === "studio_refresh_workflows") {
+      if (name === "studio_refresh_workflows" && args.recoveryFor !== undefined) {
+        return {
+          content: [{ type: "text", text: "Saved interrupted workflows." }],
+          structuredContent: { interrupted: recentInterruptedRuns(args.recoveryFor) },
+        };
+      }
       const discovered = discoverFlowPacks(DATA_DIR, process.cwd());
       const plaza = await loadPlazaCatalog(DATA_DIR, { cwd: process.cwd(), signal,
         community: name === "studio_refresh_workflows" && args.community === "refresh" ? "refresh" : "cache" });
@@ -5903,9 +5930,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
 
       const recordPartialCancelHistory = (targetId, partialData, phaseText) => {
         try {
+          const recoverable = prepared.planHash && name === "studio_run_flow_pack";
           commitProject(
             targetId,
             (latest) => {
+              if (recoverable && partialData.previewImagePath) latest.latestPreviewPath = partialData.previewImagePath;
               latest.workflowRuns = [
                 ...(latest.workflowRuns || []),
                 {
@@ -5913,7 +5942,14 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
                   workflowId: pack.id,
                   workflowName: pack.zhName,
                   status: "cancelled_partial",
-                  summary: `工作流「${pack.zhName}」${phaseText}（前置步骤已完成 ${
+                  ...(recoverable ? {
+                    planHash: prepared.planHash,
+                    imageHashes: prepared.imageHashes,
+                    reusableCount: prepared.imageHashes.length,
+                  } : {}),
+                  summary: recoverable
+                    ? `已取消，已保留 ${prepared.imageHashes.length} 张通过检查的原图。请先核对用量，不会自动重试。`
+                    : `工作流「${pack.zhName}」${phaseText}（前置步骤已完成 ${
                     (partialData.executedSteps || []).filter((s) => !s.skipped).length
                   } 步，可能已更新工程素材）。`,
                   previewImagePath: partialData.previewImagePath || null,

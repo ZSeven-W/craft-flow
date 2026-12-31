@@ -31,6 +31,17 @@
 
 All three platforms require Python 3 and Pillow 9.1+. Linux also requires Node.js 22+. Ads require FFprobe and FFmpeg with libx264 and AAC, plus `loudnorm` for Lyria. Install a matching font such as Noto Sans CJK if captions cannot render.
 
-**中断后**　已完成的请求可能收费，失败不会自动重试。先查 API 用量和本次工程 `workflows/<runId>/` 内已保存的原图。装备和表情可保留合格原图，补齐缺失或不合格的组后切到「本地制作」，重新选齐整套。广告本地模式只收一张商品图，已生成的分镜可手动导入时间线。若生图、配乐或导出失败，回到该工程的 AI 面板，选中复用已通过检查的原图，确认剩余请求数后才补齐。请保持同一主题和参考图。文件或输入不匹配时会停止，主动取消不适用。已集齐原图时可直接确认本地制作，无需 Key，也不会上传参考图。广告默认改用本地配乐。已有的 Lyria 音轨保留在原工程，重新勾选 Lyria 会另发一次付费请求。
+### 下载慢或任务中断 · Slow downloads and interrupted runs
 
-**After an interruption** · Completed requests may be billed. There is no automatic retry. Check provider usage and inspect saved originals under `workflows/<runId>/` in the project. For gear or stickers, keep valid sheets, supply missing or corrected ones and select the full set in **Local**. Local ads take one photo. You can import saved scenes into the timeline manually. If image generation, scoring or export fails, open its project and explicitly select reuse in AI mode. Review the remaining requests before confirming. Keep the same theme and reference. Changed or missing files stop the run. At least one verified image is required. Cancelled runs are excluded. With all images saved, confirm a local render without an API key or upload. Ads default to a local score. Any previous Lyria track stays in the original project. Selecting Lyria again requests new music and can incur another charge.
+- 三套工作流按顺序逐张请求 1K 原图，已验证的旧版 2K 原图仍可复用。等待响应头的时限为图片 8 分钟、配乐 6 分钟。收到响应头后，连续 90 秒没有新数据就停止。每次请求最多 9 分钟，宿主或代理也可能提前断开。
+- 服务中断、导出失败或主动取消后，不会自动重试。已提交的请求仍可能收费，请先查用量和工程内的 `workflows/<runId>/`。若断开时服务来不及保存记录，仍可查看已落盘的文件。不能续传半张图。
+- 在同一工作流的 AI 面板中勾选「复用」。若原工程没有打开，可点「查找中断任务」查看最近 40 个工程，在列表里选择来源，再勾选复用。只有已保存校验记录的完整图片可选。保持原主题和参考图不变，核对剩余请求数后再确认。文件或输入不匹配时会停止。复用会新建工程。
+- 图片齐全时可确认本地制作，无需 Key，也不上传参考图。广告恢复时默认用本机配乐。原工程保留已保存的 Lyria 音轨，重新勾选 Lyria 会另发一次付费请求。
+- 也可以手动补齐装备或表情原图，在「本地制作」选齐整套。广告本地模式只收一张商品图。已有分镜可以手动导入时间线。
+
+Requests run one at a time, using 1K for new images. Verified 2K originals are still reusable. Each request waits up to 8 minutes for image headers or 6 minutes for music headers. Once headers arrive, 90 seconds without new data stops the transfer. Each request has a 9-minute overall limit. The host or proxy may disconnect sooner.
+
+1. After failure or cancellation, check provider usage. Submitted requests can be billed even if the result never arrives. Nothing is retried automatically. Inspect files in the project's `workflows/<runId>/` if the service stopped before it could save a recovery record. A partial download cannot be resumed.
+2. In the same workflow, choose AI mode. Check **Reuse** in the original project, or choose **Find interrupted runs** to select a source from the last 40 projects and then check **Reuse**. Only completed, verified images qualify. Keep the same theme and reference. Review the remaining requests before confirming. Changed or missing files stop the run. Recovery creates a new project.
+3. With all images saved, confirm a local render without a key or upload. Ads default to a local score. Any saved Lyria track stays in the original project. Selecting Lyria again requests new music and can incur another charge.
+4. You can also supply a complete set of gear or sticker sheets in **Local**. Local ads take one photo. Saved scenes can be imported into the timeline manually.

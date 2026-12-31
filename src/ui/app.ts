@@ -1,5 +1,6 @@
 import { setupStatus, taskModal, type TaskList, type Setup } from "./flow-tasks";
 import { pendingMusicPoll, showFlowMusic } from "./modules/audio-panel";
+import { flagshipId } from "./modules/flagship-flows";
 import { App, applyDocumentTheme, applyHostStyleVariables } from "@modelcontextprotocol/ext-apps";
 import { diagnosticText } from "./diagnostics";
 import { flowStudioPanel } from "./flow-studio";
@@ -1279,6 +1280,14 @@ function cancelActiveBusy() {
       activeAbortController.abort();
     } catch {}
     activeAbortController = null;
+  }
+  const workflow = state.workflows.find(pack => pack.id === state.selectedWorkflowId);
+  if (state.activeModule === "flows" && flagshipId(workflow) && state.workflowInputs[workflow.id]?.mode === "ai") {
+    showToast(t(
+      "已请求停止。可用「查找中断任务」查看已保存的图片。请先核对用量，已提交的请求仍可能计费。",
+      "Stop requested. Use Find interrupted runs to locate saved images. Check usage first. Submitted requests may still be billed."
+    ), "info");
+    return;
   }
   if (state.activeModule === "audio") {
     showToast(state.busy?.title?.includes("Lyria")

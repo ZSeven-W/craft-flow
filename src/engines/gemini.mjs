@@ -454,6 +454,9 @@ export async function callGeminiModel(pluginConfigPath, modelId, payload, timeou
         headers,
         body: JSON.stringify(requestPayload),
         followRedirects: retry,
+        // One-shot image and music calls may return large inline files.
+        // Bound a stalled download separately, within the panel's 600s idle limit.
+        responseTimeout: retry ? undefined : { idleMs: 90_000, maxMs: Math.min(timeoutMs + 180_000, 540_000) },
         timeoutMs,
         signal,
       });
@@ -490,8 +493,18 @@ export async function callGeminiModel(pluginConfigPath, modelId, payload, timeou
 
       return json;
     } catch (err) {
+      if (signal?.aborted) throw new Error(`Gemini (${targetModel}) 请求已取消。`);
+      const code = err?.code || err?.cause?.code;
+      const transfer = err?.transfer;
+      if (!retry && (transfer?.timeout || ["ECONNRESET", "EPIPE", "UND_ERR_SOCKET", "ETIMEDOUT"].includes(code)
+          || /^(aborted|terminated|socket hang up|fetch failed)$/i.test(err?.message))) {
+        const phase = transfer?.phase === "body" ? "接收结果时" : "等待响应时";
+        const reason = transfer?.timeout === "idle" ? "传输停滞" :
+          transfer?.timeout === "max" ? "达到总时限" : transfer?.timeout ? "请求超时" : "连接中断";
+        const stats = transfer ? `（${Math.round(transfer.elapsedMs / 1000)} 秒，已接收 ${transfer.receivedBytes} 字节）` : "";
+        throw new Error(`Gemini (${targetModel}) ${phase}${reason}${stats}。可能已计费，请先核对用量，未自动重试。`, { cause: err });
+      }
       if (err?.name === "AbortError") {
-        if (signal?.aborted) throw new Error(`Gemini (${targetModel}) 请求已取消。`);
         const hint = retry ? "请重试。" : "服务器可能仍在处理，请先核对用量，避免重复付费。";
         throw new Error(`Gemini (${targetModel}) 请求超时（>${Math.round(timeoutMs / 1000)}s）。${hint}`);
       }

@@ -39,6 +39,10 @@ type Resume = { projectId: string; runId: string; count: number };
 // Neither an imported draft nor a saved recipe may opt into reuse or billing.
 const selections = new WeakMap<Values, Resume>();
 const pending = new WeakMap<Values, symbol>();
+// A lookup stays in this panel, bound to the project from which it was made.
+// The source project is never opened or made active by browsing or reusing it.
+type Lookup = { owner?: string; rows: { source: Resume; date: string }[]; index: number };
+const lookups = new WeakMap<Values, Lookup>();
 
 function latestRun(id: PackId, project?: Values) {
   const runs = project?.workflowRuns;
@@ -52,10 +56,21 @@ function reusable(id: PackId, project?: Values): Resume | undefined {
   const projectId = project?.id;
   const run = latestRun(id, project);
   const count = run?.reusableCount;
-  if (run?.status !== "failed_partial" || typeof projectId !== "string" || !projectId.trim() ||
+  if (!["failed_partial", "cancelled_partial"].includes(run?.status) || typeof projectId !== "string" || !projectId.trim() ||
       typeof run.runId !== "string" || !run.runId.trim() || !Number.isInteger(count) ||
       count <= 0 || count > packs[id].requests) return;
   return { projectId, runId: run.runId, count };
+}
+
+function lookupFor(values: Values, project?: Values) {
+  const lookup = lookups.get(values);
+  if (values.mode === "ai" && lookup?.owner === project?.id) return lookup;
+  lookups.delete(values);
+}
+
+function candidateFor(id: PackId, values: Values, project?: Values) {
+  const lookup = lookupFor(values, project);
+  return lookup?.rows[lookup.index]?.source ?? reusable(id, project);
 }
 
 function sameSource(a?: Resume, b?: Resume) {
@@ -65,7 +80,7 @@ function sameSource(a?: Resume, b?: Resume) {
 export function isLocalFlagshipReuse(id: PackId, values: Values, project?: Values) {
   const resume = selections.get(values);
   return values.mode === "ai" && resume?.count === packs[id].requests &&
-    !(id === "commerce-director" && values.lyria === true) && sameSource(resume, reusable(id, project));
+    !(id === "commerce-director" && values.lyria === true) && sameSource(resume, candidateFor(id, values, project));
 }
 
 function reuseGuide(id: PackId, localOnly: boolean) {
@@ -109,7 +124,8 @@ function localGuide(id: PackId) {
 
 export function renderFlagship(id: PackId, values: Values, project?: Values) {
   const ai = values.mode === "ai";
-  const candidate = ai ? reusable(id, project) : undefined;
+  const lookup = lookupFor(values, project);
+  const candidate = ai ? candidateFor(id, values, project) : undefined;
   if (!sameSource(selections.get(values), candidate)) selections.delete(values);
   const resume = selections.get(values);
   const localOnly = isLocalFlagshipReuse(id, values, project);
@@ -121,6 +137,13 @@ export function renderFlagship(id: PackId, values: Values, project?: Values) {
       <button type="button" class="cf-seg-btn ${ai ? "is-active" : ""}" data-flagship-mode="ai" aria-pressed="${ai}">${localOnly ? t("复用 AI 图片", "Reuse AI images") : t("AI 生成 · 付费", "AI · Paid API")}</button>
     </div>
     <div class="cf-flagship-guide${ai && !localOnly ? " is-paid" : ""}">
+      ${ai ? `<button type="button" class="cf-chip" id="flagship-find">${t("查找中断任务", "Find interrupted runs")}</button>` : ""}
+      ${lookup?.rows.length ? `<label class="cf-field">${t("选择素材来源（不会切换工程），然后勾选复用", "Select a source, then check Reuse. Your project stays open.")}
+        <select class="cf-select" id="flagship-source">
+          <option value="-1">${t("当前工程", "Current project")}</option>
+          ${lookup.rows.map(({ source, date }, i) => `<option value="${i}" ${i === lookup.index ? "selected" : ""}>${t(`${source.count} 张图`, `${source.count} ${source.count === 1 ? "image" : "images"}`)} · ${date}</option>`).join("")}
+        </select>
+      </label>` : ""}
       ${candidate ? `<label class="cf-flow-toggle">
         <input id="flagship-resume" type="checkbox" ${resume ? "checked" : ""}/>
         <span>${t(`复用上次中断前完成的 ${candidate.count} 张图`, `Reuse ${candidate.count} saved ${candidate.count === 1 ? "image" : "images"} from the interrupted run`)}</span>
@@ -145,15 +168,67 @@ function orderedSheets(keys: string[], files: File[]) {
 }
 
 export function bindFlagship(host: PanelHost, id: PackId, values: Values, load: (file: File) => Promise<string>) {
-  const { render, toast, state } = host;
+  const { toast, state } = host;
+  // On narrow panels the card list sits above the runner. Replacing the
+  // module resets scrollTop, hiding the choices the user just asked to see.
+  const render = () => {
+    host.render();
+    document.querySelector(".cf-flagship")?.scrollIntoView({ block: "nearest" });
+  };
   pending.delete(state);
-  const candidate = reusable(id, state.project);
+  const candidate = candidateFor(id, values, state.project);
+  const find = document.getElementById("flagship-find") as HTMLButtonElement | null;
+  find?.addEventListener("click", async () => {
+    if (state.busy || find.disabled) return;
+    const owner = state.project?.id;
+    find.disabled = true;
+    try {
+      const res = await host.callTool("studio_refresh_workflows", { recoveryFor: id });
+      if (!find.isConnected || state.busy || state.modal || state.project?.id !== owner ||
+          state.selectedWorkflowId !== id || values.mode !== "ai") return;
+      const rows: Lookup["rows"] = [];
+      for (const run of res?.interrupted || []) {
+        if (run?.projectId === owner || run?.workflowId !== id) continue;
+        const source = reusable(id, { id: run.projectId, workflowRuns: [run] });
+        if (source) rows.push({ source, date: new Date(run.createdAt).toLocaleString(isEn() ? "en-US" : "zh-CN", { dateStyle: "short", timeStyle: "short" }) });
+      }
+      if (!rows.length) {
+        if (lookups.delete(values)) {
+          selections.delete(values);
+          if (id === "commerce-director") values.lyria = false;
+          render();
+        }
+        return toast(t(
+          "最近 40 个工程中没有其他可复用任务。刚停止的任务可能仍在保存，请稍后再查。",
+          "No other recoverable runs in the last 40 projects. A stopped run may still be saving. Check again shortly.",
+        ), "info");
+      }
+      lookups.set(values, { owner, rows, index: -1 });
+      selections.delete(values);
+      if (id === "commerce-director") values.lyria = false;
+      render();
+    } catch {
+      toast(t("读取失败，请重新连接后再查。未发起生成。", "Reconnect to look up saved runs. No generation requested."), "error");
+    } finally {
+      find.disabled = false;
+    }
+  });
+  const select = document.getElementById("flagship-source") as HTMLSelectElement | null;
+  select?.addEventListener("change", () => {
+    const lookup = lookupFor(values, state.project);
+    if (!lookup || !select.isConnected || state.busy || state.selectedWorkflowId !== id) return;
+    const index = Number(select.value);
+    lookup.index = lookup.rows[index] ? index : -1;
+    selections.delete(values);
+    if (id === "commerce-director") values.lyria = false;
+    render();
+  });
   const checkbox = document.getElementById("flagship-resume") as HTMLInputElement | null;
   checkbox?.addEventListener("change", () => {
     // Changing the recovery plan must never carry over a paid soundtrack.
     if (id === "commerce-director") values.lyria = false;
     if (checkbox.checked && candidate && values.mode === "ai" && state.selectedWorkflowId === id &&
-        sameSource(candidate, reusable(id, state.project))) selections.set(values, candidate);
+        sameSource(candidate, candidateFor(id, values, state.project))) selections.set(values, candidate);
     else selections.delete(values);
     render();
   });
@@ -232,10 +307,12 @@ export function runFlagship(host: PanelHost, pack: any, id: PackId, values: Valu
   const projectId = state.project?.id;
   const { runId, status, reusableCount } = latestRun(id, state.project) || {};
   const changed = () => toast(t("工程、运行记录或输入已变化，请重新确认。", "Project, run or inputs changed. Review again."), "error");
-  if (resume && !sameSource(resume, reusable(id, state.project))) {
+  if (resume && !sameSource(resume, candidateFor(id, values, state.project))) {
     host.render();
     return changed();
   }
+  if (!resume && (lookupFor(values, state.project)?.index ?? -1) >= 0)
+    return toast(t("请先勾选复用，或将素材来源切回当前工程。", "Check Reuse or return to the current project first."), "info");
   const consent = Symbol();
   let consumed = false;
   pending.set(state, consent);

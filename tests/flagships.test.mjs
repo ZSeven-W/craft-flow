@@ -68,6 +68,12 @@ for i in range(1,4):
     for await (const b of req) body += b;
     calls.push(JSON.parse(body));
     const result = results[calls.length - 1];
+    if (result === "no-headers") { req.socket.destroy(); return; }
+    if (result === "cut-off") {
+      res.writeHead(200, {"Content-Type":"application/json","Content-Length":"1000"});
+      res.write("abcdef", () => setTimeout(() => res.destroy(), 50));
+      return;
+    }
     if (result === "upstream-abort") {
       res.writeHead(503, {"Content-Type":"application/json"});
       res.end(JSON.stringify({error:{message:"upstream aborted response"}}));
@@ -207,6 +213,17 @@ for i in range(1,4):
     assert.equal(dropped.structuredContent.run.reusableCount,1);
     assert.equal(dropped.structuredContent.run.imageHashes.length,1);
     assert.equal(dropped.structuredContent.run.outputs[0].label,"scene1");
+    assert.ok(calls.filter(c => c.generationConfig.imageConfig).every(c => c.generationConfig.imageConfig.imageSize === "1K"));
+    for (const [fault, expected] of [["no-headers", /等待响应时连接中断.*已接收 0 字节/], ["cut-off", /接收结果时连接中断.*已接收 6 字节/]]) {
+      results.push("scene1",fault);
+      const lost = await run(ad,{...inputs[ad],mode:"ai",confirmApi:true,lyria:true});
+      assert.ok(lost.isError);
+      assert.equal(calls.length,results.length);
+      assert.match(lost.content[0].text,expected);
+      assert.doesNotMatch(lost.content[0].text,/fixture-only|取消/);
+      assert.equal(lost.structuredContent.run.status,"failed_partial");
+      assert.equal(lost.structuredContent.run.reusableCount,1);
+    }
   } finally {
     await client.close();
   }

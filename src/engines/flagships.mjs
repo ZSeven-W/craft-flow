@@ -156,7 +156,7 @@ export async function prepareFlagship({ pack, prepared, projectId, configFile, s
           count <= 0 || count > plan.length || !readHistory) reject();
       const history = readHistory(prior);
       const record = history?.runs?.filter(row => row.workflowId === id).at(-1);
-      if (record?.runId !== runId || record.status !== "failed_partial" || record.planHash !== prepared.planHash ||
+      if (record?.runId !== runId || !["failed_partial", "cancelled_partial"].includes(record.status) || record.planHash !== prepared.planHash ||
           record.reusableCount !== count || record.imageHashes?.length !== count ||
           !new RegExp("^wf_" + id + "_[a-z0-9]+$").test(runId)) reject();
       const parent = paths.join(history.dir, "workflows", runId);
@@ -201,7 +201,9 @@ export async function prepareFlagship({ pack, prepared, projectId, configFile, s
         if (!config) throw new Error("缺少本地原图，未发起 API 请求。");
         const response = await callGeminiModel(configFile, null, {
           contents: [{ parts: [...(reference ? [reference] : []), { text: prompt }] }],
-          generationConfig: { responseModalities: ["IMAGE"], imageConfig: { ...imageConfig, imageSize: "2K" } },
+          // A 1K sheet covers the 240/256px exports and 720p portrait shots.
+          // Keep resolution outside the plan digest so verified 2K originals remain reusable.
+          generationConfig: { responseModalities: ["IMAGE"], imageConfig: { ...imageConfig, imageSize: "1K" } },
         }, 480_000, { signal, retry: false, config });
         file = generatedFile(runDir, key, response);
       }
@@ -213,9 +215,8 @@ export async function prepareFlagship({ pack, prepared, projectId, configFile, s
       prepared.imageHashes.push(hash);
       return { path: file, previewImagePath: file, outputs: [{ path: file, kind: "image", label: key }] };
     } catch (error) {
-      const interruption = !signal?.aborted && (error.code === "ECONNRESET" || /^(aborted|terminated|socket hang up)$/i.test(error.message));
-      const detail = interruption ? "接收原图时连接中断，服务端可能已处理请求。请先核对用量。" : error.message;
-      throw new Error("第 " + (index + 1) + "/" + plan.length + " 组（" + key + "）已暂停，未自动重试。请核对 API 用量和本次原图 " + runDir + "。\n" + detail);
+      if (signal?.aborted) throw error;
+      throw new Error("第 " + (index + 1) + "/" + plan.length + " 组（" + key + "）已暂停，未自动重试。请核对 API 用量和本次原图 " + runDir + "。\n" + error.message);
     }
   };
 }

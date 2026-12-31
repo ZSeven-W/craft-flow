@@ -90,7 +90,10 @@ function stripAuthHeaders(headers) {
   return out;
 }
 
-function requestViaHttpProxy({ targetUrl, proxyUrl, method, headers, bodyBuffer, timeoutMs, maxBytes, signal }) {
+// Long-running requests share one response reader for direct HTTP(S) and
+// CONNECT. This keeps their first-byte deadline independent of fetch's own
+// headers timeout, without replacing the process-wide fetch dispatcher.
+function requestBuffered({ targetUrl, proxyUrl, method, headers, bodyBuffer, timeoutMs, responseTimeout, startedAt, maxBytes, signal }) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
       const e = new Error("Request aborted");
@@ -100,8 +103,8 @@ function requestViaHttpProxy({ targetUrl, proxyUrl, method, headers, bodyBuffer,
     }
 
     const target = new URL(targetUrl);
-    const proxy = new URL(proxyUrl);
-    if (proxy.protocol !== "http:") {
+    const proxy = proxyUrl ? new URL(proxyUrl) : null;
+    if (proxy && proxy.protocol !== "http:") {
       reject(
         new Error(
           `暂不支持 ${proxy.protocol} 代理协议（当前仅支持标准 HTTP CONNECT 代理 http://host:port），请调整代理设置或环境变量。`
@@ -111,15 +114,22 @@ function requestViaHttpProxy({ targetUrl, proxyUrl, method, headers, bodyBuffer,
     }
     const isTargetHttps = target.protocol === "https:";
     const targetPort = Number(target.port) || (isTargetHttps ? 443 : 80);
-    const proxyPort = Number(proxy.port) || 80;
+    const proxyPort = Number(proxy?.port) || 80;
 
     let settled = false;
     let connectReq = null;
     let mainReq = null;
     let tlsSocket = null;
+    let timer;
+    let maxTimer;
+    let headersAt = null;
+    let lastProgress = startedAt;
+    let receivedBytes = 0;
+    let timeout = null;
 
     const cleanup = () => {
       clearTimeout(timer);
+      clearTimeout(maxTimer);
       if (signal && onAbort) {
         try {
           signal.removeEventListener("abort", onAbort);
@@ -139,24 +149,45 @@ function requestViaHttpProxy({ targetUrl, proxyUrl, method, headers, bodyBuffer,
       if (settled) return;
       settled = true;
       cleanup();
-      if (err) reject(err);
-      else resolve(val);
+      if (err) {
+        if (responseTimeout) {
+          const now = performance.now();
+          // Only timing and byte counts. Never include URLs, headers, or
+          // request/response data, and preserve the original transport code.
+          err.transfer = {
+            phase: headersAt === null ? "headers" : "body",
+            receivedBytes,
+            elapsedMs: Math.round(now - startedAt),
+            firstByteMs: headersAt === null ? null : Math.round(headersAt - startedAt),
+            idleMs: Math.round(now - lastProgress),
+            timeout,
+          };
+        }
+        reject(err);
+        destroyAll();
+      } else resolve(val);
     };
 
     const onAbort = () => {
-      destroyAll();
       const e = new Error("Request aborted");
       e.name = "AbortError";
       done(e);
     };
     if (signal) signal.addEventListener("abort", onAbort, { once: true });
 
-    const timer = setTimeout(() => {
-      destroyAll();
+    const expire = (reason) => {
+      if (signal?.aborted) return onAbort();
+      timeout = reason;
       const e = new Error("Request timeout");
       e.name = "AbortError";
       done(e);
-    }, timeoutMs);
+    };
+    if (responseTimeout) {
+      const remaining = responseTimeout.maxMs - (performance.now() - startedAt);
+      if (remaining <= 0) return expire("max");
+      maxTimer = setTimeout(expire, Math.ceil(remaining), "max");
+    }
+    timer = setTimeout(expire, timeoutMs, "headers");
 
     const reqHeaders = { ...headers };
     if (bodyBuffer && !reqHeaders["Content-Length"] && !reqHeaders["content-length"]) {
@@ -164,18 +195,32 @@ function requestViaHttpProxy({ targetUrl, proxyUrl, method, headers, bodyBuffer,
     }
 
     const collectResponse = (res) => {
+      if (settled) return res.destroy();
       const chunks = [];
-      let total = 0;
+      res.on("error", (e) => done(e));
+      if (responseTimeout) {
+        headersAt = lastProgress = performance.now();
+        clearTimeout(timer);
+        timer = setTimeout(expire, responseTimeout.idleMs, "idle");
+        if (Number(res.headers["content-length"]) > maxBytes) {
+          return done(new Error(`响应体超过最大限制（>${Math.round(maxBytes / 1024 / 1024)} MB）`));
+        }
+      }
       res.on("data", (c) => {
-        total += c.length;
-        if (total > maxBytes) {
-          destroyAll();
+        if (settled || !c.length) return;
+        receivedBytes += c.length;
+        if (receivedBytes > maxBytes) {
           done(new Error(`响应体超过最大限制（>${Math.round(maxBytes / 1024 / 1024)} MB）`));
           return;
+        }
+        if (responseTimeout) {
+          lastProgress = performance.now();
+          timer.refresh();
         }
         chunks.push(c);
       });
       res.on("end", () => {
+        if (settled) return;
         done(null, {
           ok: (res.statusCode || 0) >= 200 && (res.statusCode || 0) < 300,
           status: res.statusCode || 0,
@@ -183,24 +228,31 @@ function requestViaHttpProxy({ targetUrl, proxyUrl, method, headers, bodyBuffer,
           buffer: Buffer.concat(chunks),
         });
       });
-      res.on("error", (e) => done(e));
     };
 
+    const send = (transport, ...args) => {
+      try {
+        mainReq = transport.request(...args, collectResponse);
+        mainReq.on("error", (e) => done(e));
+        mainReq.end(bodyBuffer || undefined);
+      } catch (err) {
+        // Invalid request options can throw before a socket emits an error.
+        done(err);
+      }
+    };
+
+    if (!proxy) {
+      return send(isTargetHttps ? https : http, target, { method, headers: reqHeaders, agent: false });
+    }
+
     if (!isTargetHttps) {
-      mainReq = http.request(
-        {
-          host: proxy.hostname,
-          port: proxyPort,
-          method,
-          path: targetUrl,
-          headers: { ...reqHeaders, Host: target.host },
-        },
-        collectResponse
-      );
-      mainReq.on("error", (e) => done(e));
-      if (bodyBuffer) mainReq.write(bodyBuffer);
-      mainReq.end();
-      return;
+      return send(http, {
+        host: proxy.hostname,
+        port: proxyPort,
+        method,
+        path: targetUrl,
+        headers: { ...reqHeaders, Host: target.host },
+      });
     }
 
     // HTTPS over HTTP CONNECT tunnel
@@ -237,21 +289,15 @@ function requestViaHttpProxy({ targetUrl, proxyUrl, method, headers, bodyBuffer,
       });
       tlsSocket.on("error", (e) => done(e));
 
-      mainReq = https.request(
-        {
-          hostname: target.hostname,
-          port: targetPort,
-          path: target.pathname + target.search,
-          method,
-          headers: reqHeaders,
-          createConnection: () => tlsSocket,
-        },
-        collectResponse
-      );
-
-      mainReq.on("error", (e) => done(e));
-      if (bodyBuffer) mainReq.write(bodyBuffer);
-      mainReq.end();
+      // Supplying an agent here (even agent:false) would bypass the tunnel.
+      send(https, {
+        hostname: target.hostname,
+        port: targetPort,
+        path: target.pathname + target.search,
+        method,
+        headers: reqHeaders,
+        createConnection: () => tlsSocket,
+      });
     });
 
     connectReq.on("error", (e) => done(e));
@@ -262,6 +308,9 @@ function requestViaHttpProxy({ targetUrl, proxyUrl, method, headers, bodyBuffer,
 /**
  * Proxy-aware HTTP/HTTPS fetch supporting env proxies, NO_PROXY, macOS scutil system proxy,
  * AbortSignal cancellation, response size caps, and origin-safe redirect handling.
+ * By default timeoutMs covers the whole response. With responseTimeout, it
+ * bounds the wait for response headers. Body progress renews idleMs only;
+ * maxMs bounds the entire transfer, including any followed redirects.
  */
 export async function proxyFetch(
   url,
@@ -270,12 +319,14 @@ export async function proxyFetch(
     headers = {},
     body = null,
     timeoutMs = 180_000,
+    responseTimeout = null,
     maxBytes = DEFAULT_MAX_BYTES,
     httpsOnly = false,
     followRedirects = true,
     allowedHostPattern = null,
     signal = null,
     _redirects = 0,
+    _startedAt = performance.now(),
   } = {}
 ) {
   const parsedInitial = new URL(url);
@@ -290,6 +341,14 @@ export async function proxyFetch(
     e.name = "AbortError";
     throw e;
   }
+  if (responseTimeout != null) {
+    if (![timeoutMs, responseTimeout.idleMs, responseTimeout.maxMs].every(
+      ms => Number.isInteger(ms) && ms > 0 && ms <= 2_147_483_647
+    )) throw new RangeError("Invalid response timeout limits");
+    if (!["http:", "https:"].includes(parsedInitial.protocol) || parsedInitial.username || parsedInitial.password) {
+      throw new Error("Expected an HTTP(S) URL without embedded credentials");
+    }
+  }
 
   const proxyUrl = resolveProxyUrl(url);
   const bodyBuffer =
@@ -302,14 +361,16 @@ export async function proxyFetch(
       : Buffer.from(JSON.stringify(body), "utf8");
 
   let result;
-  if (proxyUrl) {
-    result = await requestViaHttpProxy({
+  if (proxyUrl || responseTimeout) {
+    result = await requestBuffered({
       targetUrl: url,
       proxyUrl,
       method,
       headers,
       bodyBuffer,
       timeoutMs,
+      responseTimeout,
+      startedAt: _startedAt,
       maxBytes,
       signal,
     });
@@ -400,6 +461,8 @@ export async function proxyFetch(
       headers: nextHeaders,
       body: nextBody,
       timeoutMs,
+      responseTimeout,
+      _startedAt,
       maxBytes,
       httpsOnly,
       allowedHostPattern,

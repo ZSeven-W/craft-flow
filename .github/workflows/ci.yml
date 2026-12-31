@@ -121,7 +121,7 @@ jobs:
         shell: bash
         run: |
           node --test --test-reporter=tap \
-            tests/plaza-inventory.test.mjs tests/flagship-ui.test.mjs tests/flagships.test.mjs \
+            tests/plaza-inventory.test.mjs tests/flagship-ui.test.mjs tests/flagships.test.mjs tests/flagship-transport.test.mjs tests/flagship-cancel.test.mjs \
             tests/gear-foundry.test.mjs tests/sticker-factory.test.mjs tests/commerce-director.test.mjs \
             | tee flagship.tap
           grep -Eq '^# skipped 0[[:space:]]*$' flagship.tap
