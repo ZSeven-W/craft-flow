@@ -70,10 +70,12 @@ test("commerce director: single photo and supplied scenes produce verified verti
     const report = JSON.parse(fs.readFileSync(result.resultPath, "utf8"));
     assert.equal(report.durationSec, 8);
     assert.equal(report.nextModule, "timeline");
-    assert.equal(report.videoPath, path.join(result.outputDir, "spot.mp4"));
-    assert.equal(report.previewImagePath, path.join(result.outputDir, "storyboard.jpg"));
+    // Python Path.resolve() expands the Windows runner's short TEMP alias.
+    const actualDir = fs.realpathSync.native(result.outputDir);
+    assert.equal(report.videoPath, path.join(actualDir, "spot.mp4"));
+    assert.equal(report.previewImagePath, path.join(actualDir, "storyboard.jpg"));
     for (const item of report.outputs) {
-      assert.equal(path.dirname(item.path), result.outputDir);
+      assert.equal(path.dirname(item.path), actualDir);
       assert.ok(fs.statSync(item.path).size > 100);
     }
     const read = name => fs.readFileSync(path.join(result.outputDir, name));

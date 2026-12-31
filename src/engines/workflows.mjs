@@ -1686,9 +1686,12 @@ export async function executeFlowPack({
   }
 
   // Strictly confine every script-claimed output path to runDir / projDir (no symlinks, no /etc/passwd smuggling!)
-  const allowedResultRoots = [fs.realpathSync(runDir)];
+  // Windows TEMP can use an 8.3 alias while Python resolves the long name.
+  // Resolve both sides via the OS before enforcing the same directory boundary.
+  const canonicalOutput = process.platform === "win32" ? fs.realpathSync.native : fs.realpathSync;
+  const allowedResultRoots = [canonicalOutput(runDir)];
   try {
-    if (fs.existsSync(projDir)) allowedResultRoots.push(fs.realpathSync(projDir));
+    if (fs.existsSync(projDir)) allowedResultRoots.push(canonicalOutput(projDir));
   } catch {}
   const KIND_ALLOWED_EXTS = {
     image: new Set([".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"]),
@@ -1971,7 +1974,7 @@ export async function executeFlowPack({
     if (lst.isSymbolicLink() || !lst.isFile()) {
       throw new Error(`安全拦截：脚本产物不可为符号链接或目录 (${label})：${rawPath}`);
     }
-    const real = fs.realpathSync(abs);
+    const real = canonicalOutput(abs);
     const inAllowedRoot = allowedResultRoots.some((root) => real.startsWith(root + path.sep));
     if (!inAllowedRoot) {
       throw new Error(`安全拦截：脚本产物路径越界，必须位于运行目录或工程目录内 (${label})：${rawPath}`);

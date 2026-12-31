@@ -34123,9 +34123,10 @@ async function executeFlowPack({
     if (!scriptRes || typeof scriptRes !== "object" || Array.isArray(scriptRes)) {
       throw new Error("\u5DE5\u4F5C\u6D41\u811A\u672C result.json \u5FC5\u987B\u4E3A JSON \u5BF9\u8C61\u3002");
     }
-    const allowedResultRoots = [import_node_fs11.default.realpathSync(runDir)];
+    const canonicalOutput = process.platform === "win32" ? import_node_fs11.default.realpathSync.native : import_node_fs11.default.realpathSync;
+    const allowedResultRoots = [canonicalOutput(runDir)];
     try {
-      if (import_node_fs11.default.existsSync(projDir)) allowedResultRoots.push(import_node_fs11.default.realpathSync(projDir));
+      if (import_node_fs11.default.existsSync(projDir)) allowedResultRoots.push(canonicalOutput(projDir));
     } catch {
     }
     const KIND_ALLOWED_EXTS = {
@@ -34385,7 +34386,7 @@ async function executeFlowPack({
       if (lst.isSymbolicLink() || !lst.isFile()) {
         throw new Error(`\u5B89\u5168\u62E6\u622A\uFF1A\u811A\u672C\u4EA7\u7269\u4E0D\u53EF\u4E3A\u7B26\u53F7\u94FE\u63A5\u6216\u76EE\u5F55 (${label2})\uFF1A${rawPath}`);
       }
-      const real = import_node_fs11.default.realpathSync(abs);
+      const real = canonicalOutput(abs);
       const inAllowedRoot = allowedResultRoots.some((root) => real.startsWith(root + import_node_path11.default.sep));
       if (!inAllowedRoot) {
         throw new Error(`\u5B89\u5168\u62E6\u622A\uFF1A\u811A\u672C\u4EA7\u7269\u8DEF\u5F84\u8D8A\u754C\uFF0C\u5FC5\u987B\u4F4D\u4E8E\u8FD0\u884C\u76EE\u5F55\u6216\u5DE5\u7A0B\u76EE\u5F55\u5185 (${label2})\uFF1A${rawPath}`);

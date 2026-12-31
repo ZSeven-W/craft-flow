@@ -104,6 +104,8 @@ for i in range(1,4):
       assert.equal(record.status,"completed");
       assert.ok(record.outputs.length>=4);
       assert.ok(record.outputs.every(o=>fs.statSync(o.path).size>0));
+      const expectedRoot = fs.realpathSync.native(path.join(home, "data", "projects", project.id, "workflows", record.runId));
+      assert.ok(record.outputs.every(o=>o.path.startsWith(expectedRoot + path.sep)), "canonical paths must stay in this run");
       assert.ok(record.outputs.some(o=>o.path.endsWith(id===gear?"equipment.zip":id===stickers?"stickers.zip":"spot.mp4")));
       assert.equal(project.workflowRuns.at(-1).runId,record.runId);
       assert.ok(!JSON.stringify(record.recipeInputs).includes("confirmApi"));
