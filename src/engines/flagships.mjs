@@ -105,8 +105,10 @@ export async function prepareFlagship({ pack, prepared, projectId, configFile, s
   const { id } = pack;
   const values = prepared.inputs;
   const ai = values.mode === "ai";
-  if (ai && (!studio || values.confirmApi !== true)) throw new Error("请在 Craft Flow 面板确认本次 API 计费与参考图上传。");
-  if (!ai && (values.lyria || values.confirmApi || values.resume != null)) throw new Error("本地模式不能启用付费选项。");
+  const localReuse = values.confirmLocalReuse === true;
+  const apiConsent = values.confirmApi === true;
+  if (ai && (!studio || localReuse === apiConsent)) throw new Error("请在 Craft Flow 面板单独确认本地复用或本次 API 费用。");
+  if (!ai && (values.lyria || values.confirmApi || localReuse || values.resume != null)) throw new Error("本地模式不能启用付费选项。");
   const text = key => {
     const value = values[key] ?? "";
     if (typeof value !== "string" || value.length > 800 || value.includes("\0")) throw new Error("请检查输入 " + key);
@@ -115,6 +117,9 @@ export async function prepareFlagship({ pack, prepared, projectId, configFile, s
   const theme = ai ? text("theme") : "";
   if (ai && id === GEAR && !theme) throw new Error("请输入装备画风和世界观。");
   const plan = imagePlan(id, theme);
+  // A local-only confirmation must never be upgraded to a billable request.
+  const renderOnly = ai && values.resume?.count === plan.length && !(id === AD && values.lyria === true);
+  if (localReuse !== renderOnly) throw new Error("复用范围已更改，请重新确认本次制作方式。");
   const inputs = { mode: ai ? "ai" : "local" };
   if (ai) inputs.theme = theme;
   if (id === AD || (ai && id === STICKERS)) inputs.imagePath = localFile(values.imagePath, "参考图");
@@ -130,9 +135,6 @@ export async function prepareFlagship({ pack, prepared, projectId, configFile, s
     if (!ffmpegPath || !ffprobePath) throw new Error("请先安装 FFmpeg 和 ffprobe。");
     await check(python, [pack.entryPath, "--preflight"], signal, JSON.stringify(inputs));
   }
-  const config = ai ? resolveGeminiConfig(configFile) : null;
-  if (ai && (config.baseUrlInvalid || (config.effectiveAuthMode === "vertex_adc" ? !config.vertexStatus?.ready : !config.apiKey)))
-    throw new Error("请先连接 Gemini API 或 Vertex AI，或改为本地制作。");
   let reference;
   if (ai && inputs.imagePath) {
     // Decode before uploading. Pin a single reference for the entire series.
@@ -151,7 +153,7 @@ export async function prepareFlagship({ pack, prepared, projectId, configFile, s
       const { projectId: prior, runId, count } = values.resume;
       const reject = () => { throw new Error("无法复用。请检查原工程、主题、参考图和已生成的文件，本次未发起 API 请求。"); };
       if (typeof prior !== "string" || typeof runId !== "string" || !Number.isInteger(count) ||
-          count <= 0 || count >= plan.length || !readHistory) reject();
+          count <= 0 || count > plan.length || !readHistory) reject();
       const history = readHistory(prior);
       const record = history?.runs?.filter(row => row.workflowId === id).at(-1);
       if (record?.runId !== runId || record.status !== "failed_partial" || record.planHash !== prepared.planHash ||
@@ -169,6 +171,10 @@ export async function prepareFlagship({ pack, prepared, projectId, configFile, s
       }
     }
   }
+  if (localReuse && reuse.length !== plan.length) throw new Error("缺少本地原图，未发起 API 请求。");
+  const config = ai && reuse.length < plan.length ? resolveGeminiConfig(configFile) : null;
+  if (config && (config.baseUrlInvalid || (config.effectiveAuthMode === "vertex_adc" ? !config.vertexStatus?.ready : !config.apiKey)))
+    throw new Error("请先连接 Gemini API 或 Vertex AI，或改为本地制作。");
   prepared.inputs = inputs;
   prepared.effectivePreSteps = (id === AD && !ai ? [] : plan).map(({ key }, index) => ({
     id: key, action: "flagship.source", args: { index },
@@ -192,6 +198,7 @@ export async function prepareFlagship({ pack, prepared, projectId, configFile, s
         file = paths.join(runDir, key + reuse[index].ext);
         files.writeFileSync(file, reuse[index].bytes, { flag: "wx" });
       } else {
+        if (!config) throw new Error("缺少本地原图，未发起 API 请求。");
         const response = await callGeminiModel(configFile, null, {
           contents: [{ parts: [...(reference ? [reference] : []), { text: prompt }] }],
           generationConfig: { responseModalities: ["IMAGE"], imageConfig: { ...imageConfig, imageSize: "2K" } },

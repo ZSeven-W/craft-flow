@@ -7,7 +7,7 @@
 
 import { bindRecipeEvents, renderRecipeDrawer, communityUrl } from "./flow-share";
 import { bindPlazaPreviews, renderPlazaPreview } from "./plaza-previews";
-import { bindFlagship, flagshipFields, flagshipId, isFlagshipCard, renderFlagship, runFlagship } from "./flagship-flows";
+import { bindFlagship, flagshipFields, flagshipId, isFlagshipCard, isLocalFlagshipReuse, renderFlagship, runFlagship } from "./flagship-flows";
 import type { PanelHost } from "./studio-panels";
 import {
   t,
@@ -741,7 +741,7 @@ function renderInstalledRunner(host: PanelHost, workflows: any[]): string {
           style="height:34px;margin-top:4px;"
           ${!activePack.valid || (activePack.runtime === "script" && !activePack.trusted) ? "disabled" : ""}
         >
-          ${icons.spark} ${flagship ? (vals.mode === "ai" ? t("查看费用并确认", "Review API charges") : t("本地运行 · 免 Key", "Run locally · No API key")) :
+          ${icons.spark} ${flagship ? (isLocalFlagshipReuse(flagship, vals, proj) ? t("确认本地制作", "Confirm local render") : vals.mode === "ai" ? t("查看费用并确认", "Review API charges") : t("本地运行 · 免 Key", "Run locally · No API key")) :
             esc(t(`运行「${activePack.zhName}」`, activeTitle ? `Run ${activeTitle}` : "Run Flow"))}
         </button>
       </div>
@@ -1433,7 +1433,7 @@ export function bindFlowsEvents(host: PanelHost) {
         reuseActive
           ? t("作用于当前工程（运行前已自动备份）", "Running on active project (auto-backed up before run)")
           : t("正在独立新工程中运行工作流（不覆盖当前工程图层）", "Running in an isolated new project (current layers preserved)"),
-        (source && source.mode !== "api") || (flagship && inputs.mode === "local") ? t("本地渲染", "Local render") : undefined
+        (source && source.mode !== "api") || (flagship && (inputs.mode === "local" || inputs.confirmLocalReuse === true)) ? t("本地渲染", "Local render") : undefined
       );
       try {
         const res = await callTool("studio_run_flow_pack", {
@@ -1450,7 +1450,7 @@ export function bindFlowsEvents(host: PanelHost) {
         if (flagship && partial?.run?.status === "failed_partial" && partial.run.workflowId === flagship && partial.project) {
           hydrate({ ...partial, requestedMode: "flows", requestedFlowsTab: "installed", forceRefresh: true });
         }
-        const caution = flagship && inputs.mode === "ai"
+        const caution = flagship && inputs.confirmApi === true
           ? t(" 未自动重试。请先核对已生成的素材和费用。", " No automatic retry. Check your generated assets and charges first.")
           : "";
         toast((err?.message || t("工作流运行失败", "Workflow failed")) + caution, "error");

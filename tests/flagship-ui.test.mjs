@@ -19,10 +19,11 @@ function panel(id, lang = "en", source = "builtin") {
   const pack = { ...manifest, source, valid: true, trusted: true };
   const ids = new Map();
   const modes = [];
+  const checks = [];
   const document = {
     getElementById: key => ids.get(key),
     querySelector: () => null,
-    querySelectorAll: query => query === "[data-flagship-mode]" ? modes : [],
+    querySelectorAll: query => query === "[data-flagship-mode]" ? modes : query === "[data-wf-check]" ? checks : [],
   };
   const register = element => ({
     ...element,
@@ -54,14 +55,23 @@ function panel(id, lang = "en", source = "builtin") {
     render() {
       h.html = ui.renderFlowsView(h);
       modes.length = 0;
+      checks.length = 0;
       ids.clear();
       for (const [, key] of h.html.matchAll(/\sid="([^"]+)"/g)) ids.set(key, register({ isConnected: true }));
       for (const [, key] of h.html.matchAll(/data-flagship-mode="([^"]+)"/g))
         modes.push(register({ dataset: { flagshipMode: key } }));
+      for (const [, key, suffix] of h.html.matchAll(/data-wf-check="([^"]+)"([^>]*)/g))
+        checks.push(register({ dataset: { wfCheck: key }, checked: suffix.includes("checked") }));
       ui.bindFlowsEvents(h);
     },
     run: () => ids.get("btn-wf-run").click(),
     select: mode => modes.find(it => it.dataset.flagshipMode === mode).click(),
+    music(checked) {
+      const checkbox = checks.find(it => it.dataset.wfCheck === "lyria");
+      assert.ok(checkbox);
+      checkbox.checked = checked;
+      checkbox.change();
+    },
     resume(checked) {
       const checkbox = ids.get("flagship-resume");
       assert.ok(checkbox);
@@ -179,7 +189,7 @@ test("Reuse only appears for the latest eligible run of this workflow in AI mode
   const latest = { ...run, runId: "wf_sticker-factory_def" };
   for (const invalid of [
     { status: "completed" }, { status: "failed" }, { runId: "" },
-    ...[undefined, 0, -2, "1", 1.5, 4, 5].map(reusableCount => ({ reusableCount })),
+    ...[undefined, 0, -2, "1", 1.5, 5].map(reusableCount => ({ reusableCount })),
   ]) {
     project.workflowRuns = [run, { ...latest, ...invalid }];
     h.render();
@@ -200,6 +210,7 @@ test("Reuse is opt-in only, ignores injected draft fields and costs the full amo
   const h = interrupted("gear-foundry", 7);
   h.values.resume = { projectId: "p2", runId: "wrong", count: 9 };
   h.values.confirmApi = true;
+  h.values.confirmLocalReuse = true;
   h.render();
   assert.match(h.html, /10 image requests/);
   assert.doesNotMatch(h.html, /id="flagship-resume"[^>]*checked/);
@@ -216,10 +227,11 @@ test("Reuse is opt-in only, ignores injected draft fields and costs the full amo
 
 test("Resume sends exactly the displayed source after consent and never discounts Lyria", async () => {
   const h = interrupted("commerce-director", 2);
+  h.music(true);
   h.resume(true);
+  assert.equal(h.values.lyria, false);
   assert.doesNotMatch(h.html, /one Lyria 4/);
-  h.values.lyria = true;
-  h.render();
+  h.music(true);
   const price = /Reuse 2 images\. Only 1 image request via .*plus one Lyria 4/;
   assert.match(h.html, price);
   await h.run();
@@ -298,4 +310,89 @@ test("A failed paid run hydrates the partial project without automatically optin
   await h.dialog.onConfirm();
   assert.equal(h.calls.length, 2);
   assert.deepEqual(h.calls.at(-1)[1].inputs.resume, { projectId: "interrupted", runId: run.runId, count: 3 });
+});
+
+test("Full sets from all three workflows can finish locally after a single explicit local confirmation", async () => {
+  for (const [id, count] of [["commerce-director", 3], ["sticker-factory", 4], ["gear-foundry", 10]]) {
+    const h = interrupted(id, count);
+    if (id === "commerce-director") h.music(true);
+    assert.match(h.html, /Review API charges/);
+    h.resume(true);
+    if (id === "commerce-director") {
+      assert.equal(h.values.lyria, false);
+      assert.doesNotMatch(h.html, /data-wf-check="lyria"[^>]*checked/);
+      assert.match(h.html, /locally composed soundtrack/);
+    }
+    assert.match(h.html, /Confirm local render/);
+    assert.doesNotMatch(h.html, /Review API charges|Paid API|cf-flagship-guide is-paid/);
+    assert.ok(h.html.includes(`Reuse all ${count} images. 0 image requests.`));
+    assert.match(h.html, /No image or prompt uploads\. No API calls/);
+    await h.run();
+    assert.equal(h.calls.length, 0);
+    assert.equal(h.dialog.title, "Confirm local render");
+    assert.equal(h.dialog.confirmLabel, "Render locally");
+    assert.match(h.dialog.message, /0 image requests.*No API calls/);
+    assert.doesNotMatch(h.dialog.message, /will be sent|billed|charges|before billing|Lyria/);
+    await h.dialog.onConfirm();
+    await h.dialog.onConfirm();
+    assert.equal(h.calls.length, 1);
+    const inputs = h.calls[0][1].inputs;
+    assert.equal(inputs.mode, "ai");
+    assert.deepEqual(inputs.resume, { projectId: "p1", runId: `wf_${id}_abc`, count });
+    assert.equal(inputs.confirmLocalReuse, true);
+    assert.equal(Object.hasOwn(inputs, "confirmApi"), false);
+    assert.equal(h.values.confirmLocalReuse, undefined);
+  }
+});
+
+test("All three ad shots with an explicit new Lyria request bill music alone and keep the photo local", async () => {
+  const h = interrupted("commerce-director", 3, "zh");
+  h.resume(true);
+  await h.run();
+  assert.match(h.dialog.message, /复用全部 3 张图，0 次生图请求.*本机合成配乐.*不调用 API/);
+  const local = h.dialog;
+  h.music(true);
+  await local.onConfirm();
+  assert.equal(h.calls.length, 0);
+  const price = /复用全部 3 张图，0 次生图请求。原图留在本机。仅发送包含主题的配乐提示词，调用 1 次 Lyria 4.*可能重复计费/;
+  assert.match(h.html, price);
+  assert.match(h.html, /查看费用并确认/);
+  await h.run();
+  assert.equal(h.dialog.title, "确认本次 API 费用");
+  assert.match(h.dialog.message, price);
+  assert.doesNotMatch(h.dialog.message, /所选参考图|发送到已配置的 API 服务|不调用 API/);
+  assert.equal(h.calls.length, 0);
+  await h.dialog.onConfirm();
+  const inputs = h.calls[0][1].inputs;
+  assert.equal(inputs.confirmApi, true);
+  assert.equal(inputs.lyria, true);
+  assert.equal(inputs.resume.count, 3);
+  assert.equal(Object.hasOwn(inputs, "confirmLocalReuse"), false);
+});
+
+test("Full reuse consent expires when the source or music plan changes and never spills into new generation", async () => {
+  const h = interrupted("commerce-director", 3);
+  h.resume(true);
+  h.music(true);
+  await h.run();
+  assert.match(h.dialog.message, /0 image requests.*one Lyria 4 request.*charged again/);
+  const music = h.dialog;
+  h.music(false);
+  await music.onConfirm();
+  assert.equal(h.calls.length, 0);
+  await h.run();
+  const local = h.dialog;
+  h.state.project.workflowRuns[0].reusableCount = 2;
+  await local.onConfirm();
+  assert.equal(h.calls.length, 0);
+  h.render();
+  assert.match(h.html, /3 image requests/);
+  assert.doesNotMatch(h.html, /Confirm local render/);
+  await h.run();
+  await h.dialog.onConfirm();
+  const inputs = h.calls[0][1].inputs;
+  assert.equal(inputs.confirmApi, true);
+  assert.equal(inputs.confirmLocalReuse, undefined);
+  assert.equal(inputs.resume, undefined);
+  assert.equal(inputs.lyria, false);
 });

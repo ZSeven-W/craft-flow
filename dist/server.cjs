@@ -46931,8 +46931,10 @@ async function prepareFlagship({ pack, prepared, projectId, configFile, signal, 
   const { id } = pack;
   const values = prepared.inputs;
   const ai = values.mode === "ai";
-  if (ai && (!studio || values.confirmApi !== true)) throw new Error("\u8BF7\u5728 Craft Flow \u9762\u677F\u786E\u8BA4\u672C\u6B21 API \u8BA1\u8D39\u4E0E\u53C2\u8003\u56FE\u4E0A\u4F20\u3002");
-  if (!ai && (values.lyria || values.confirmApi || values.resume != null)) throw new Error("\u672C\u5730\u6A21\u5F0F\u4E0D\u80FD\u542F\u7528\u4ED8\u8D39\u9009\u9879\u3002");
+  const localReuse = values.confirmLocalReuse === true;
+  const apiConsent = values.confirmApi === true;
+  if (ai && (!studio || localReuse === apiConsent)) throw new Error("\u8BF7\u5728 Craft Flow \u9762\u677F\u5355\u72EC\u786E\u8BA4\u672C\u5730\u590D\u7528\u6216\u672C\u6B21 API \u8D39\u7528\u3002");
+  if (!ai && (values.lyria || values.confirmApi || localReuse || values.resume != null)) throw new Error("\u672C\u5730\u6A21\u5F0F\u4E0D\u80FD\u542F\u7528\u4ED8\u8D39\u9009\u9879\u3002");
   const text = (key2) => {
     const value = values[key2] ?? "";
     if (typeof value !== "string" || value.length > 800 || value.includes("\0")) throw new Error("\u8BF7\u68C0\u67E5\u8F93\u5165 " + key2);
@@ -46941,6 +46943,8 @@ async function prepareFlagship({ pack, prepared, projectId, configFile, signal, 
   const theme = ai ? text("theme") : "";
   if (ai && id === GEAR && !theme) throw new Error("\u8BF7\u8F93\u5165\u88C5\u5907\u753B\u98CE\u548C\u4E16\u754C\u89C2\u3002");
   const plan = imagePlan(id, theme);
+  const renderOnly = ai && values.resume?.count === plan.length && !(id === AD && values.lyria === true);
+  if (localReuse !== renderOnly) throw new Error("\u590D\u7528\u8303\u56F4\u5DF2\u66F4\u6539\uFF0C\u8BF7\u91CD\u65B0\u786E\u8BA4\u672C\u6B21\u5236\u4F5C\u65B9\u5F0F\u3002");
   const inputs = { mode: ai ? "ai" : "local" };
   if (ai) inputs.theme = theme;
   if (id === AD || ai && id === STICKERS) inputs.imagePath = localFile(values.imagePath, "\u53C2\u8003\u56FE");
@@ -46956,9 +46960,6 @@ async function prepareFlagship({ pack, prepared, projectId, configFile, signal, 
     if (!ffmpegPath || !ffprobePath) throw new Error("\u8BF7\u5148\u5B89\u88C5 FFmpeg \u548C ffprobe\u3002");
     await check3(python, [pack.entryPath, "--preflight"], signal, JSON.stringify(inputs));
   }
-  const config2 = ai ? resolveGeminiConfig(configFile) : null;
-  if (ai && (config2.baseUrlInvalid || (config2.effectiveAuthMode === "vertex_adc" ? !config2.vertexStatus?.ready : !config2.apiKey)))
-    throw new Error("\u8BF7\u5148\u8FDE\u63A5 Gemini API \u6216 Vertex AI\uFF0C\u6216\u6539\u4E3A\u672C\u5730\u5236\u4F5C\u3002");
   let reference;
   if (ai && inputs.imagePath) {
     const validate3 = "from PIL import Image; import sys; i=Image.open(sys.argv[1]); assert i.format in ('PNG','WEBP','JPEG') and not getattr(i,'is_animated',False); i.load()";
@@ -46975,7 +46976,7 @@ async function prepareFlagship({ pack, prepared, projectId, configFile, signal, 
       const reject3 = () => {
         throw new Error("\u65E0\u6CD5\u590D\u7528\u3002\u8BF7\u68C0\u67E5\u539F\u5DE5\u7A0B\u3001\u4E3B\u9898\u3001\u53C2\u8003\u56FE\u548C\u5DF2\u751F\u6210\u7684\u6587\u4EF6\uFF0C\u672C\u6B21\u672A\u53D1\u8D77 API \u8BF7\u6C42\u3002");
       };
-      if (typeof prior !== "string" || typeof runId !== "string" || !Number.isInteger(count) || count <= 0 || count >= plan.length || !readHistory) reject3();
+      if (typeof prior !== "string" || typeof runId !== "string" || !Number.isInteger(count) || count <= 0 || count > plan.length || !readHistory) reject3();
       const history = readHistory(prior);
       const record3 = history?.runs?.filter((row) => row.workflowId === id).at(-1);
       if (record3?.runId !== runId || record3.status !== "failed_partial" || record3.planHash !== prepared.planHash || record3.reusableCount !== count || record3.imageHashes?.length !== count || !new RegExp("^wf_" + id + "_[a-z0-9]+$").test(runId)) reject3();
@@ -46990,6 +46991,10 @@ async function prepareFlagship({ pack, prepared, projectId, configFile, signal, 
       }
     }
   }
+  if (localReuse && reuse.length !== plan.length) throw new Error("\u7F3A\u5C11\u672C\u5730\u539F\u56FE\uFF0C\u672A\u53D1\u8D77 API \u8BF7\u6C42\u3002");
+  const config2 = ai && reuse.length < plan.length ? resolveGeminiConfig(configFile) : null;
+  if (config2 && (config2.baseUrlInvalid || (config2.effectiveAuthMode === "vertex_adc" ? !config2.vertexStatus?.ready : !config2.apiKey)))
+    throw new Error("\u8BF7\u5148\u8FDE\u63A5 Gemini API \u6216 Vertex AI\uFF0C\u6216\u6539\u4E3A\u672C\u5730\u5236\u4F5C\u3002");
   prepared.inputs = inputs;
   prepared.effectivePreSteps = (id === AD && !ai ? [] : plan).map(({ key: key2 }, index) => ({
     id: key2,
@@ -47019,6 +47024,7 @@ async function prepareFlagship({ pack, prepared, projectId, configFile, signal, 
         file = import_node_path34.default.join(runDir, key2 + reuse[index].ext);
         import_node_fs33.default.writeFileSync(file, reuse[index].bytes, { flag: "wx" });
       } else {
+        if (!config2) throw new Error("\u7F3A\u5C11\u672C\u5730\u539F\u56FE\uFF0C\u672A\u53D1\u8D77 API \u8BF7\u6C42\u3002");
         const response = await callGeminiModel(configFile, null, {
           contents: [{ parts: [...reference ? [reference] : [], { text: prompt }] }],
           generationConfig: { responseModalities: ["IMAGE"], imageConfig: { ...imageConfig, imageSize: "2K" } }

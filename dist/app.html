@@ -32983,18 +32983,34 @@ ${plain(form.originalAuthor)}`);
     const projectId = project?.id;
     const run = latestRun(id, project);
     const count = run?.reusableCount;
-    if (run?.status !== "failed_partial" || typeof projectId !== "string" || !projectId.trim() || typeof run.runId !== "string" || !run.runId.trim() || !Number.isInteger(count) || count <= 0 || count >= packs[id].requests) return;
+    if (run?.status !== "failed_partial" || typeof projectId !== "string" || !projectId.trim() || typeof run.runId !== "string" || !run.runId.trim() || !Number.isInteger(count) || count <= 0 || count > packs[id].requests) return;
     return { projectId, runId: run.runId, count };
   }
   function sameSource(a2, b2) {
     return a2?.projectId === b2?.projectId && a2?.runId === b2?.runId && a2?.count === b2?.count;
   }
-  function reuseGuide(id) {
+  function isLocalFlagshipReuse(id, values, project) {
+    const resume = selections.get(values);
+    return values.mode === "ai" && resume?.count === packs[id].requests && !(id === "commerce-director" && values.lyria === true) && sameSource(resume, reusable(id, project));
+  }
+  function reuseGuide(id, localOnly) {
+    if (localOnly) return id === "gear-foundry" ? t("\u8BF7\u4F7F\u7528\u76F8\u540C\u4E3B\u9898\u3002\u672C\u673A\u4F1A\u6838\u5BF9\u4E3B\u9898\u548C\u5DF2\u751F\u6210\u7684\u56FE\u7247\u3002", "Use the same theme. The theme and saved images are checked locally.") : t("\u8BF7\u4F7F\u7528\u76F8\u540C\u4E3B\u9898\u548C\u539F\u56FE\u3002\u672C\u673A\u4F1A\u6838\u5BF9\u4E3B\u9898\u3001\u539F\u56FE\u548C\u5DF2\u751F\u6210\u7684\u56FE\u7247\u3002", "Use the same theme and original image. Both are checked locally along with the saved images.");
     return id === "gear-foundry" ? t("\u590D\u7528\u65F6\u987B\u4F7F\u7528\u76F8\u540C\u4E3B\u9898\u3002\u8BA1\u8D39\u524D\u4F1A\u6838\u5BF9\u4E3B\u9898\u548C\u5DF2\u751F\u6210\u7684\u56FE\u7247\u3002", "Reuse requires the same theme. We check the theme and saved images before billing.") : t("\u590D\u7528\u65F6\u4E3B\u9898\u548C\u539F\u56FE\u987B\u4E0E\u4E0A\u6B21\u76F8\u540C\u3002\u8BA1\u8D39\u524D\u4F1A\u6838\u5BF9\u4E3B\u9898\u3001\u539F\u56FE\u548C\u5DF2\u751F\u6210\u7684\u56FE\u7247\u3002", "Reuse requires the same theme and original image. We check both and the saved images before billing.");
   }
   function cost(id, values, resume) {
     const n = packs[id].requests - (resume?.count ?? 0);
     const music = id === "commerce-director" && values.lyria === true;
+    if (resume && n === 0) {
+      const reused = t(`\u590D\u7528\u5168\u90E8 ${resume.count} \u5F20\u56FE\uFF0C0 \u6B21\u751F\u56FE\u8BF7\u6C42\u3002`, `Reuse all ${resume.count} images. 0 image requests. `);
+      if (music) return reused + t(
+        "\u539F\u56FE\u7559\u5728\u672C\u673A\u3002\u4EC5\u53D1\u9001\u5305\u542B\u4E3B\u9898\u7684\u914D\u4E50\u63D0\u793A\u8BCD\uFF0C\u8C03\u7528 1 \u6B21 Lyria 4\u3002\u82E5\u4E0A\u6B21\u5DF2\u751F\u6210\u914D\u4E50\uFF0C\u672C\u6B21\u53EF\u80FD\u91CD\u590D\u8BA1\u8D39\u3002",
+        "The original image stays on this device. Only the music prompt, including your theme, is sent for one Lyria 4 request. If music was already generated, you may be charged again."
+      );
+      return reused + t(
+        `\u5168\u7A0B\u5728\u672C\u673A\u5236\u4F5C${id === "commerce-director" ? "\uFF0C\u4F7F\u7528\u672C\u673A\u5408\u6210\u914D\u4E50" : ""}\u3002\u4E0D\u4E0A\u4F20\u56FE\u7247\u6216\u63D0\u793A\u8BCD\uFF0C\u4E0D\u8C03\u7528 API\u3002`,
+        `Render locally${id === "commerce-director" ? " with a locally composed soundtrack" : ""}. No image or prompt uploads. No API calls.`
+      );
+    }
     return t(
       `${resume ? `\u590D\u7528 ${resume.count} \u5F20\uFF0C\u4EC5\u8865 ${n} \u6B21\u751F\u56FE\u8BF7\u6C42` : `\u53D1\u8D77 ${n} \u6B21\u751F\u56FE\u8BF7\u6C42`}${music ? "\uFF0C\u53E6\u8C03\u7528 1 \u6B21 Lyria 4 \u914D\u4E50" : ""}\u3002\u901A\u8FC7\u5DF2\u914D\u7F6E\u7684 Gemini \u6216 Vertex AI \u6309\u91CF\u8BA1\u8D39\uFF0C\u4E0D\u4F7F\u7528 Google Flow \u4F1A\u5458\u79EF\u5206\u3002`,
       `${resume ? `Reuse ${resume.count} ${resume.count === 1 ? "image" : "images"}. Only ` : ""}${n} image ${n === 1 ? "request" : "requests"} via your configured Gemini or Vertex AI endpoint${music ? " plus one Lyria 4 music request" : ""}. API charges apply separately from Flow credits.`
@@ -33016,19 +33032,20 @@ ${plain(form.originalAuthor)}`);
     const candidate = ai ? reusable(id, project) : void 0;
     if (!sameSource(selections.get(values), candidate)) selections.delete(values);
     const resume = selections.get(values);
+    const localOnly = isLocalFlagshipReuse(id, values, project);
     const n = packs[id].local.length;
     const batch = !ai && id !== "commerce-director";
     return `<div class="cf-flagship">
     <div class="cf-seg cf-pop-modes" role="group" aria-label="${t("\u5236\u4F5C\u65B9\u5F0F", "Production mode")}">
       <button type="button" class="cf-seg-btn ${ai ? "" : "is-active"}" data-flagship-mode="local" aria-pressed="${!ai}">${t("\u672C\u5730\u5236\u4F5C", "Local")}</button>
-      <button type="button" class="cf-seg-btn ${ai ? "is-active" : ""}" data-flagship-mode="ai" aria-pressed="${ai}">${t("AI \u751F\u6210 \xB7 \u4ED8\u8D39", "AI \xB7 Paid API")}</button>
+      <button type="button" class="cf-seg-btn ${ai ? "is-active" : ""}" data-flagship-mode="ai" aria-pressed="${ai}">${localOnly ? t("\u590D\u7528 AI \u56FE\u7247", "Reuse AI images") : t("AI \u751F\u6210 \xB7 \u4ED8\u8D39", "AI \xB7 Paid API")}</button>
     </div>
-    <div class="cf-flagship-guide${ai ? " is-paid" : ""}">
+    <div class="cf-flagship-guide${ai && !localOnly ? " is-paid" : ""}">
       ${candidate ? `<label class="cf-flow-toggle">
         <input id="flagship-resume" type="checkbox" ${resume ? "checked" : ""}/>
         <span>${t(`\u590D\u7528\u4E0A\u6B21\u4E2D\u65AD\u524D\u5B8C\u6210\u7684 ${candidate.count} \u5F20\u56FE`, `Reuse ${candidate.count} saved ${candidate.count === 1 ? "image" : "images"} from the interrupted run`)}</span>
       </label>
-      <div>${reuseGuide(id)}</div>` : ""}
+      <div>${reuseGuide(id, localOnly)}</div>` : ""}
       ${ai ? cost(id, values, resume) : localGuide(id)}
       ${batch ? `<div class="cf-flagship-batch">
         <button type="button" class="cf-btn" id="btn-flagship-batch">${t(`\u6279\u91CF\u9009\u62E9 ${n} \u5F20`, `Choose ${n} sheets`)}</button>
@@ -33049,6 +33066,7 @@ ${plain(form.originalAuthor)}`);
     const candidate = reusable(id, state2.project);
     const checkbox = document.getElementById("flagship-resume");
     checkbox?.addEventListener("change", () => {
+      if (id === "commerce-director") values.lyria = false;
       if (checkbox.checked && candidate && values.mode === "ai" && state2.selectedWorkflowId === id && sameSource(candidate, reusable(id, state2.project))) selections.set(values, candidate);
       else selections.delete(values);
       render2();
@@ -33118,7 +33136,7 @@ ${plain(form.originalAuthor)}`);
       inputs[key] = val;
     }
     if (mode === "local") return run(inputs);
-    if (!host.openConfirmModal) return toast(t("\u65E0\u6CD5\u6253\u5F00\u4ED8\u8D39\u786E\u8BA4\uFF0C\u672A\u8FD0\u884C\u3002", "No confirmation dialog available. No request sent."), "error");
+    if (!host.openConfirmModal) return toast(t("\u65E0\u6CD5\u6253\u5F00\u786E\u8BA4\u7A97\u53E3\uFF0C\u672A\u8FD0\u884C\u3002", "No confirmation dialog available. No request sent."), "error");
     const resume = selections.get(values);
     const projectId = state2.project?.id;
     const { runId, status: status2, reusableCount } = latestRun(id, state2.project) || {};
@@ -33130,11 +33148,12 @@ ${plain(form.originalAuthor)}`);
     const consent = Symbol();
     let consumed = false;
     pending.set(state2, consent);
-    const upload = inputs.imagePath ? t(`\u6240\u9009\u53C2\u8003\u56FE\u300C${host.basename(inputs.imagePath)}\u300D\u548C\u63D0\u793A\u8BCD\u4F1A\u53D1\u9001\u5230\u5DF2\u914D\u7F6E\u7684 API \u670D\u52A1\u3002`, `The selected reference \u201C${host.basename(inputs.imagePath)}\u201D and prompts will be sent to your configured API service. `) : t("\u4E3B\u9898\u548C\u63D0\u793A\u8BCD\u4F1A\u53D1\u9001\u5230\u5DF2\u914D\u7F6E\u7684 API \u670D\u52A1\u3002", "Your theme and prompts will be sent to your configured API service. ");
+    const localOnly = isLocalFlagshipReuse(id, values, state2.project);
+    const upload = resume?.count === packs[id].requests ? "" : inputs.imagePath ? t(`\u6240\u9009\u53C2\u8003\u56FE\u300C${host.basename(inputs.imagePath)}\u300D\u548C\u63D0\u793A\u8BCD\u4F1A\u53D1\u9001\u5230\u5DF2\u914D\u7F6E\u7684 API \u670D\u52A1\u3002`, `The selected reference \u201C${host.basename(inputs.imagePath)}\u201D and prompts will be sent to your configured API service. `) : t("\u4E3B\u9898\u548C\u63D0\u793A\u8BCD\u4F1A\u53D1\u9001\u5230\u5DF2\u914D\u7F6E\u7684 API \u670D\u52A1\u3002", "Your theme and prompts will be sent to your configured API service. ");
     host.openConfirmModal({
-      title: t("\u786E\u8BA4\u672C\u6B21 API \u8D39\u7528", "Confirm API charges"),
-      message: upload + cost(id, inputs, resume) + (resume ? " " + reuseGuide(id) : "") + t(" \u5DF2\u5B8C\u6210\u7684\u8BF7\u6C42\u53EF\u80FD\u6536\u8D39\uFF0C\u5931\u8D25\u540E\u4E0D\u4F1A\u81EA\u52A8\u91CD\u8BD5\u3002", " Completed requests may be billed even if the run fails. No automatic retries."),
-      confirmLabel: t("\u786E\u8BA4\u4ED8\u8D39\u5E76\u8FD0\u884C", "Accept charges and run"),
+      title: localOnly ? t("\u786E\u8BA4\u672C\u5730\u5236\u4F5C", "Confirm local render") : t("\u786E\u8BA4\u672C\u6B21 API \u8D39\u7528", "Confirm API charges"),
+      message: upload + cost(id, inputs, resume) + (resume ? " " + reuseGuide(id, localOnly) : "") + (localOnly ? "" : t(" \u5DF2\u5B8C\u6210\u7684\u8BF7\u6C42\u53EF\u80FD\u6536\u8D39\uFF0C\u5931\u8D25\u540E\u4E0D\u4F1A\u81EA\u52A8\u91CD\u8BD5\u3002", " Completed requests may be billed even if the run fails. No automatic retries.")),
+      confirmLabel: localOnly ? t("\u786E\u8BA4\u5E76\u5728\u672C\u673A\u5236\u4F5C", "Render locally") : t("\u786E\u8BA4\u4ED8\u8D39\u5E76\u8FD0\u884C", "Accept charges and run"),
       onConfirm: async () => {
         if (consumed) return;
         consumed = true;
@@ -33142,7 +33161,8 @@ ${plain(form.originalAuthor)}`);
         pending.delete(state2);
         const current = latestRun(id, state2.project);
         if (state2.busy || state2.selectedWorkflowId !== id || values.mode !== mode || fields.some((key) => values[key] !== inputs[key]) || state2.project?.id !== projectId || current?.runId !== runId || current?.status !== status2 || current?.reusableCount !== reusableCount || selections.get(values) !== resume) return changed();
-        await run({ ...inputs, ...resume ? { resume } : {}, confirmApi: true });
+        const confirmation = localOnly ? { confirmLocalReuse: true } : { confirmApi: true };
+        await run({ ...inputs, ...resume ? { resume } : {}, ...confirmation });
       }
     });
   }
@@ -33755,7 +33775,7 @@ ${plain(form.originalAuthor)}`);
           style="height:34px;margin-top:4px;"
           ${!activePack.valid || activePack.runtime === "script" && !activePack.trusted ? "disabled" : ""}
         >
-          ${icons.spark} ${flagship ? vals.mode === "ai" ? t("\u67E5\u770B\u8D39\u7528\u5E76\u786E\u8BA4", "Review API charges") : t("\u672C\u5730\u8FD0\u884C \xB7 \u514D Key", "Run locally \xB7 No API key") : esc3(t(`\u8FD0\u884C\u300C${activePack.zhName}\u300D`, activeTitle ? `Run ${activeTitle}` : "Run Flow"))}
+          ${icons.spark} ${flagship ? isLocalFlagshipReuse(flagship, vals, proj) ? t("\u786E\u8BA4\u672C\u5730\u5236\u4F5C", "Confirm local render") : vals.mode === "ai" ? t("\u67E5\u770B\u8D39\u7528\u5E76\u786E\u8BA4", "Review API charges") : t("\u672C\u5730\u8FD0\u884C \xB7 \u514D Key", "Run locally \xB7 No API key") : esc3(t(`\u8FD0\u884C\u300C${activePack.zhName}\u300D`, activeTitle ? `Run ${activeTitle}` : "Run Flow"))}
         </button>
       </div>
 
@@ -34394,7 +34414,7 @@ Overwriting will replace the matching folder in ~/.craft-flow/workflows/.`
         setBusy2(
           t(`\u6B63\u5728\u8FD0\u884C\u5DE5\u4F5C\u6D41\u300C${activePack.zhName}\u300D`, `Running "${pickPackTitle(activePack)}"`),
           reuseActive ? t("\u4F5C\u7528\u4E8E\u5F53\u524D\u5DE5\u7A0B\uFF08\u8FD0\u884C\u524D\u5DF2\u81EA\u52A8\u5907\u4EFD\uFF09", "Running on active project (auto-backed up before run)") : t("\u6B63\u5728\u72EC\u7ACB\u65B0\u5DE5\u7A0B\u4E2D\u8FD0\u884C\u5DE5\u4F5C\u6D41\uFF08\u4E0D\u8986\u76D6\u5F53\u524D\u5DE5\u7A0B\u56FE\u5C42\uFF09", "Running in an isolated new project (current layers preserved)"),
-          source && source.mode !== "api" || flagship && inputs.mode === "local" ? t("\u672C\u5730\u6E32\u67D3", "Local render") : void 0
+          source && source.mode !== "api" || flagship && (inputs.mode === "local" || inputs.confirmLocalReuse === true) ? t("\u672C\u5730\u6E32\u67D3", "Local render") : void 0
         );
         try {
           const res = await callTool2("studio_run_flow_pack", {
@@ -34411,7 +34431,7 @@ Overwriting will replace the matching folder in ~/.craft-flow/workflows/.`
           if (flagship && partial2?.run?.status === "failed_partial" && partial2.run.workflowId === flagship && partial2.project) {
             hydrate({ ...partial2, requestedMode: "flows", requestedFlowsTab: "installed", forceRefresh: true });
           }
-          const caution = flagship && inputs.mode === "ai" ? t(" \u672A\u81EA\u52A8\u91CD\u8BD5\u3002\u8BF7\u5148\u6838\u5BF9\u5DF2\u751F\u6210\u7684\u7D20\u6750\u548C\u8D39\u7528\u3002", " No automatic retry. Check your generated assets and charges first.") : "";
+          const caution = flagship && inputs.confirmApi === true ? t(" \u672A\u81EA\u52A8\u91CD\u8BD5\u3002\u8BF7\u5148\u6838\u5BF9\u5DF2\u751F\u6210\u7684\u7D20\u6750\u548C\u8D39\u7528\u3002", " No automatic retry. Check your generated assets and charges first.") : "";
           toast((err?.message || t("\u5DE5\u4F5C\u6D41\u8FD0\u884C\u5931\u8D25", "Workflow failed")) + caution, "error");
         } finally {
           clearBusy2();

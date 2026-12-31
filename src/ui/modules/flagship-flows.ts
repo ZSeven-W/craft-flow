@@ -54,7 +54,7 @@ function reusable(id: PackId, project?: Values): Resume | undefined {
   const count = run?.reusableCount;
   if (run?.status !== "failed_partial" || typeof projectId !== "string" || !projectId.trim() ||
       typeof run.runId !== "string" || !run.runId.trim() || !Number.isInteger(count) ||
-      count <= 0 || count >= packs[id].requests) return;
+      count <= 0 || count > packs[id].requests) return;
   return { projectId, runId: run.runId, count };
 }
 
@@ -62,7 +62,16 @@ function sameSource(a?: Resume, b?: Resume) {
   return a?.projectId === b?.projectId && a?.runId === b?.runId && a?.count === b?.count;
 }
 
-function reuseGuide(id: PackId) {
+export function isLocalFlagshipReuse(id: PackId, values: Values, project?: Values) {
+  const resume = selections.get(values);
+  return values.mode === "ai" && resume?.count === packs[id].requests &&
+    !(id === "commerce-director" && values.lyria === true) && sameSource(resume, reusable(id, project));
+}
+
+function reuseGuide(id: PackId, localOnly: boolean) {
+  if (localOnly) return id === "gear-foundry"
+    ? t("请使用相同主题。本机会核对主题和已生成的图片。", "Use the same theme. The theme and saved images are checked locally.")
+    : t("请使用相同主题和原图。本机会核对主题、原图和已生成的图片。", "Use the same theme and original image. Both are checked locally along with the saved images.");
   return id === "gear-foundry"
     ? t("复用时须使用相同主题。计费前会核对主题和已生成的图片。", "Reuse requires the same theme. We check the theme and saved images before billing.")
     : t("复用时主题和原图须与上次相同。计费前会核对主题、原图和已生成的图片。", "Reuse requires the same theme and original image. We check both and the saved images before billing.");
@@ -71,6 +80,17 @@ function reuseGuide(id: PackId) {
 function cost(id: PackId, values: Values, resume?: Resume) {
   const n = packs[id].requests - (resume?.count ?? 0);
   const music = id === "commerce-director" && values.lyria === true;
+  if (resume && n === 0) {
+    const reused = t(`复用全部 ${resume.count} 张图，0 次生图请求。`, `Reuse all ${resume.count} images. 0 image requests. `);
+    if (music) return reused + t(
+      "原图留在本机。仅发送包含主题的配乐提示词，调用 1 次 Lyria 4。若上次已生成配乐，本次可能重复计费。",
+      "The original image stays on this device. Only the music prompt, including your theme, is sent for one Lyria 4 request. If music was already generated, you may be charged again.",
+    );
+    return reused + t(
+      `全程在本机制作${id === "commerce-director" ? "，使用本机合成配乐" : ""}。不上传图片或提示词，不调用 API。`,
+      `Render locally${id === "commerce-director" ? " with a locally composed soundtrack" : ""}. No image or prompt uploads. No API calls.`,
+    );
+  }
   return t(
     `${resume ? `复用 ${resume.count} 张，仅补 ${n} 次生图请求` : `发起 ${n} 次生图请求`}${music ? "，另调用 1 次 Lyria 4 配乐" : ""}。通过已配置的 Gemini 或 Vertex AI 按量计费，不使用 Google Flow 会员积分。`,
     `${resume ? `Reuse ${resume.count} ${resume.count === 1 ? "image" : "images"}. Only ` : ""}${n} image ${n === 1 ? "request" : "requests"} via your configured Gemini or Vertex AI endpoint${music ? " plus one Lyria 4 music request" : ""}. API charges apply separately from Flow credits.`,
@@ -92,19 +112,20 @@ export function renderFlagship(id: PackId, values: Values, project?: Values) {
   const candidate = ai ? reusable(id, project) : undefined;
   if (!sameSource(selections.get(values), candidate)) selections.delete(values);
   const resume = selections.get(values);
+  const localOnly = isLocalFlagshipReuse(id, values, project);
   const n = packs[id].local.length;
   const batch = !ai && id !== "commerce-director";
   return `<div class="cf-flagship">
     <div class="cf-seg cf-pop-modes" role="group" aria-label="${t("制作方式", "Production mode")}">
       <button type="button" class="cf-seg-btn ${ai ? "" : "is-active"}" data-flagship-mode="local" aria-pressed="${!ai}">${t("本地制作", "Local")}</button>
-      <button type="button" class="cf-seg-btn ${ai ? "is-active" : ""}" data-flagship-mode="ai" aria-pressed="${ai}">${t("AI 生成 · 付费", "AI · Paid API")}</button>
+      <button type="button" class="cf-seg-btn ${ai ? "is-active" : ""}" data-flagship-mode="ai" aria-pressed="${ai}">${localOnly ? t("复用 AI 图片", "Reuse AI images") : t("AI 生成 · 付费", "AI · Paid API")}</button>
     </div>
-    <div class="cf-flagship-guide${ai ? " is-paid" : ""}">
+    <div class="cf-flagship-guide${ai && !localOnly ? " is-paid" : ""}">
       ${candidate ? `<label class="cf-flow-toggle">
         <input id="flagship-resume" type="checkbox" ${resume ? "checked" : ""}/>
         <span>${t(`复用上次中断前完成的 ${candidate.count} 张图`, `Reuse ${candidate.count} saved ${candidate.count === 1 ? "image" : "images"} from the interrupted run`)}</span>
       </label>
-      <div>${reuseGuide(id)}</div>` : ""}
+      <div>${reuseGuide(id, localOnly)}</div>` : ""}
       ${ai ? cost(id, values, resume) : localGuide(id)}
       ${batch ? `<div class="cf-flagship-batch">
         <button type="button" class="cf-btn" id="btn-flagship-batch">${t(`批量选择 ${n} 张`, `Choose ${n} sheets`)}</button>
@@ -129,6 +150,8 @@ export function bindFlagship(host: PanelHost, id: PackId, values: Values, load: 
   const candidate = reusable(id, state.project);
   const checkbox = document.getElementById("flagship-resume") as HTMLInputElement | null;
   checkbox?.addEventListener("change", () => {
+    // Changing the recovery plan must never carry over a paid soundtrack.
+    if (id === "commerce-director") values.lyria = false;
     if (checkbox.checked && candidate && values.mode === "ai" && state.selectedWorkflowId === id &&
         sameSource(candidate, reusable(id, state.project))) selections.set(values, candidate);
     else selections.delete(values);
@@ -203,7 +226,7 @@ export function runFlagship(host: PanelHost, pack: any, id: PackId, values: Valu
     inputs[key] = val;
   }
   if (mode === "local") return run(inputs);
-  if (!host.openConfirmModal) return toast(t("无法打开付费确认，未运行。", "No confirmation dialog available. No request sent."), "error");
+  if (!host.openConfirmModal) return toast(t("无法打开确认窗口，未运行。", "No confirmation dialog available. No request sent."), "error");
   // Consent is short-lived and covers only this snapshot. Do not persist it in the draft.
   const resume = selections.get(values);
   const projectId = state.project?.id;
@@ -216,13 +239,15 @@ export function runFlagship(host: PanelHost, pack: any, id: PackId, values: Valu
   const consent = Symbol();
   let consumed = false;
   pending.set(state, consent);
-  const upload = inputs.imagePath
+  const localOnly = isLocalFlagshipReuse(id, values, state.project);
+  const upload = resume?.count === packs[id].requests ? "" : inputs.imagePath
     ? t(`所选参考图「${host.basename(inputs.imagePath)}」和提示词会发送到已配置的 API 服务。`, `The selected reference “${host.basename(inputs.imagePath)}” and prompts will be sent to your configured API service. `)
     : t("主题和提示词会发送到已配置的 API 服务。", "Your theme and prompts will be sent to your configured API service. ");
   host.openConfirmModal({
-    title: t("确认本次 API 费用", "Confirm API charges"),
-    message: upload + cost(id, inputs, resume) + (resume ? " " + reuseGuide(id) : "") + t(" 已完成的请求可能收费，失败后不会自动重试。", " Completed requests may be billed even if the run fails. No automatic retries."),
-    confirmLabel: t("确认付费并运行", "Accept charges and run"),
+    title: localOnly ? t("确认本地制作", "Confirm local render") : t("确认本次 API 费用", "Confirm API charges"),
+    message: upload + cost(id, inputs, resume) + (resume ? " " + reuseGuide(id, localOnly) : "") +
+      (localOnly ? "" : t(" 已完成的请求可能收费，失败后不会自动重试。", " Completed requests may be billed even if the run fails. No automatic retries.")),
+    confirmLabel: localOnly ? t("确认并在本机制作", "Render locally") : t("确认付费并运行", "Accept charges and run"),
     onConfirm: async () => {
       if (consumed) return;
       consumed = true;
@@ -232,7 +257,8 @@ export function runFlagship(host: PanelHost, pack: any, id: PackId, values: Valu
       if (state.busy || state.selectedWorkflowId !== id || values.mode !== mode || fields.some(key => values[key] !== inputs[key]) ||
           state.project?.id !== projectId || current?.runId !== runId || current?.status !== status ||
           current?.reusableCount !== reusableCount || selections.get(values) !== resume) return changed();
-      await run({ ...inputs, ...(resume ? { resume } : {}), confirmApi: true });
+      const confirmation = localOnly ? { confirmLocalReuse: true } : { confirmApi: true };
+      await run({ ...inputs, ...(resume ? { resume } : {}), ...confirmation });
     },
   });
 }

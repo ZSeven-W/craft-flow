@@ -162,6 +162,35 @@ for i in range(1,4):
     assert.ok(!inventory.isError,inventory.content[0].text);
     assert.equal(calls.length,19);
     assert.ok(inventory.structuredContent.run.outputs.some(o=>o.path.endsWith("equipment.zip")));
+    // All images succeeded, then the soundtrack request failed. Local recovery
+    // must use all three scenes without any request, even if a key is present.
+    results.push("scene1","scene2","scene3",null,"score");
+    const failedScore = await run(ad,{...inputs[ad],mode:"ai",lyria:true,confirmApi:true});
+    assert.ok(failedScore.isError);
+    assert.equal(calls.length,23);
+    const {run: saved, project: prior} = failedScore.structuredContent;
+    assert.equal(saved.reusableCount,3);
+    const previous = {projectId:prior.id,runId:saved.runId,count:3};
+    const local = {...inputs[ad],mode:"ai",confirmLocalReuse:true,resume:previous};
+    for (const changed of [
+      {confirmLocalReuse:false},{confirmApi:true},{lyria:true},{theme:"different"},
+      {resume:{...previous,count:2}},{resume:{...previous,count:4}},{resume:undefined},
+    ]) assert.ok((await run(ad,{...local,...changed})).isError);
+    const recovered = await run(ad,local);
+    assert.ok(!recovered.isError,recovered.content[0].text);
+    assert.equal(calls.length,23);
+    assert.equal(recovered.structuredContent.project.timeline.clips.length,1);
+    assert.ok(!JSON.stringify(recovered.structuredContent.run).includes("confirmLocalReuse"));
+    for (const i of [0,1,2]) {
+      const reused = recovered.structuredContent.run.outputs[i];
+      assert.equal(reused.label,"scene"+(i+1));
+      assert.ok(fs.readFileSync(reused.path).equals(fs.readFileSync(saved.outputs[i].path)));
+    }
+    const musicOnly = await run(ad,{...inputs[ad],mode:"ai",confirmApi:true,resume:previous,lyria:true});
+    assert.ok(!musicOnly.isError,musicOnly.content[0].text);
+    assert.equal(calls.length,24);
+    assert.deepEqual(calls[23].generationConfig.responseModalities,["AUDIO","TEXT"]);
+    assert.ok(!JSON.stringify(calls[23]).includes("inlineData"));
   } finally {
     await client.close();
   }
