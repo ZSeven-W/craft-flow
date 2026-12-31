@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "id": "gear-foundry",
+  "name": "Game Gear Foundry",
+  "zhName": "游戏装备工厂",
+  "badge": "100",
+  "category": "game",
+  "runtime": "script",
+  "entry": "run.py",
+  "author": "Craft Flow Official",
+  "authorUrl": "https://github.com/ZSeven-W/craft-flow",
+  "version": "1.0.0",
+  "noApiKey": false,
+  "optionalCloud": true,
+  "description": "给出一个美术主题，分 10 组生成 100 件装备。已有 10 张 5×2 绿幕原图可直接本地切图。导出透明 PNG、坐标图集、离线图鉴和 ZIP。需 Python 与 Pillow，AI 模式按 API 计费。",
+  "enDescription": "Describe a style for 100 equipment icons or use ten existing 5×2 green-screen sheets. Export transparent PNGs, a mapped atlas, an offline gallery and a ZIP. Requires Python and Pillow. AI mode uses a paid API.",
+  "projectScope": "new",
+  "inputs": [
+    {
+      "id": "mode",
+      "label": "制作方式",
+      "enLabel": "Production mode",
+      "type": "select",
+      "required": true,
+      "default": "local",
+      "options": [
+        {
+          "value": "local",
+          "label": "本地制作",
+          "enLabel": "Local"
+        },
+        {
+          "value": "ai",
+          "label": "AI 生成（API 计费）",
+          "enLabel": "AI generation (paid API)"
+        }
+      ]
+    },
+    {
+      "id": "theme",
+      "label": "用一句话描述画风和世界观",
+      "enLabel": "Art direction and setting",
+      "type": "textarea",
+      "placeholder": "如，冰封海岸上的铜铸骑士团，琥珀和海蓝色珐琅",
+      "enPlaceholder": "A coastal order of bronze knights, amber and ocean-blue enamel"
+    },
+    {
+      "id": "blades",
+      "label": "01 · 近战武器（5×2）",
+      "enLabel": "01 · Blades (5×2)",
+      "type": "image"
+    },
+    {
+      "id": "ranged",
+      "label": "02 · 远程武器（5×2）",
+      "enLabel": "02 · Ranged (5×2)",
+      "type": "image"
+    },
+    {
+      "id": "helms",
+      "label": "03 · 头盔与冠冕（5×2）",
+      "enLabel": "03 · Helms (5×2)",
+      "type": "image"
+    },
+    {
+      "id": "armor",
+      "label": "04 · 胸甲与长袍（5×2）",
+      "enLabel": "04 · Armor (5×2)",
+      "type": "image"
+    },
+    {
+      "id": "gloves",
+      "label": "05 · 护手（5×2）",
+      "enLabel": "05 · Gloves (5×2)",
+      "type": "image"
+    },
+    {
+      "id": "boots",
+      "label": "06 · 战靴（5×2）",
+      "enLabel": "06 · Boots (5×2)",
+      "type": "image"
+    },
+    {
+      "id": "shields",
+      "label": "07 · 盾牌（5×2）",
+      "enLabel": "07 · Shields (5×2)",
+      "type": "image"
+    },
+    {
+      "id": "rings",
+      "label": "08 · 戒指（5×2）",
+      "enLabel": "08 · Rings (5×2)",
+      "type": "image"
+    },
+    {
+      "id": "amulets",
+      "label": "09 · 护符（5×2）",
+      "enLabel": "09 · Amulets (5×2)",
+      "type": "image"
+    },
+    {
+      "id": "arcane",
+      "label": "10 · 法器（5×2）",
+      "enLabel": "10 · Arcane (5×2)",
+      "type": "image"
+    }
+  ],
+  "nextModule": "flows"
+}

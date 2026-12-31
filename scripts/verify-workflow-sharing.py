@@ -453,11 +453,45 @@ def verify(browser, home, call, modules, width, locale, screenshots):
         expect(cards.first).to_be_visible()
         n = cards.count()
         assert n > 2
+        # These built-ins can run locally. Opening the optional paid mode and
+        # cancelling it must not invoke a host tool, upload an image, or run.
+        featured = loc(".cf-flagship-grid .cf-plaza-card")
+        expect(featured).to_have_count(3)
+        for workflow, count in (("gear-foundry", 10), ("sticker-factory", 4), ("commerce-director", 3)):
+            open_pack = loc(f'[data-plaza-open="{workflow}"]')
+            entry = featured.filter(has=open_pack)
+            expect(entry).to_have_count(1)
+            expect(entry).to_contain_text("AI 付费" if zh else "Paid AI")
+            expect(open_pack).to_have_count(1)
+            before = len(tool_calls)
+            open_pack.click()
+            expect(loc(f'.cf-flow-card.is-active[data-wf-select="{workflow}"]')).to_be_visible()
+            local = loc('[data-flagship-mode="local"]')
+            expect(local).to_have_attribute("aria-pressed", "true")
+            loc('[data-flagship-mode="ai"]').click()
+            if workflow == "gear-foundry":
+                loc('[data-wf-input="theme"]').fill("Midnight")
+            else:
+                loc('[data-wf-input="imagePath"]').fill("/Private-Photo/mock.png")
+            loc("#btn-wf-run").click()
+            expect(loc("#modal-root")).to_contain_text(f"{count} 次生图" if zh else f"{count} image requests")
+            loc("#btn-close-modal-ok").click()
+            expect(loc("#btn-confirm-modal-go")).to_be_hidden()
+            local.click()
+            fits(".cf-module-main,.cf-flow-runner-grid,.cf-flagship,#btn-wf-run")
+            assert len(tool_calls) == before and not requests.exists()
+            plaza.click()
         loc('[data-plaza-cat="keyless"]').click()
         assert 0 < cards.count() < n
         search.fill("WeChat")
+        # Keep checking the original slicer and distinguish it from the factory.
+        expect(cards).to_have_count(2)
+        for workflow in ("wechat-sticker-pack", "sticker-factory"):
+            match = cards.filter(has=loc(f'[data-plaza-open="{workflow}"]'))
+            expect(match.locator("h4")).to_contain_text("微信" if zh else "WeChat")
+        search.fill("wechat-sticker-pack")
         expect(cards).to_have_count(1)
-        expect(cards.locator("h4")).to_contain_text("微信" if zh else "WeChat")
+        expect(cards.locator('[data-plaza-open="wechat-sticker-pack"]')).to_be_visible()
         search.fill("qa-not-a-pack")
         expect(loc(".cf-plaza-empty")).to_contain_text("没有匹配" if zh else "No matching workflows")
         search.fill("")

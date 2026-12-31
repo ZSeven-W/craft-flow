@@ -53,7 +53,7 @@ To create new images or videos with **Google Flow credits**, sign in to Flow in 
 | 🎵 **Lyria 4 &amp; Flow Music + Scene Builder** | Try keyless music on Mac or in the Windows and Linux previews. A Mac test with Chrome imported a new song into the timeline. On Windows 11, we tested importing an existing song. The separately billed Gemini API also supports Lyria 4 generation and segment edits. |
 | 🧩 **Open Workflow Plaza &amp; SHA-256 Audit** | Browse 10 bundled packs offline. Choose **Refresh community** for 6 online examples. [Save and share workflows](docs/COMMUNITY_PLAZA.md) or preview a friend’s template before running it. Review external scripts before granting trust. |
 
-**In development** · [Local submission drafts and stills from six rendered examples](docs/COMMUNITY_PLAZA.md#in-development) are planned for the next release. The 0.6.0 downloads omit these features. All six workflows are already available through **Refresh community** in 0.6.0.
+**In development** · [Local submission drafts and stills from six rendered examples](docs/COMMUNITY_PLAZA.md#in-development) are planned for the next release. The 0.6.0 downloads omit these features. All six workflows are already available through **Refresh community** in 0.6.0. [Gear, stickers and product ads](docs/FLAGSHIP_WORKFLOWS.md) bring the development build to 13 bundled workflows. The 0.6.0 downloads include 10.
 
 ## Visual Gallery
 

@@ -117,6 +117,7 @@ import { inspectMusic, openFlowMusic, saveEditRecord } from "./engines/music-fil
 import { createFlowMusicImport, createFlowVideoImport, openGoogleFlow, commitFlowMp4, canImportFlowVideo } from "./engines/google-flow.mjs";
 import { createFlowBrowser } from "./engines/flow-browser.mjs";
 import { completeFlowImage } from "./engines/flow-image.mjs";
+import { prepareFlagship } from "./engines/flagships.mjs";
 
 const APP_URI = "ui://craft-flow/app.html";
 const APP_MIME = "text/html;profile=mcp-app";
@@ -5933,6 +5934,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
 
       let project;
       try {
+        const source = await prepareFlagship({
+          pack, prepared, projectId: args.projectId, configFile: CONFIG_FILE,
+          signal, studio: name === "studio_run_flow_pack",
+          readHistory: id => ({ dir: projectDir(id), runs: loadProject(id)?.workflowRuns }),
+        });
         if (hasPlannedMusicModel(pack, prepared, LYRIA_MODEL)) {
           try {
             resolveLyriaConfig(CONFIG_FILE, LYRIA_MODEL);
@@ -5962,7 +5968,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
           dataDir: DATA_DIR,
           project,
           ingredients: getActiveIngredients(true),
-          primitives: buildWorkflowPrimitives(),
+          primitives: { ...buildWorkflowPrimitives(), ...(source ? { "flagship.source": source } : {}) },
           prepared,
           allowProjectDir: useActiveScope,
           signal,
@@ -5994,6 +6000,25 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
           throw new Error(
             `工作流执行已取消，但写入取消历史记录失败（${histRes.error}）；前置步骤可能已更新工程素材，请手动检查。`
           );
+        }
+        if (prepared.planHash && project && err?.partialRun && name === "studio_run_flow_pack") {
+          const partial = err.partialRun;
+          const count = prepared.imageHashes.length;
+          const record = {
+            runId: partial.runId, workflowId: pack.id, workflowName: pack.zhName,
+            status: "failed_partial", planHash: prepared.planHash, imageHashes: prepared.imageHashes,
+            reusableCount: count, outputs: partial.outputs, previewImagePath: partial.previewImagePath,
+            summary: `本次未完成，已保留 ${count} 张通过检查的原图。请先核对用量，不会自动重试。`,
+            createdAt: new Date().toISOString(),
+          };
+          const saved = commitProject(project.id, latest => {
+            latest.workflowRuns = [...(latest.workflowRuns || []), record].slice(-24);
+            if (record.previewImagePath) latest.latestPreviewPath = record.previewImagePath;
+          }, { setActive: true });
+          return {
+            isError: true, content: [{ type: "text", text: err.message }],
+            structuredContent: { run: record, project: saved, recentProjects: listProjectSummaries() },
+          };
         }
         throw err;
       } finally {
@@ -6039,6 +6064,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
 
           // Record raw generated clips in videoClips/timeline, but NEVER re-append a final timeline.render MP4 back into timeline.clips!
           if (runResult.videoPath && fs.existsSync(runResult.videoPath)) {
+            // The ad already contains its mastered soundtrack. Keep the editable
+            // source in audioTracks without attaching the same music twice.
+            if (prepared.planHash && pack.id === "commerce-director" && latest.timeline?.bgmPath &&
+                runResult.executedSteps.some(s => s.id === "score" && s.path === latest.timeline.bgmPath)) {
+              latest.timeline.bgmPath = null;
+            }
             const isReel = (pack.source === "builtin" ? pack.id : pack.builtinPreset) === "flow-storyboard-reel";
             if (isReel) {
               latest.timeline ||= { clips: [] };

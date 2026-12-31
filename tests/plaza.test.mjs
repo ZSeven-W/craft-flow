@@ -235,7 +235,7 @@ test("plaza: upgrades keep both user and workspace files when new builtins share
   runInIsolatedHome(`
     const cwd = path.join(HOME_DIR, "project");
     const roots = [workflows.USER_WORKFLOWS_DIR, workflows.getWorkspaceWorkflowsDir(cwd)];
-    const ids = ["wechat-sticker-pack", "flow-storyboard-reel"];
+    const ids = ["wechat-sticker-pack", "flow-storyboard-reel", "gear-foundry", "sticker-factory", "commerce-director"];
     const saved = new Map();
     for (const root of roots) {
       assert.ok(root.startsWith(HOME_DIR + path.sep));

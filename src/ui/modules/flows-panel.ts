@@ -7,6 +7,7 @@
 
 import { bindRecipeEvents, renderRecipeDrawer, communityUrl } from "./flow-share";
 import { bindPlazaPreviews, renderPlazaPreview } from "./plaza-previews";
+import { bindFlagship, flagshipFields, flagshipId, isFlagshipCard, renderFlagship, runFlagship } from "./flagship-flows";
 import type { PanelHost } from "./studio-panels";
 import {
   t,
@@ -125,6 +126,9 @@ function renderAuthorChip(esc: (s: any) => string, item: any): string {
 }
 
 function renderKeylessBadge(item: any, compact = false): string {
+  if (flagshipId(item) || isFlagshipCard(item)) {
+    return `<span class="cf-keyless-pill mono">${t("本地免 Key · AI 付费", "Local free · Paid AI")}</span>`;
+  }
   if (!item?.noApiKey) return "";
   return `<span class="cf-keyless-pill mono" title="${t(
     "工作流无需 API Key。另行生成素材可能消耗积分。",
@@ -172,7 +176,7 @@ function renderInstalledShelf(host: PanelHost, workflows: any[]): string {
   const packCards = workflows
     .map((w) => {
       const isSel = w.id === selectedId;
-      const statusMeta = w.noApiKey
+      const statusMeta = w.noApiKey || flagshipId(w)
         ? renderKeylessBadge(w, true)
         : `<span class="cf-flow-meta-txt mono">${esc(w.runtime === "script" ? "L2" : "L1")} · ${esc(sourceLabel(w.source))}</span>`;
       return `
@@ -258,7 +262,7 @@ function renderPlazaCard(host: PanelHost, p: any, spotlight = false): string {
   const digestAttr = community ? ` data-community-sha256="${esc(p.sha256 || "")}"` : "";
   const canUpdate = community && p.updateAvailable;
   const conflict = community && p.localConflict;
-  const statusPill = community ? renderCommunityBadge(p) : p.noApiKey
+  const statusPill = community ? renderCommunityBadge(p) : p.noApiKey || isFlagshipCard(p)
     ? renderKeylessBadge(p, true)
     : p.community
     ? renderCommunityBadge(p)
@@ -318,7 +322,7 @@ function renderPlazaGrid(host: PanelHost, packs: any[]): string {
     if (cat === "community") {
       if (p.origin !== "community") return false;
     } else if (cat === "keyless") {
-      if (!p.noApiKey) return false;
+      if (!p.noApiKey && !isFlagshipCard(p)) return false;
     } else if (cat !== "all" && p.category !== cat) {
       return false;
     }
@@ -353,9 +357,24 @@ function renderPlazaGrid(host: PanelHost, packs: any[]): string {
 
   // Editorial two-tier gallery when browsing "All" with no active search query
   if (cat === "all" && !q) {
-    const keylessPacks = filtered.filter((p) => p.noApiKey === true);
-    const otherPacks = filtered.filter((p) => !p.noApiKey);
+    const featured = filtered.filter(isFlagshipCard);
+    const keylessPacks = filtered.filter((p) => !isFlagshipCard(p) && p.noApiKey === true);
+    const otherPacks = filtered.filter((p) => !isFlagshipCard(p) && !p.noApiKey);
     const sections: string[] = [];
+
+    if (featured.length) {
+      sections.push(`
+        <section class="cf-plaza-section">
+          <div class="cf-plaza-section-head">
+            <span class="cf-plaza-section-title">${t("精选制作工具", "Featured workflows")}</span>
+            <span class="cf-plaza-section-count mono">${featured.length}</span>
+          </div>
+          <div class="cf-plaza-grid cf-flagship-grid">
+            ${featured.map((p) => renderPlazaCard(host, p, true)).join("")}
+          </div>
+        </section>
+      `);
+    }
 
     if (keylessPacks.length) {
       sections.push(`
@@ -503,12 +522,15 @@ function renderInstalledRunner(host: PanelHost, workflows: any[]): string {
   const matchingRuns = (proj?.workflowRuns || []).filter((r: any) => r.workflowId === activePack.id);
   // Strictly attribute results to THIS workflow only (never borrow another pack's output!)
   const source = popoutSource(state, activePack);
+  const flagship = flagshipId(activePack);
+  const visible = flagship && flagshipFields(flagship, vals);
   const pairMode = source?.mode === "pair";
   const latestRun = pairMode ? null : matchingRuns[matchingRuns.length - 1] || null;
   const imgUrl = latestRun?.previewImagePath ? state.imageCache.get(latestRun.previewImagePath) : null;
   const vidUrl = latestRun?.videoPath ? state.imageCache.get(latestRun.videoPath) : null;
 
   const formFields = (activePack.inputs || [])
+    .filter((f: any) => !visible || visible.includes(f.id))
     .filter((f: any) => !source || f.type !== "image" || (source.mode === "api" && f.id === "imagePath"))
     .map((f: any) => {
       const cur = vals[f.id] ?? "";
@@ -564,10 +586,11 @@ function renderInstalledRunner(host: PanelHost, workflows: any[]): string {
           <div class="cf-field">
             <span class="cf-field-label">${esc(fLabel)}</span>
             <div style="display:flex;gap:6px;">
-              <input class="cf-input mono" style="flex:1;" data-wf-input="${esc(f.id)}" value="${esc(cur)}" placeholder="${esc(fPlaceholder || "/path/to/image.png")}" />
-              <button class="cf-btn" data-wf-upload="${esc(f.id)}" style="height:30px;">${t("上传", "Upload")}</button>
-              <input type="file" data-wf-file="${esc(f.id)}" accept="image/*" style="display:none;" />
+              <input class="cf-input mono" style="flex:1;min-width:0;" aria-label="${esc(fLabel)}" data-wf-input="${esc(f.id)}" value="${esc(cur)}" placeholder="${esc(fPlaceholder || "/path/to/image.png")}" />
+              <button class="cf-btn" data-wf-upload="${esc(f.id)}" style="height:30px;">${flagship ? t("选择", "Choose") : t("上传", "Upload")}</button>
+              <input type="file" data-wf-file="${esc(f.id)}" accept="${flagship === "sticker-factory" && vals.mode !== "ai" ? "image/png" : flagship ? "image/png,image/jpeg,image/webp" : "image/*"}" style="display:none;" />
             </div>
+            ${flagship ? `<small class="cf-flagship-selected">${esc(cur ? basename(cur) : "")}</small>` : ""}
           </div>
         `;
       }
@@ -616,6 +639,7 @@ function renderInstalledRunner(host: PanelHost, workflows: any[]): string {
         )}">${t("独立新工程", "New Project")}</span>`;
 
   const extractHint = (() => {
+    if (flagship) return renderFlagship(flagship, vals, proj);
     if (source) return renderPopoutSource(host, source, vals);
     if ((activePack.builtinPreset || activePack.id) === "flow-storyboard-reel") {
       const clipCount =
@@ -707,7 +731,7 @@ function renderInstalledRunner(host: PanelHost, workflows: any[]): string {
         ${flowPromptBox}
         ${trustBanner}
 
-        <div style="display:flex;flex-direction:column;gap:10px;">
+        <div ${flagship && flagship !== "commerce-director" && vals.mode !== "ai" ? 'class="cf-flagship-images"' : 'style="display:flex;flex-direction:column;gap:10px;"'}>
           ${formFields || `<div style="font-size:12px;color:var(--cf-text-3);">${t("此工作流无需额外输入参数，可直接运行。", "No extra parameters required. Ready to run.")}</div>`}
         </div>
 
@@ -717,7 +741,8 @@ function renderInstalledRunner(host: PanelHost, workflows: any[]): string {
           style="height:34px;margin-top:4px;"
           ${!activePack.valid || (activePack.runtime === "script" && !activePack.trusted) ? "disabled" : ""}
         >
-          ${icons.spark} ${esc(t(`运行「${activePack.zhName}」`, activeTitle ? `Run ${activeTitle}` : "Run Flow"))}
+          ${icons.spark} ${flagship ? (vals.mode === "ai" ? t("查看费用并确认", "Review API charges") : t("本地运行 · 免 Key", "Run locally · No API key")) :
+            esc(t(`运行「${activePack.zhName}」`, activeTitle ? `Run ${activeTitle}` : "Run Flow"))}
         </button>
       </div>
 
@@ -765,10 +790,10 @@ function renderInstalledRunner(host: PanelHost, workflows: any[]): string {
                 ${latestRun.outputs
                   .map(
                     (o: any) => `
-                  <div class="mono" style="font-size:10.5px;color:var(--cf-text-2);display:flex;align-items:center;gap:6px;overflow:hidden;">
+                  <div ${flagship ? 'class="cf-flagship-output"' : 'class="mono" style="font-size:10.5px;color:var(--cf-text-2);display:flex;align-items:center;gap:6px;overflow:hidden;"'}>
                     <span class="cf-role-pill">${esc(o.kind)}</span>
-                    <span style="white-space:nowrap;">${esc(o.label)}</span>
-                    ${o.kind === "file" && o.path ? `
+                    <span style="white-space:${flagship ? "normal" : "nowrap"};">${esc(o.label)}</span>
+                    ${(flagship || o.kind === "file") && o.path ? `
                       <input class="cf-input cf-output-path mono" readonly aria-label="${t("文件路径", "File path")}" value="${esc(o.path)}"/>
                       <button type="button" class="cf-chip" data-copy-output-path>${t("复制路径", "Copy path")}</button>` :
                       `<span style="color:var(--cf-text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(basename(o.path))}</span>`}
@@ -1278,6 +1303,19 @@ export function bindFlowsEvents(host: PanelHost) {
   if (activePack && !state.recipeDraft && state.flowsTab !== "plaza") {
     const vals = getDraftValues(state, activePack);
     const source = popoutSource(state, activePack);
+    const flagship = flagshipId(activePack);
+    const loadImage = async (file: File) => {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result));
+        r.onerror = () => reject(new Error(t("读取图片失败", "Failed to read image")));
+        r.readAsDataURL(file);
+      });
+      const uploaded = await callTool<{ path: string }>("studio_upload_image", { name: file.name, dataUrl });
+      if (!uploaded?.path) throw new Error(t("未能载入图片", "Image not loaded"));
+      return { path: uploaded.path, dataUrl };
+    };
+    if (flagship) bindFlagship(host, flagship, vals, async file => (await loadImage(file)).path);
     document.getElementById("btn-wf-copy-prompt")?.addEventListener("click", async () => {
       const promptText = isEn()
         ? activePack.enFlowPrompt || activePack.flowPrompt || ""
@@ -1303,6 +1341,10 @@ export function bindFlowsEvents(host: PanelHost) {
       const evName = el.tagName === "SELECT" ? "change" : "input";
       el.addEventListener(evName, () => {
         vals[el.dataset.wfInput!] = el.value;
+        if (flagship) {
+          const selected = el.closest(".cf-field")?.querySelector(".cf-flagship-selected");
+          if (selected) selected.textContent = el.value ? host.basename(el.value) : "";
+        }
       });
     });
 
@@ -1318,6 +1360,7 @@ export function bindFlowsEvents(host: PanelHost) {
     document.querySelectorAll<HTMLInputElement>("[data-wf-check]").forEach((el) => {
       el.addEventListener("change", () => {
         vals[el.dataset.wfCheck!] = el.checked;
+        if (flagship && el.dataset.wfCheck === "lyria") render();
       });
     });
 
@@ -1350,32 +1393,27 @@ export function bindFlowsEvents(host: PanelHost) {
         }
         const scrollTop = document.querySelector(".cf-module-main")?.scrollTop;
         try {
-          const dataUrl = await new Promise<string>((resolve, reject) => {
-            const r = new FileReader();
-            r.onload = () => resolve(String(r.result));
-            r.onerror = () => reject(new Error(t("读取图片失败", "Failed to read image")));
-            r.readAsDataURL(f);
-          });
-          // Upload Flow Pack inputs into project-independent uploads/ storage so deleting an old project NEVER breaks a new Flow project!
-          const uploaded = await callTool<{ path: string }>("studio_upload_image", {
-            name: f.name,
-            dataUrl,
-          });
+          // Independent upload storage keeps images available after deleting an older project.
+          if (flagship) inp.disabled = true;
+          const previous = vals[fid];
+          const uploaded = await loadImage(f);
+          if (flagship && (!inp.isConnected || vals[fid] !== previous)) return;
           if (source && (source !== state.popoutDraft || (fid === "imagePath" ? source.mode !== "api" : source.mode !== "pair"))) return;
           vals[fid] = uploaded.path;
-          if (source?.mode === "pair") source[fid] = { name: f.name, preview: dataUrl };
+          if (source?.mode === "pair") source[fid] = { name: f.name, preview: uploaded.dataUrl };
           toast(t(`已载入图片：${f.name}`, `Loaded image: ${f.name}`), "info");
           render();
           const panel = document.querySelector(".cf-module-main");
           if (source && panel && scrollTop != null) panel.scrollTop = scrollTop;
         } catch (err: any) {
           toast(err?.message || t("上传图片失败", "Failed to upload image"), "error");
+        } finally {
+          if (flagship) inp.disabled = false;
         }
       });
     });
 
-    document.getElementById("btn-wf-run")?.addEventListener("click", async () => {
-      const inputs = { ...vals };
+    const run = async (inputs: Record<string, any>) => {
       if (source) {
         if (source.mode !== "api") inputs.imagePath = "";
         if (source.mode !== "pair") inputs.backgroundPath = inputs.foregroundPath = "";
@@ -1395,7 +1433,7 @@ export function bindFlowsEvents(host: PanelHost) {
         reuseActive
           ? t("作用于当前工程（运行前已自动备份）", "Running on active project (auto-backed up before run)")
           : t("正在独立新工程中运行工作流（不覆盖当前工程图层）", "Running in an isolated new project (current layers preserved)"),
-        source && source.mode !== "api" ? t("本地渲染", "Local render") : undefined
+        (source && source.mode !== "api") || (flagship && inputs.mode === "local") ? t("本地渲染", "Local render") : undefined
       );
       try {
         const res = await callTool("studio_run_flow_pack", {
@@ -1408,10 +1446,23 @@ export function bindFlowsEvents(host: PanelHost) {
         if (res.run?.videoPath) await ensureAsset(res.run.videoPath);
         toast(res.run?.summary || t("工作流执行完成！", "Workflow completed!"), "accent");
       } catch (err: any) {
-        toast(err?.message || t("工作流运行失败", "Workflow failed"), "error");
+        const partial = err?.structuredContent;
+        if (flagship && partial?.run?.status === "failed_partial" && partial.run.workflowId === flagship && partial.project) {
+          hydrate({ ...partial, requestedMode: "flows", requestedFlowsTab: "installed", forceRefresh: true });
+        }
+        const caution = flagship && inputs.mode === "ai"
+          ? t(" 未自动重试。请先核对已生成的素材和费用。", " No automatic retry. Check your generated assets and charges first.")
+          : "";
+        toast((err?.message || t("工作流运行失败", "Workflow failed")) + caution, "error");
       } finally {
         clearBusy();
       }
+    };
+    document.getElementById("btn-wf-run")?.addEventListener("click", () => {
+      if (!flagship) return run({ ...vals });
+      if (state.busy || document.querySelector("[data-wf-file]:disabled, #flagship-batch:disabled"))
+        return toast(t("请等待当前操作完成。", "Wait for the current operation to finish."), "info");
+      return runFlagship(host, activePack, flagship, vals, run);
     });
 
     document.querySelectorAll<HTMLElement>("[data-wf-handoff]").forEach((btn) => {

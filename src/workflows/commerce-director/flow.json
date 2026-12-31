@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "id": "commerce-director",
+  "name": "AI Product Ad Director",
+  "zhName": "AI 电商广告导演",
+  "badge": "AD",
+  "category": "ecommerce",
+  "runtime": "script",
+  "entry": "run.py",
+  "author": "Craft Flow Official",
+  "authorUrl": "https://github.com/ZSeven-W/craft-flow",
+  "version": "1.0.0",
+  "noApiKey": false,
+  "optionalCloud": true,
+  "description": "一张商品图，三个镜头，8 秒竖屏广告。可用本机配乐和运镜，也可付费生成特写、使用场景、主视觉与可选 Lyria 4 配乐。需 Python、Pillow、FFmpeg 和 ffprobe。",
+  "enDescription": "One product photo, three shots and an eight-second vertical ad. Render with local motion and score or use paid image generation with optional Lyria 4 music. Requires Python, Pillow, FFmpeg and ffprobe.",
+  "projectScope": "new",
+  "inputs": [
+    {
+      "id": "mode",
+      "label": "制作方式",
+      "enLabel": "Production mode",
+      "type": "select",
+      "required": true,
+      "default": "local",
+      "options": [
+        {
+          "value": "local",
+          "label": "本地制作",
+          "enLabel": "Local"
+        },
+        {
+          "value": "ai",
+          "label": "AI 生成（API 计费）",
+          "enLabel": "AI generation (paid API)"
+        }
+      ]
+    },
+    {
+      "id": "imagePath",
+      "label": "商品主图",
+      "enLabel": "Product photo",
+      "type": "image",
+      "required": true
+    },
+    {
+      "id": "title",
+      "label": "商品名（选填，建议 12 字内）",
+      "enLabel": "Product name (optional, keep it short)",
+      "type": "text"
+    },
+    {
+      "id": "tagline",
+      "label": "落版文案（选填，建议 22 字内）",
+      "enLabel": "Closing line (optional)",
+      "type": "text"
+    },
+    {
+      "id": "theme",
+      "label": "场景与调性（选填）",
+      "enLabel": "Setting and mood (optional)",
+      "type": "textarea"
+    },
+    {
+      "id": "lyria",
+      "label": "使用 Lyria 4 配乐（另付费，需 Gemini API Key）",
+      "enLabel": "Lyria 4 music (additional charge, Gemini API key required)",
+      "type": "boolean",
+      "default": false
+    }
+  ],
+  "nextModule": "timeline"
+}

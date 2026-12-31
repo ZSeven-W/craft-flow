@@ -157,7 +157,7 @@ export function validatePackDir(packDir) {
       } else if (entryPath.endsWith(".py")) {
         const tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), "cf-pycheck-"));
         try {
-          execFileSync("python3", ["-m", "py_compile", entryPath], {
+          execFileSync(process.env.CRAFT_FLOW_PYTHON || (process.platform === "win32" ? "python" : "python3"), ["-m", "py_compile", entryPath], {
             env: { ...process.env, PYTHONPYCACHEPREFIX: tmpCache },
             stdio: "pipe",
             timeout: 10_000,

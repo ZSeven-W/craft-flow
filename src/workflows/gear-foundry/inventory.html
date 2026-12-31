@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>装备图鉴 · Craft Flow</title>
+<style>
+:root{color-scheme:dark;--gold:#f4ce87;--muted:#a89f90;--edge:#675239;--serif:Georgia,"Songti SC","STSong","SimSun",serif}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:#f6ead5;background:radial-gradient(ellipse at 25% 34%,#202934,transparent 55%),#0c0f14;font:14px/1.55 "PingFang SC","Microsoft Yahei",sans-serif}
+main{width:min(1150px,calc(100% - 56px),calc(100svh + 300px));margin:auto;padding:clamp(18px,3vh,45px) 0}
+header,.actions,.sub,.bar,.links,.drawer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding-bottom:15px;border-bottom:1px solid var(--edge);margin-bottom:20px}
+h1,h2,p{margin:0}
+h1,h2{font:600 32px/1.2 var(--serif);letter-spacing:.12em}
+.eyebrow{letter-spacing:.22em;font:12px/1.5 Georgia,serif;letter-spacing:.2em;color:var(--gold);margin-bottom:5px}
+b{font-weight:500;color:var(--gold)}
+button,select,a{color:inherit;font:inherit;cursor:pointer;text-decoration:none;border:1px solid var(--edge);background:#171c24;padding:8px 15px;border-radius:4px}
+button:hover,select:hover,a:hover{border-color:var(--gold);color:var(--gold)}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.content{display:grid;grid-template-columns:minmax(310px, .55fr) 1fr;gap:clamp(20px,3vw,42px)}
+aside{align-self:start;position:sticky;top:14px;background:linear-gradient(160deg,#202733,#10141c);border:1px solid var(--edge);box-shadow:inset 0 0 0 5px #121720,inset 0 0 0 6px #594a35;padding:22px}
+.sub,.bar,.drawer{font-size:12px;color:var(--muted);letter-spacing:.08em}
+.sub{font:14px Georgia;color:var(--gold);margin:0 0 12px;gap:8px}
+.sub:after,.sub:before{content:"";height:1px;background:var(--edge);flex:1}
+#display{position:relative;isolation:isolate;display:grid;place-items:center;height:clamp(218px,33vh,348px);background:radial-gradient(closest-side,#564431aa,transparent);margin:4px 0 10px;overflow:hidden}
+#display.light{background:#f2eadc}
+#display.check{background:repeating-conic-gradient(#75808a 0% 25%,#525965 0% 50%) center/20px 20px}
+#display svg{position:absolute;z-index:-1;width:100%;height:100%;color:#a2814a;opacity:.65}
+#display:not([class=""]) svg{display:none}
+#hero{object-fit:contain;width:100%;height:100%;position:absolute;padding:4%;filter:drop-shadow(0 10px 8px #0009)}
+#display.light #hero,#display.check #hero{filter:none}
+#hero.enter{animation:appear .28s ease-out}
+@keyframes appear{from{opacity:.3;transform:scale(.76) rotate(-8deg)}}
+.swatch{display:flex;gap:7px;justify-content:center;margin:5px 0 17px}
+.swatch button{border-radius:50%;width:19px;height:19px;padding:0}
+.swatch [aria-pressed=true]{outline:1px solid var(--gold);outline-offset:2px}
+h2{text-align:center;font-size:clamp(21px,2.3vw,30px)}
+#kind{font-size:12px;color:var(--muted);margin:7px 0 16px;text-align:center;letter-spacing:.08em}
+.links>*{flex:1;text-align:center;padding:9px 3px}
+#wear{background:linear-gradient(#f9d997,#c6944d);border-color:#f3d399;font-weight:600;color:#221b11}
+#wear:hover{filter:brightness(1.12)}
+.drawer{border-top:1px solid #4b453a;padding-top:16px;margin:17px 0 8px}
+#rack,#grid{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:clamp(4px,.45vw,7px)}
+#rack{grid-template-columns:repeat(5,1fr);gap:5px}
+.tile,#rack>*{aspect-ratio:1;padding:0;position:relative;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 90%,#2c333f,#181f29 70%);border:1px solid #42464c;box-shadow:inset 0 0 0 2px #11151c;border-radius:4px}
+#rack>*{display:grid;place-items:center;background:#10141b;border-color:#393a3b;font-size:10px;color:#938978}
+.tile img,#rack img{display:block;width:98%;height:98%;object-fit:contain;position:absolute;pointer-events:none}
+.tile:hover,.tile:focus-visible{border-color:#d2b479;z-index:3}
+.tile:hover img{transform:scale(1.12)}
+.tile:hover:after{position:absolute;content:attr(aria-label);bottom:100%;white-space:nowrap;background:#080c11f5;color:var(--gold);border:1px solid #79603b;padding:4px 8px;font-size:12px;pointer-events:none}
+.tile[aria-pressed=true]{border-color:#ffe4a0;box-shadow:0 0 12px #f2b23d4a,inset 0 0 0 2px #775b31;background:radial-gradient(#715128,#352e25)}
+.tile.worn:before{content:"◆";color:#81f7df;position:absolute;right:3px;top:0;font-size:11px;z-index:1;text-shadow:0 1px 4px #000}
+#grid.play .tile{animation:reveal .33s cubic-bezier(.1,.72,.32,1) backwards;animation-delay:var(--delay)}
+@keyframes reveal{from{opacity:0;transform:translateY(-10px) scale(1.2);filter:brightness(4)}}
+.bar{margin:10px 0 0;letter-spacing:.02em}
+#count{font:20px Georgia;white-space:nowrap}
+@media(max-height:815px) and (min-width:861px){aside{padding:16px}#display{height:26vh}.swatch{margin-bottom:12px}#rack{grid-template-columns:repeat(10,1fr);gap:2px}#rack span{font-size:0}.drawer{padding-top:9px;margin-top:12px}main{width:min(96%,calc(100svh + 200px))}}
+@media(max-width:860px){
+main{width:min(96%,650px);padding:12px 0}.content{grid-template-columns:1fr;gap:14px}
+header{margin-bottom:12px;padding:0 2px 10px}.eyebrow{font-size:10px}h1{font-size:25px}#count{display:none}
+.actions{gap:6px}button,select,a{padding:7px 8px;font-size:13px}select{max-width:107px}
+aside{display:grid;grid-template-columns:37% 1fr;align-items:center;gap:4px;padding:14px;z-index:4;top:0}
+#display{grid-row:1/5;grid-column:1;height:125px;margin:0}.swatch{grid-row:5;grid-column:1;margin:2px 0}
+.sub{margin:0;font-size:11px}#kind{font-size:11px;margin:0}.links{gap:6px}.links>*{padding:6px 2px}
+.drawer{margin:0;border:0;padding:0;font-size:10px}
+#rack{grid-column:1/-1;grid-template-columns:repeat(10,1fr);gap:3px}#rack span{font-size:0}
+.bar{font-size:10px}.tile:hover:after{display:none}}
+@media(max-width:570px){#grid{grid-template-columns:repeat(5,1fr)}.eyebrow{font-size:9px;letter-spacing:.1em}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<main>
+<header>
+<div><div class="eyebrow">CRAFT FLOW &nbsp; / &nbsp; ARMORY</div><h1>装备图鉴</h1></div>
+<div class="actions"><b id="count"></b><select id="group" aria-label="装备分类"><option value="">全部装备</option></select><button id="replay">↻ 入库回放</button></div>
+</header>
+<div class="content">
+<aside>
+<div class="sub" id="number"></div>
+<div id="display" class="">
+<svg viewBox="0 0 300 300" fill="none" stroke="currentColor" aria-hidden="true">
+<circle cx="150" cy="150" r="133"/><circle cx="150" cy="150" r="125" stroke-dasharray="1 6" stroke-width="5"/>
+<circle cx="150" cy="150" r="119"/><path d="M150 2 261 150 150 298 39 150Z M2 150 150 39 298 150 150 261Z" opacity=".6"/>
+<path d="M150 1l5 14-5 14-5-14zM150 299l5-14-5-14-5 14z M1 150l14-5 14 5-14 5z M299 150l-14-5-14 5 14 5z" fill="currentColor"/>
+</svg><img alt="" id="hero">
+</div>
+<div class="swatch"><button title="暗色背景" aria-label="暗色背景" data-bg="" aria-pressed="true"></button><button title="浅色背景" aria-label="浅色背景" data-bg="light" style="background:#f2eadc"></button><button title="透明网格" aria-label="透明网格" data-bg="check" style="background:repeating-conic-gradient(#bbb 0% 25%,#777 0% 50%) center/10px 10px"></button></div>
+<h2 id="name" aria-live="polite"></h2>
+<p id="kind"></p>
+<div class="links"><button id="wear">装备</button><a id="download">保存 PNG</a></div>
+<div class="drawer"><span>试穿栏</span><span id="worn"></span></div><div id="rack"></div>
+</aside>
+<section><div id="grid"></div><div class="bar"><span>单击查看 · 双击装备或卸下</span><span>256 × 256 &nbsp; / &nbsp; RGBA</span></div></section>
+</div>
+</main>
+<script>
+const items=__ITEMS__;
+const $=id=>document.getElementById(id);
+const groups=new Map(items.map(item=>[item.group,item.category]));
+const equipped=new Map();
+const src=item=>'data:image/png;base64,'+item.png;
+let active=items.find(i=>i.id==='helms_04')||items[0];
+for(const [group,title] of groups)$('group').add(new Option(title,group));
+function refresh(){
+  $('wear').textContent=equipped.get(active.group)===active?'卸下':equipped.has(active.group)?'替换装备':'装备';
+  $('worn').textContent=equipped.size+' / '+groups.size;
+  $('rack').replaceChildren();
+  for(const [group,title] of groups){
+    const item=equipped.get(group);
+    const slot=document.createElement(item?'button':'span');
+    slot.title=title;
+    if(item){
+      const image=new Image();image.src=src(item);image.alt=item.name;
+      slot.append(image);slot.onclick=()=>{$('group').value='';active=item;render()};
+    }else slot.textContent=title.slice(0,2);
+    $('rack').append(slot);
+  }
+  for(const tile of $('grid').children){
+    tile.setAttribute('aria-pressed',tile.id===active.id);
+    tile.classList.toggle('worn',equipped.get(tile.dataset.group)?.id===tile.id);
+  }
+}
+function select(item){
+  active=item;
+  $('hero').src=src(item);$('hero').alt=item.name;
+  $('hero').className='';void $('hero').offsetWidth;$('hero').className='enter';
+  $('name').textContent=item.name;
+  $('number').textContent='Nº '+String(items.indexOf(item)+1).padStart(3,'0')+'  /  '+item.id.toUpperCase();
+  $('kind').textContent=item.category+(item.issues.length?' · 需复核':'');
+  $('download').download=item.id+'.png';$('download').href=src(item);
+  refresh();
+}
+function equip(){
+  if(equipped.get(active.group)===active)equipped.delete(active.group);
+  else equipped.set(active.group,active);
+  refresh();
+}
+function render(replay=false){
+  const list=items.filter(i=>!$('group').value||i.group===$('group').value);
+  $('count').textContent=list.length+' / '+items.length;
+  $('grid').classList.toggle('play',replay);
+  $('grid').replaceChildren();
+  list.forEach((item,index)=>{
+    const tile=document.createElement('button');
+    tile.className='tile';tile.id=item.id;tile.dataset.group=item.group;
+    tile.setAttribute('aria-label',item.name);
+    tile.style.setProperty('--delay',index*27+'ms');
+    const img=new Image();img.src=src(item);img.alt='';
+    tile.append(img);tile.onclick=()=>select(item);tile.ondblclick=equip;
+    $('grid').append(tile);
+  });
+  select(list.includes(active)?active:list[0]);
+}
+$('group').onchange=()=>render();
+$('replay').onclick=()=>render(true);
+$('wear').onclick=equip;
+for(const sw of document.querySelectorAll('[data-bg]'))sw.onclick=()=>{
+  $('display').className=sw.dataset.bg;
+  for(const other of document.querySelectorAll('[data-bg]'))other.setAttribute('aria-pressed',other===sw);
+};
+render();
+</script>
+</html>

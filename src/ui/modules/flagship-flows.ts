@@ -1,0 +1,235 @@
+import { isEn, t } from "../i18n";
+import type { PanelHost } from "./studio-panels";
+
+const packs = {
+  "gear-foundry": {
+    requests: 10,
+    local: ["blades", "ranged", "helms", "armor", "gloves", "boots", "shields", "rings", "amulets", "arcane"],
+    ai: ["theme"],
+  },
+  "sticker-factory": {
+    requests: 4,
+    local: ["sheet1", "sheet2", "sheet3", "sheet4"],
+    ai: ["imagePath", "theme"],
+  },
+  "commerce-director": {
+    requests: 3,
+    local: ["imagePath", "title", "tagline"],
+    ai: ["imagePath", "title", "tagline", "theme", "lyria"],
+  },
+};
+
+type PackId = keyof typeof packs;
+type Values = Record<string, any>;
+
+// Never let a user pack with a similar name request a built-in billing confirmation.
+export function flagshipId(pack: any): PackId | null {
+  return pack?.source === "builtin" && Object.hasOwn(packs, pack.id) ? pack.id : null;
+}
+
+export function isFlagshipCard(item: any) {
+  return item?.builtin === true && item.origin === "official" && Object.hasOwn(packs, item.id);
+}
+
+export function flagshipFields(id: PackId, values: Values) {
+  return packs[id][values.mode === "ai" ? "ai" : "local"];
+}
+
+type Resume = { projectId: string; runId: string; count: number };
+// Neither an imported draft nor a saved recipe may opt into reuse or billing.
+const selections = new WeakMap<Values, Resume>();
+const pending = new WeakMap<Values, symbol>();
+
+function latestRun(id: PackId, project?: Values) {
+  const runs = project?.workflowRuns;
+  if (!Array.isArray(runs)) return;
+  for (let i = runs.length - 1; i >= 0; i--) {
+    if (runs[i]?.workflowId === id) return runs[i];
+  }
+}
+
+function reusable(id: PackId, project?: Values): Resume | undefined {
+  const projectId = project?.id;
+  const run = latestRun(id, project);
+  const count = run?.reusableCount;
+  if (run?.status !== "failed_partial" || typeof projectId !== "string" || !projectId.trim() ||
+      typeof run.runId !== "string" || !run.runId.trim() || !Number.isInteger(count) ||
+      count <= 0 || count >= packs[id].requests) return;
+  return { projectId, runId: run.runId, count };
+}
+
+function sameSource(a?: Resume, b?: Resume) {
+  return a?.projectId === b?.projectId && a?.runId === b?.runId && a?.count === b?.count;
+}
+
+function reuseGuide(id: PackId) {
+  return id === "gear-foundry"
+    ? t("主题须与上次相同。计费前会核对主题和已生成的图片。", "Use the same theme. The theme and saved images are checked before billing.")
+    : t("主题和原图须与上次相同。计费前会核对主题、原图和已生成的图片。", "Use the same theme and original image. These and the saved images are checked before billing.");
+}
+
+function cost(id: PackId, values: Values, resume?: Resume) {
+  const n = packs[id].requests - (resume?.count ?? 0);
+  const music = id === "commerce-director" && values.lyria === true;
+  return t(
+    `${resume ? `复用 ${resume.count} 张，仅补 ${n} 次生图请求` : `发起 ${n} 次生图请求`}${music ? "，另调用 1 次 Lyria 4 配乐" : ""}。通过已配置的 Gemini 或 Vertex AI 按量计费，不使用 Google Flow 会员积分。`,
+    `${resume ? `Reuse ${resume.count} ${resume.count === 1 ? "image" : "images"}. Only ` : ""}${n} image ${n === 1 ? "request" : "requests"} via your configured Gemini or Vertex AI endpoint${music ? " plus one Lyria 4 music request" : ""}. API charges apply separately from Flow credits.`,
+  );
+}
+
+function localGuide(id: PackId) {
+  if (id === "gear-foundry") return t(
+    "每类一张绿幕图，5 列 × 2 行。逐类检查顺序后，导出 100 件透明装备、游戏图集和坐标清单。",
+    "Use one green-screen sheet per category, 5 columns by 2 rows. Check the order to export 100 transparent icons, an atlas and coordinates.");
+  if (id === "sticker-factory") return t(
+    "准备 4 张原生透明 PNG，每张 3 列 × 2 行。按从左到右、从上到下的顺序切出 24 张表情，附封面和图标。",
+    "Choose four transparent PNG sheets, 3 columns by 2 rows. The 24 stickers are cut in reading order, with a cover and tray icon.");
+  return t("选择一张商品图，自动剪成带本地配乐的竖屏广告。标题和文案可留空。", "Choose one product shot for a vertical ad with a locally composed soundtrack. The title and tagline are optional.");
+}
+
+export function renderFlagship(id: PackId, values: Values, project?: Values) {
+  const ai = values.mode === "ai";
+  const candidate = ai ? reusable(id, project) : undefined;
+  if (!sameSource(selections.get(values), candidate)) selections.delete(values);
+  const resume = selections.get(values);
+  const n = packs[id].local.length;
+  const batch = !ai && id !== "commerce-director";
+  return `<div class="cf-flagship">
+    <div class="cf-seg cf-pop-modes" role="group" aria-label="${t("制作方式", "Production mode")}">
+      <button type="button" class="cf-seg-btn ${ai ? "" : "is-active"}" data-flagship-mode="local" aria-pressed="${!ai}">${t("本地制作", "Local")}</button>
+      <button type="button" class="cf-seg-btn ${ai ? "is-active" : ""}" data-flagship-mode="ai" aria-pressed="${ai}">${t("AI 生成 · 付费", "AI · Paid API")}</button>
+    </div>
+    <div class="cf-flagship-guide${ai ? " is-paid" : ""}">
+      ${candidate ? `<label class="cf-flow-toggle">
+        <input id="flagship-resume" type="checkbox" ${resume ? "checked" : ""}/>
+        <span>${t(`复用上次中断前完成的 ${candidate.count} 张图`, `Reuse ${candidate.count} saved ${candidate.count === 1 ? "image" : "images"} from the interrupted run`)}</span>
+      </label>
+      <div>${reuseGuide(id)}</div>` : ""}
+      ${ai ? cost(id, values, resume) : localGuide(id)}
+      ${batch ? `<div class="cf-flagship-batch">
+        <button type="button" class="cf-btn" id="btn-flagship-batch">${t(`批量选择 ${n} 张`, `Choose ${n} sheets`)}</button>
+        <input type="file" id="flagship-batch" multiple hidden accept="${id === "sticker-factory" ? "image/png" : "image/png,image/jpeg,image/webp"}"/>
+        <span>${t("按分类文件名或编号匹配。建议从 01 开始，单张超过 6 MB 请粘贴路径。", "Match by category filename or number from 01. Paste a path for files over 6 MB.")}</span>
+      </div>` : ""}
+    </div>
+  </div>`;
+}
+
+// Accept a complete set of canonical slugs in any order. Otherwise sort numbered
+// names naturally so that 10.png follows 9.png on every operating system.
+function orderedSheets(keys: string[], files: File[]) {
+  const byId = new Map(files.map(file => [file.name.replace(/\.[^.]+$/, "").toLowerCase(), file]));
+  if (keys.every(key => byId.has(key))) return keys.map(key => byId.get(key)!);
+  return files.sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
+}
+
+export function bindFlagship(host: PanelHost, id: PackId, values: Values, load: (file: File) => Promise<string>) {
+  const { render, toast, state } = host;
+  pending.delete(state);
+  const candidate = reusable(id, state.project);
+  const checkbox = document.getElementById("flagship-resume") as HTMLInputElement | null;
+  checkbox?.addEventListener("change", () => {
+    if (checkbox.checked && candidate && values.mode === "ai" && state.selectedWorkflowId === id &&
+        sameSource(candidate, reusable(id, state.project))) selections.set(values, candidate);
+    else selections.delete(values);
+    render();
+  });
+  document.querySelectorAll<HTMLButtonElement>("[data-flagship-mode]").forEach(button => {
+    button.addEventListener("click", () => {
+      const mode = button.dataset.flagshipMode;
+      if (values.mode === mode) return;
+      selections.delete(values);
+      values.mode = mode;
+      if (id === "commerce-director") values.lyria = false;
+      render();
+    });
+  });
+  const picker = document.getElementById("flagship-batch") as HTMLInputElement | null;
+  if (!picker) return;
+  document.getElementById("btn-flagship-batch")?.addEventListener("click", () => picker.click());
+  picker.addEventListener("change", async () => {
+    const files = Array.from(picker.files || []);
+    picker.value = "";
+    if (!files.length) return;
+    const keys = packs[id].local;
+    if (files.length !== keys.length) return toast(t(`请一次选满 ${keys.length} 张图。`, `Choose exactly ${keys.length} files.`), "error");
+    if (files.some(file => file.size > 6 * 1024 * 1024))
+      return toast(t("有图片超过 6 MB，请分项粘贴本地路径。", "Some files exceed 6 MB. Paste their paths individually."), "error");
+    if (files.some(file => id === "sticker-factory" ? file.type !== "image/png" : !["image/png", "image/jpeg", "image/webp"].includes(file.type)))
+      return toast(id === "sticker-factory" ? t("请选择透明 PNG。", "Choose transparent PNG files.") : t("请选择 PNG、JPEG 或 WebP。", "Choose PNG, JPEG or WebP."), "error");
+    // Publish the field changes atomically. Never mix an incomplete replacement with the old set.
+    const sorted = orderedSheets(keys, files);
+    const paths: Values = {};
+    const original = keys.map(key => values[key]);
+    const current = () => !state.busy && state.selectedWorkflowId === id && picker.isConnected &&
+      keys.every((key, i) => values[key] === original[i]);
+    const button = document.getElementById("btn-flagship-batch") as HTMLButtonElement;
+    const restore = button.textContent;
+    button.disabled = picker.disabled = true;
+    try {
+      for (const [i, file] of sorted.entries()) {
+        if (!current()) return;
+        button.textContent = t(`正在载入 ${i+1}/${keys.length}`, `Loading ${i+1}/${keys.length}`);
+        paths[keys[i]] = await load(file);
+      }
+      if (!current()) return;
+      Object.assign(values, paths);
+      render();
+      toast(t("已载入整组图片，请检查各项顺序。", "All sheets loaded. Check their order before running."), "info");
+    } catch (err: any) {
+      toast(err.message || t("载入失败，已保留原选择。", "Import failed. Your original selection is intact."), "error");
+    } finally {
+      button.disabled = picker.disabled = false;
+      button.textContent = restore;
+    }
+  });
+}
+
+export function runFlagship(host: PanelHost, pack: any, id: PackId, values: Values, run: (inputs: Values) => Promise<void>) {
+  const { state, toast } = host;
+  pending.delete(state);
+  const mode = values.mode === "ai" ? "ai" : "local";
+  const fields = flagshipFields(id, values);
+  const inputs: Values = { mode };
+  for (const key of fields) {
+    const val = values[key];
+    const def = pack.inputs.find((f: any) => f.id === key);
+    if (!def) return toast(t("工作流配置已改变，请刷新。", "Workflow changed. Refresh and try again."), "error");
+    if ((def.type === "image" || def.required || id === "gear-foundry" && key === "theme") &&
+        def.type !== "boolean" && !String(val ?? "").trim()) {
+      const label = isEn() ? def.enLabel || def.label : def.label;
+      return toast(t(`请先填写「${label}」。`, `Complete “${label}” first.`), "error");
+    }
+    inputs[key] = val;
+  }
+  if (mode === "local") return run(inputs);
+  if (!host.openConfirmModal) return toast(t("无法打开付费确认，未运行。", "No confirmation dialog available. No request sent."), "error");
+  // Consent is short-lived and covers only this snapshot. Do not persist it in the draft.
+  const resume = selections.get(values);
+  const projectId = state.project?.id;
+  const { runId, status, reusableCount } = latestRun(id, state.project) || {};
+  const changed = () => toast(t("工程、运行记录或输入已变化，请重新确认。", "Project, run or inputs changed. Review again."), "error");
+  if (resume && !sameSource(resume, reusable(id, state.project))) {
+    host.render();
+    return changed();
+  }
+  const consent = Symbol();
+  pending.set(state, consent);
+  const upload = inputs.imagePath
+    ? t(`所选参考图「${host.basename(inputs.imagePath)}」和提示词会发送到已配置的 API 服务。`, `The selected reference “${host.basename(inputs.imagePath)}” and prompts will be sent to your configured API service. `)
+    : t("主题和提示词会发送到已配置的 API 服务。", "Your theme and prompts will be sent to your configured API service. ");
+  host.openConfirmModal({
+    title: t("确认本次 API 费用", "Confirm API charges"),
+    message: upload + cost(id, inputs, resume) + (resume ? " " + reuseGuide(id) : "") + t(" 已完成的请求可能收费，失败后不会自动重试。", " Completed requests may be billed even if the run fails. No automatic retries."),
+    confirmLabel: t("确认付费并运行", "Accept charges and run"),
+    onConfirm: async () => {
+      if (pending.get(state) !== consent) return;
+      pending.delete(state);
+      const current = latestRun(id, state.project);
+      if (state.busy || state.selectedWorkflowId !== id || values.mode !== mode || fields.some(key => values[key] !== inputs[key]) ||
+          state.project?.id !== projectId || current?.runId !== runId || current?.status !== status ||
+          current?.reusableCount !== reusableCount || selections.get(values) !== resume) return changed();
+      await run({ ...inputs, ...(resume ? { resume } : {}), confirmApi: true });
+    },
+  });
+}

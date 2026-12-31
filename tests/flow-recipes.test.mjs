@@ -94,11 +94,18 @@ test("fee labels are derived from actions even when the supplied document claims
   assert.equal(save(review).manifest.noApiKey, undefined);
 });
 
-test("all ten bundled packs round-trip, including long scene presets and external script review", async () => {
+test("portable bundled packs round-trip, flagship execution stays bound to its built-in runner", async () => {
   for (const workflowId of fs.readdirSync("src/plaza/packs")) await installFlowPack(dataDir, { workflowId, cwd: home });
   const packs = context().packs.filter(p => !p.id.startsWith("recipe-"));
-  assert.ok(packs.length >= 10);
+  const builtInOnly = new Set(["gear-foundry", "sticker-factory", "commerce-director"]);
+  assert.ok(packs.length >= 10 + builtInOnly.size);
   for (const pack of packs) {
+    if (builtInOnly.delete(pack.id)) {
+      assert.equal(pack.source, "builtin");
+      assert.equal(pack.valid, true);
+      assert.throws(() => preview({ from: "pack", workflowId: pack.id }), /内置脚本预设/);
+      continue;
+    }
     const recipe = preview({ from: "pack", workflowId: pack.id, inputs: { theme: "private-theme", sheetPath: "/tmp/private.png" } });
     assert.doesNotMatch(recipe.text, /private-theme|private\.png|scriptCode|run\.py/);
     assert.equal(read(JSON.parse(recipe.text)).sha256, recipe.sha256, pack.id);
@@ -115,6 +122,7 @@ test("all ten bundled packs round-trip, including long scene presets and externa
       assert.ok(preview({ from: "pack", workflowId: copy.id }).script);
     }
   }
+  assert.equal(builtInOnly.size, 0);
 });
 
 test("a builtin preset is pinned to the reviewed bundled version and cannot inject arbitrary defaults", () => {

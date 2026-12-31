@@ -58,6 +58,8 @@ Open **Workflows → Save as workflow** and choose a source. 打开「工作流 
 
 **Next release · 下个版本开发中**　The draft editor and sample stills below are unreleased. The 0.6.0 downloads use the submission options above. 下方的投稿草稿和效果静帧尚未发布。使用 0.6.0 请按上方方式投稿。
 
+[Gear, stickers and product ads · 装备、表情和电商广告](FLAGSHIP_WORKFLOWS.md) bring the development build to 13 bundled workflows. 开发版内置 13 套，0.6.0 内置 10 套，6 套社区模板另计。
+
 ### Sample results · 成片效果
 
 The development client includes one still per shot from actual example videos. A card shows the stills only when both the workflow ID and the SHA-256 digest of `flow.json` match the bundled reference. Viewing a still never runs the workflow. All six workflows are available in 0.6.0 through **Refresh community**.

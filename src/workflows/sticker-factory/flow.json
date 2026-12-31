@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "id": "sticker-factory",
+  "name": "WeChat Sticker Factory",
+  "zhName": "微信表情包工厂",
+  "badge": "24",
+  "category": "social",
+  "runtime": "script",
+  "entry": "run.py",
+  "author": "Craft Flow Official",
+  "authorUrl": "https://github.com/ZSeven-W/craft-flow",
+  "version": "1.0.0",
+  "noApiKey": false,
+  "optionalCloud": true,
+  "description": "用一张角色参考图生成 24 种表情。已有 4 张 3×2 透明 PNG 可直接本地切包。导出 240 像素贴纸、图标、封面和明暗检查图。需 Python 与 Pillow，AI 模式按 API 计费。",
+  "enDescription": "Turn one character reference into 24 reactions or slice four transparent 3×2 PNG sheets locally. Includes 240 px stickers, an icon, cover and contrast checks. Requires Python and Pillow. AI mode uses a paid API.",
+  "projectScope": "new",
+  "inputs": [
+    {
+      "id": "mode",
+      "label": "制作方式",
+      "enLabel": "Production mode",
+      "type": "select",
+      "required": true,
+      "default": "local",
+      "options": [
+        {
+          "value": "local",
+          "label": "本地制作",
+          "enLabel": "Local"
+        },
+        {
+          "value": "ai",
+          "label": "AI 生成（API 计费）",
+          "enLabel": "AI generation (paid API)"
+        }
+      ]
+    },
+    {
+      "id": "imagePath",
+      "label": "角色参考图",
+      "enLabel": "Character reference",
+      "type": "image"
+    },
+    {
+      "id": "theme",
+      "label": "角色特征与画风（选填）",
+      "enLabel": "Character details and style (optional)",
+      "type": "textarea"
+    },
+    {
+      "id": "sheet1",
+      "label": "透明原图 1 · 表情 1–6",
+      "enLabel": "PNG sheet 1 · reactions 1–6",
+      "type": "image"
+    },
+    {
+      "id": "sheet2",
+      "label": "透明原图 2 · 表情 7–12",
+      "enLabel": "PNG sheet 2 · reactions 7–12",
+      "type": "image"
+    },
+    {
+      "id": "sheet3",
+      "label": "透明原图 3 · 表情 13–18",
+      "enLabel": "PNG sheet 3 · reactions 13–18",
+      "type": "image"
+    },
+    {
+      "id": "sheet4",
+      "label": "透明原图 4 · 表情 19–24",
+      "enLabel": "PNG sheet 4 · reactions 19–24",
+      "type": "image"
+    }
+  ],
+  "nextModule": "flows"
+}

@@ -19,10 +19,16 @@ dist/plaza/packs/old-photo-revive/flow.json
 dist/plaza/packs/xhs-vertical-cover/flow.json
 dist/plaza/registry.json
 dist/server.cjs
+dist/workflows/commerce-director/flow.json
+dist/workflows/commerce-director/run.py
 dist/workflows/flow-storyboard-reel/flow.json
 dist/workflows/flow-storyboard-reel/run.py
+dist/workflows/gear-foundry/flow.json
+dist/workflows/gear-foundry/run.py
 dist/workflows/naked-eye-3d/flow.json
 dist/workflows/naked-eye-3d/run.py
+dist/workflows/sticker-factory/flow.json
+dist/workflows/sticker-factory/run.py
 dist/workflows/sticker-to-reel/flow.json
 dist/workflows/wechat-sticker-pack/flow.json
 dist/workflows/wechat-sticker-pack/run.py

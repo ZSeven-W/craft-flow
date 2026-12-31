@@ -16,7 +16,7 @@ const health = getRuntimeHealth();
 test("validateAllRepoPacks passes all bundled packs and registry.json with 0 errors", () => {
   const report = validateAllRepoPacks(ROOT);
   assert.equal(report.ok, true, `Validation errors:\n${report.errors.join("\n")}`);
-  assert.ok(report.results.length >= 10, `Expected at least 10 packs, got ${report.results.length}`);
+  assert.ok(report.results.length >= 13, `Expected at least 13 packs, got ${report.results.length}`);
   const sticker = report.results.find((r) => r.id === "wechat-sticker-pack");
   const reel = report.results.find((r) => r.id === "flow-storyboard-reel");
   assert.ok(sticker && sticker.noApiKey === true && sticker.ok);

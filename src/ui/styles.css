@@ -4079,3 +4079,25 @@ input[type="range"]::-moz-range-thumb {
 .cf-recipe .cf-path-bar .cf-input { flex: 1 1 200px; }
 .cf-output-path { min-width: 0; height: 25px; font-size: 11px; user-select: text; }
 .cf-output-path + .cf-chip { flex: none; }
+
+/* Local / paid workflow modes */
+.cf-flagship { display: grid; gap: 9px; min-width: 0; }
+.cf-flagship .cf-seg { justify-self: start; }
+.cf-flagship-guide {
+  font-size: 12px; line-height: 1.6; color: var(--cf-text-2);
+  background: var(--cf-well); border: 1px solid var(--cf-line); border-radius: var(--cf-r);
+  padding: 10px 12px;
+}
+.cf-flagship-guide.is-paid { color: var(--cf-text); border-color: var(--cf-amber); background: var(--cf-amber-soft); }
+.cf-flagship-batch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.cf-flagship-batch .cf-btn { min-height: 30px; font-size: 12px; }
+.cf-flagship-batch span { flex: 1 1 160px; font-size: 11px; }
+.cf-flagship-images { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
+.cf-flagship-images .cf-field, .cf-flagship-images .cf-input { min-width: 0; }
+.cf-flagship-output { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px; color: var(--cf-text-2); }
+.cf-flagship-output .cf-input { flex: 1 1 120px; min-width: 0; }
+.cf-flagship-selected { font-size: 11px; color: var(--cf-text-2); display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cf-flagship-selected:empty { display: none; }
+.cf-flagship-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
+.cf-flagship-grid .cf-plaza-card-head { flex-wrap: wrap; }
+.cf-flagship-grid .cf-plaza-desc { -webkit-line-clamp: 4; }

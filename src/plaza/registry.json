@@ -2,10 +2,11 @@
   "schemaVersion": 1,
   "registryName": "Craft Flow 工作流广场",
   "enRegistryName": "Craft Flow Workflow Plaza",
-  "updatedAt": "2026-12-27",
+  "updatedAt": "2026-12-31",
   "categories": [
     { "id": "all", "label": "全部精选", "enLabel": "All Featured" },
     { "id": "keyless", "label": "免 Key 本地", "enLabel": "No API Key" },
+    { "id": "game", "label": "游戏素材", "enLabel": "Game Art" },
     { "id": "effects", "label": "立体 3D", "enLabel": "3D & FX" },
     { "id": "publishing", "label": "社媒封面", "enLabel": "Covers" },
     { "id": "ecommerce", "label": "电商设计", "enLabel": "E-Commerce" },
@@ -13,6 +14,93 @@
     { "id": "film", "label": "影视短片", "enLabel": "Film & Video" }
   ],
   "packs": [
+    {
+      "id": "gear-foundry",
+      "name": "Game Gear Foundry",
+      "zhName": "游戏装备工厂",
+      "badge": "100",
+      "category": "game",
+      "runtime": "script",
+      "entry": "run.py",
+      "author": "Craft Flow Official",
+      "authorUrl": "https://github.com/ZSeven-W/craft-flow",
+      "version": "1.0.0",
+      "noApiKey": false,
+      "description": "给出一个美术主题，分 10 组生成 100 件装备。已有 10 张 5×2 绿幕原图可直接本地切图。导出透明 PNG、坐标图集、离线图鉴和 ZIP。需 Python 与 Pillow，AI 模式按 API 计费。",
+      "enDescription": "Describe a style for 100 equipment icons or use ten existing 5×2 green-screen sheets. Export transparent PNGs, a mapped atlas, an offline gallery and a ZIP. Requires Python and Pillow. AI mode uses a paid API.",
+      "builtin": true,
+      "featured": true,
+      "tags": [
+        "游戏素材",
+        "100 件装备",
+        "透明图集"
+      ],
+      "enTags": [
+        "Game art",
+        "100 icons",
+        "Sprite atlas"
+      ],
+      "useCase": "给出一个美术主题，分 10 组生成 100 件装备。已有 10 张 5×2 绿幕原图可直接本地切图。导出透明 PNG、坐标图集、离线图鉴和 ZIP。需 Python 与 Pillow，AI 模式按 API 计费。",
+      "enUseCase": "Describe a style for 100 equipment icons or use ten existing 5×2 green-screen sheets. Export transparent PNGs, a mapped atlas, an offline gallery and a ZIP. Requires Python and Pillow. AI mode uses a paid API."
+    },
+    {
+      "id": "sticker-factory",
+      "name": "WeChat Sticker Factory",
+      "zhName": "微信表情包工厂",
+      "badge": "24",
+      "category": "social",
+      "runtime": "script",
+      "entry": "run.py",
+      "author": "Craft Flow Official",
+      "authorUrl": "https://github.com/ZSeven-W/craft-flow",
+      "version": "1.0.0",
+      "noApiKey": false,
+      "description": "用一张角色参考图生成 24 种表情。已有 4 张 3×2 透明 PNG 可直接本地切包。导出 240 像素贴纸、图标、封面和明暗检查图。需 Python 与 Pillow，AI 模式按 API 计费。",
+      "enDescription": "Turn one character reference into 24 reactions or slice four transparent 3×2 PNG sheets locally. Includes 240 px stickers, an icon, cover and contrast checks. Requires Python and Pillow. AI mode uses a paid API.",
+      "builtin": true,
+      "featured": true,
+      "tags": [
+        "表情包",
+        "透明 PNG",
+        "24 种动作"
+      ],
+      "enTags": [
+        "Stickers",
+        "Alpha PNG",
+        "24 reactions"
+      ],
+      "useCase": "用一张角色参考图生成 24 种表情。已有 4 张 3×2 透明 PNG 可直接本地切包。导出 240 像素贴纸、图标、封面和明暗检查图。需 Python 与 Pillow，AI 模式按 API 计费。",
+      "enUseCase": "Turn one character reference into 24 reactions or slice four transparent 3×2 PNG sheets locally. Includes 240 px stickers, an icon, cover and contrast checks. Requires Python and Pillow. AI mode uses a paid API."
+    },
+    {
+      "id": "commerce-director",
+      "name": "AI Product Ad Director",
+      "zhName": "AI 电商广告导演",
+      "badge": "AD",
+      "category": "ecommerce",
+      "runtime": "script",
+      "entry": "run.py",
+      "author": "Craft Flow Official",
+      "authorUrl": "https://github.com/ZSeven-W/craft-flow",
+      "version": "1.0.0",
+      "noApiKey": false,
+      "description": "一张商品图，三个镜头，8 秒竖屏广告。可用本机配乐和运镜，也可付费生成特写、使用场景、主视觉与可选 Lyria 4 配乐。需 Python、Pillow、FFmpeg 和 ffprobe。",
+      "enDescription": "One product photo, three shots and an eight-second vertical ad. Render with local motion and score or use paid image generation with optional Lyria 4 music. Requires Python, Pillow, FFmpeg and ffprobe.",
+      "builtin": true,
+      "featured": true,
+      "tags": [
+        "商品广告",
+        "分镜",
+        "配乐"
+      ],
+      "enTags": [
+        "Product ad",
+        "Storyboard",
+        "Music"
+      ],
+      "useCase": "一张商品图，三个镜头，8 秒竖屏广告。可用本机配乐和运镜，也可付费生成特写、使用场景、主视觉与可选 Lyria 4 配乐。需 Python、Pillow、FFmpeg 和 ffprobe。",
+      "enUseCase": "One product photo, three shots and an eight-second vertical ad. Render with local motion and score or use paid image generation with optional Lyria 4 music. Requires Python, Pillow, FFmpeg and ffprobe."
+    },
     {
       "id": "wechat-sticker-pack",
       "name": "WeChat Sticker Slicer",

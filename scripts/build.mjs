@@ -63,6 +63,33 @@ const dstWorkflows = path.join(DIST, "workflows");
 if (fs.existsSync(srcWorkflows)) {
   fs.rmSync(dstWorkflows, { recursive: true, force: true });
   fs.cpSync(srcWorkflows, dstWorkflows, { recursive: true });
+
+  // 0.6.0's in-app updater only accepts flow.json and the entry script.
+  // Ship the same auditable Python entry with its read-only data inlined as
+  // string literals. Never add executable helpers or relax the ZIP allowlist.
+  for (const [id, assets] of Object.entries({
+    "gear-foundry": { CATALOG: "catalog.json", INVENTORY: "inventory.html" },
+    "sticker-factory": { CATALOG: "catalog.json" },
+  })) {
+    const dir = path.join(dstWorkflows, id);
+    const entry = path.join(dir, "run.py");
+    if (!fs.lstatSync(dir).isDirectory() || !fs.lstatSync(entry).isFile()) {
+      throw new Error("Invalid workflow entry: " + id);
+    }
+    let code = fs.readFileSync(entry, "utf8");
+    for (const [key, name] of Object.entries(assets)) {
+      const file = path.join(dir, name);
+      if (!fs.lstatSync(file).isFile()) throw new Error("Invalid asset: " + file);
+      const text = fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+      const marker = new RegExp("^BUNDLED_" + key + " = None$", "gm");
+      if (!text.trim() || code.match(marker)?.length !== 1) {
+        throw new Error("Missing workflow resource or unique marker: " + id + "/" + name);
+      }
+      code = code.replace(marker, () => "BUNDLED_" + key + " = " + JSON.stringify(text));
+      fs.unlinkSync(file);
+    }
+    fs.writeFileSync(entry, code, "utf8");
+  }
 }
 
 const srcPlaza = path.join(ROOT, "src", "plaza");

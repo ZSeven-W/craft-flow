@@ -970,6 +970,7 @@ function scanRoot(rootDir, source, wfState) {
         Boolean(packSha256 && !hasBinaryFiles && isTrustedScriptEntry(wfState, id, packSha256));
 
       const usesCloudSteps =
+        (source === "builtin" && raw.optionalCloud === true) ||
         (Array.isArray(raw.steps) ? raw.steps : [])
           .concat(Array.isArray(raw.preSteps) ? raw.preSteps : [])
           .some((s) => s?.action && !s.action.startsWith("compositor.") && !s.action.startsWith("timeline."));
@@ -1580,7 +1581,8 @@ export async function executeFlowPack({
       if (!handler) {
         throw new Error(`工作流步骤 [${stepId}] 引用了未知内置原语：${step.action}`);
       }
-      onProgress?.({ progress: i, total, message: `步骤 ${i + 1}/${total}: ${step.action}` });
+      const progressLabel = step.action === "flagship.source" ? step.label : step.action;
+      onProgress?.({ progress: i, total, message: `步骤 ${i + 1}/${total}: ${progressLabel}` });
       startedStepCount++;
       const out = await handler({ args: resolvedArgs, project: activeProject, runDir, signal });
       if (out?.project) activeProject = out.project;
@@ -1648,8 +1650,8 @@ export async function executeFlowPack({
   fs.writeFileSync(contextPath, JSON.stringify(ctxPayload, null, 2), "utf8");
 
   onProgress?.({
-    progress: (pack.preSteps?.length || 0),
-    total: (pack.preSteps?.length || 0) + 1,
+    progress: effectivePreSteps.length,
+    total: effectivePreSteps.length + 1,
     message: `运行脚本 ${path.basename(snapshotEntryPath)}…`,
   });
 

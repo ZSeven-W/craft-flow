@@ -47,3 +47,28 @@ test("inventory: omitting an older script from the shared release list fails val
   assert.equal(report.ok, false);
   assert.ok(report.errors.some(e => e.includes(file)));
 });
+
+test("inventory: flagship packages retain the 0.6.0 updater layout and every embedded resource", () => {
+  const list = fs.readFileSync(path.join(root, "scripts/package-membership.sh"), "utf8")
+    .split(/\r?\n/).filter(line => line.startsWith("dist/workflows/"));
+  for (const [id, assets] of Object.entries({
+    "gear-foundry": { CATALOG: "catalog.json", INVENTORY: "inventory.html" },
+    "sticker-factory": { CATALOG: "catalog.json" },
+    "commerce-director": {},
+  })) {
+    const source = path.join(root, "src/workflows", id);
+    const built = path.join(root, "dist/workflows", id);
+    const files = ["flow.json", "run.py"];
+    const prefix = "dist/workflows/" + id + "/";
+    assert.deepEqual(list.filter(line => line.startsWith(prefix)).sort(), files.map(f => prefix + f));
+    assert.deepEqual(fs.readdirSync(built).sort(), files);
+    assert.deepEqual(fs.readFileSync(path.join(built, "flow.json")), fs.readFileSync(path.join(source, "flow.json")));
+    const entry = fs.readFileSync(path.join(built, "run.py"), "utf8");
+    for (const [key, name] of Object.entries(assets)) {
+      const assignment = entry.split(/\r?\n/).find(line => line.startsWith("BUNDLED_" + key + " = "));
+      assert.ok(assignment, id + "/" + name);
+      const expected = fs.readFileSync(path.join(source, name), "utf8").replace(/\r\n/g, "\n");
+      assert.equal(JSON.parse(assignment.slice(assignment.indexOf("=") + 1)), expected);
+    }
+  }
+});

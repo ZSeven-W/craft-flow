@@ -1,0 +1,562 @@
+[
+  {
+    "id": "blades",
+    "title": "近战武器",
+    "items": [
+      {
+        "id": "blades_01",
+        "name": "烬心长剑",
+        "description": "knightly longsword with ruby crossguard"
+      },
+      {
+        "id": "blades_02",
+        "name": "霜狼战斧",
+        "description": "frost-steel wolf battleaxe"
+      },
+      {
+        "id": "blades_03",
+        "name": "夜鸦匕首",
+        "description": "single curved raven dagger"
+      },
+      {
+        "id": "blades_04",
+        "name": "雷神重锤",
+        "description": "square lightning warhammer"
+      },
+      {
+        "id": "blades_05",
+        "name": "赤月弯刀",
+        "description": "crimson crescent scimitar"
+      },
+      {
+        "id": "blades_06",
+        "name": "圣堂钉锤",
+        "description": "gold sunburst flanged mace"
+      },
+      {
+        "id": "blades_07",
+        "name": "龙脊大剑",
+        "description": "serrated dragonbone greatsword"
+      },
+      {
+        "id": "blades_08",
+        "name": "深渊镰刀",
+        "description": "purple void scythe"
+      },
+      {
+        "id": "blades_09",
+        "name": "白银骑枪",
+        "description": "silver winged lance"
+      },
+      {
+        "id": "blades_10",
+        "name": "狱火巨刃",
+        "description": "chunky volcanic cleaver with lava cracks"
+      }
+    ]
+  },
+  {
+    "id": "ranged",
+    "title": "远程武器",
+    "items": [
+      {
+        "id": "ranged_01",
+        "name": "白鹿长弓",
+        "description": "ivory antler longbow"
+      },
+      {
+        "id": "ranged_02",
+        "name": "落日弩",
+        "description": "compact brass crossbow"
+      },
+      {
+        "id": "ranged_03",
+        "name": "暴风短弓",
+        "description": "silver lightning recurve bow"
+      },
+      {
+        "id": "ranged_04",
+        "name": "鬼火手炮",
+        "description": "black powder hand cannon"
+      },
+      {
+        "id": "ranged_05",
+        "name": "血羽箭筒",
+        "description": "quiver of red arrows"
+      },
+      {
+        "id": "ranged_06",
+        "name": "鹰眼飞刃",
+        "description": "winged throwing knife"
+      },
+      {
+        "id": "ranged_07",
+        "name": "猎龙重弩",
+        "description": "heavy bone arbalest"
+      },
+      {
+        "id": "ranged_08",
+        "name": "秘银投矛",
+        "description": "barbed throwing javelin"
+      },
+      {
+        "id": "ranged_09",
+        "name": "星轮飞盘",
+        "description": "spiked golden chakram"
+      },
+      {
+        "id": "ranged_10",
+        "name": "暮色火铳",
+        "description": "ornate flintlock pistol"
+      }
+    ]
+  },
+  {
+    "id": "helms",
+    "title": "头盔与冠冕",
+    "items": [
+      {
+        "id": "helms_01",
+        "name": "狮心王盔",
+        "description": "gold lion king helm"
+      },
+      {
+        "id": "helms_02",
+        "name": "霜卫面甲",
+        "description": "icy knight sallet"
+      },
+      {
+        "id": "helms_03",
+        "name": "乌鸦面具",
+        "description": "black raven beaked mask"
+      },
+      {
+        "id": "helms_04",
+        "name": "赤龙战盔",
+        "description": "red horned dragon helmet"
+      },
+      {
+        "id": "helms_05",
+        "name": "星辉头冠",
+        "description": "blue crystal circlet"
+      },
+      {
+        "id": "helms_06",
+        "name": "深渊兜帽",
+        "description": "violet faceless assassin hood"
+      },
+      {
+        "id": "helms_07",
+        "name": "蛮王角盔",
+        "description": "barbarian ram horn helm"
+      },
+      {
+        "id": "helms_08",
+        "name": "圣火王冠",
+        "description": "flame crown with rubies"
+      },
+      {
+        "id": "helms_09",
+        "name": "月影巫帽",
+        "description": "crescent wizard hat"
+      },
+      {
+        "id": "helms_10",
+        "name": "白翼头盔",
+        "description": "valkyrie winged helmet"
+      }
+    ]
+  },
+  {
+    "id": "armor",
+    "title": "胸甲与长袍",
+    "items": [
+      {
+        "id": "armor_01",
+        "name": "焰纹板甲",
+        "description": "crimson enameled breastplate"
+      },
+      {
+        "id": "armor_02",
+        "name": "凛冬战袍",
+        "description": "ice blue fur mantle cuirass"
+      },
+      {
+        "id": "armor_03",
+        "name": "刺客皮甲",
+        "description": "black leather rogue vest"
+      },
+      {
+        "id": "armor_04",
+        "name": "风暴鳞甲",
+        "description": "silver fishscale mail"
+      },
+      {
+        "id": "armor_05",
+        "name": "圣殿重铠",
+        "description": "gold paladin armor"
+      },
+      {
+        "id": "armor_06",
+        "name": "暮星法袍",
+        "description": "violet star mage robe"
+      },
+      {
+        "id": "armor_07",
+        "name": "狼骑锁甲",
+        "description": "wolf pelt chainmail"
+      },
+      {
+        "id": "armor_08",
+        "name": "骨卫胸甲",
+        "description": "ribcage bone cuirass"
+      },
+      {
+        "id": "armor_09",
+        "name": "炎魔肩铠",
+        "description": "obsidian spiked chest armor"
+      },
+      {
+        "id": "armor_10",
+        "name": "曙光礼服",
+        "description": "white gold cleric tunic"
+      }
+    ]
+  },
+  {
+    "id": "gloves",
+    "title": "护手",
+    "items": [
+      {
+        "id": "gloves_01",
+        "name": "龙炎铁拳",
+        "description": "red dragon fist gauntlet"
+      },
+      {
+        "id": "gloves_02",
+        "name": "鹰羽护腕",
+        "description": "bronze feather bracer"
+      },
+      {
+        "id": "gloves_03",
+        "name": "玄铁臂铠",
+        "description": "black iron vambrace"
+      },
+      {
+        "id": "gloves_04",
+        "name": "冰晶手套",
+        "description": "icy blue claw glove"
+      },
+      {
+        "id": "gloves_05",
+        "name": "圣裁护手",
+        "description": "gold paladin gauntlet"
+      },
+      {
+        "id": "gloves_06",
+        "name": "暮影腕刃",
+        "description": "assassin wrist blade"
+      },
+      {
+        "id": "gloves_07",
+        "name": "狩猎皮手套",
+        "description": "leather archery glove"
+      },
+      {
+        "id": "gloves_08",
+        "name": "邪骨爪",
+        "description": "skeletal claw gauntlet"
+      },
+      {
+        "id": "gloves_09",
+        "name": "星纹袖甲",
+        "description": "purple silk mage cuff"
+      },
+      {
+        "id": "gloves_10",
+        "name": "银狼拳套",
+        "description": "silver wolf knuckle glove"
+      }
+    ]
+  },
+  {
+    "id": "boots",
+    "title": "战靴",
+    "items": [
+      {
+        "id": "boots_01",
+        "name": "烈焰长靴",
+        "description": "red flame sabaton"
+      },
+      {
+        "id": "boots_02",
+        "name": "风羽飞靴",
+        "description": "winged ankle boot"
+      },
+      {
+        "id": "boots_03",
+        "name": "黑骑重靴",
+        "description": "black iron greave boot"
+      },
+      {
+        "id": "boots_04",
+        "name": "极地猎靴",
+        "description": "white fur boot"
+      },
+      {
+        "id": "boots_05",
+        "name": "战神金靴",
+        "description": "gold lion boot"
+      },
+      {
+        "id": "boots_06",
+        "name": "夜行绑靴",
+        "description": "violet wrapped rogue boot"
+      },
+      {
+        "id": "boots_07",
+        "name": "荆棘马靴",
+        "description": "spiked leather riding boot"
+      },
+      {
+        "id": "boots_08",
+        "name": "浪花短靴",
+        "description": "ocean blue scale boot"
+      },
+      {
+        "id": "boots_09",
+        "name": "荒原兽靴",
+        "description": "bear claw boot"
+      },
+      {
+        "id": "boots_10",
+        "name": "白银战靴",
+        "description": "silver knight sabaton"
+      }
+    ]
+  },
+  {
+    "id": "shields",
+    "title": "盾牌",
+    "items": [
+      {
+        "id": "shields_01",
+        "name": "狮鹫塔盾",
+        "description": "tall griffin tower shield"
+      },
+      {
+        "id": "shields_02",
+        "name": "寒霜圆盾",
+        "description": "ice round shield"
+      },
+      {
+        "id": "shields_03",
+        "name": "黑铁鸢盾",
+        "description": "dark iron kite shield"
+      },
+      {
+        "id": "shields_04",
+        "name": "玫瑰小盾",
+        "description": "rose buckler"
+      },
+      {
+        "id": "shields_05",
+        "name": "巨龙之壁",
+        "description": "dragon scale shield"
+      },
+      {
+        "id": "shields_06",
+        "name": "太阳圣盾",
+        "description": "gold sun shield"
+      },
+      {
+        "id": "shields_07",
+        "name": "骷髅骨盾",
+        "description": "skull bone shield"
+      },
+      {
+        "id": "shields_08",
+        "name": "北境木盾",
+        "description": "wooden viking shield"
+      },
+      {
+        "id": "shields_09",
+        "name": "碎星棱盾",
+        "description": "violet crystal diamond shield"
+      },
+      {
+        "id": "shields_10",
+        "name": "红莲守护",
+        "description": "red lotus heater shield"
+      }
+    ]
+  },
+  {
+    "id": "rings",
+    "title": "戒指",
+    "items": [
+      {
+        "id": "rings_01",
+        "name": "赤焰指环",
+        "description": "fire ruby ring"
+      },
+      {
+        "id": "rings_02",
+        "name": "冰魄钻戒",
+        "description": "frost diamond ring"
+      },
+      {
+        "id": "rings_03",
+        "name": "黑鸦骨戒",
+        "description": "onyx raven ring"
+      },
+      {
+        "id": "rings_04",
+        "name": "麒麟扳指",
+        "description": "amber signet thumb ring"
+      },
+      {
+        "id": "rings_05",
+        "name": "日耀金戒",
+        "description": "gold sun ring"
+      },
+      {
+        "id": "rings_06",
+        "name": "紫星之眼",
+        "description": "purple eye ring"
+      },
+      {
+        "id": "rings_07",
+        "name": "海王戒印",
+        "description": "blue trident ring"
+      },
+      {
+        "id": "rings_08",
+        "name": "荆棘血戒",
+        "description": "rose thorn ring"
+      },
+      {
+        "id": "rings_09",
+        "name": "骸骨戒指",
+        "description": "silver skull ring"
+      },
+      {
+        "id": "rings_10",
+        "name": "灵蛇指环",
+        "description": "twin serpent ring"
+      }
+    ]
+  },
+  {
+    "id": "amulets",
+    "title": "护符",
+    "items": [
+      {
+        "id": "amulets_01",
+        "name": "火凤坠饰",
+        "description": "ruby phoenix pendant"
+      },
+      {
+        "id": "amulets_02",
+        "name": "雪花之心",
+        "description": "snowflake medallion"
+      },
+      {
+        "id": "amulets_03",
+        "name": "死神印记",
+        "description": "black obsidian skull charm"
+      },
+      {
+        "id": "amulets_04",
+        "name": "巨兽獠牙",
+        "description": "wolf fang pendant"
+      },
+      {
+        "id": "amulets_05",
+        "name": "圣光十字",
+        "description": "gold templar cross"
+      },
+      {
+        "id": "amulets_06",
+        "name": "虚空之眼",
+        "description": "violet eye amulet"
+      },
+      {
+        "id": "amulets_07",
+        "name": "潮音海螺",
+        "description": "pearl shell charm"
+      },
+      {
+        "id": "amulets_08",
+        "name": "黑夜蝙蝠",
+        "description": "bat wing pendant"
+      },
+      {
+        "id": "amulets_09",
+        "name": "狮心勋章",
+        "description": "gold lion medallion"
+      },
+      {
+        "id": "amulets_10",
+        "name": "晨星罗盘",
+        "description": "silver star compass"
+      }
+    ]
+  },
+  {
+    "id": "arcane",
+    "title": "法器",
+    "items": [
+      {
+        "id": "arcane_01",
+        "name": "霜晶法杖",
+        "description": "sapphire ice staff"
+      },
+      {
+        "id": "arcane_02",
+        "name": "血契魔典",
+        "description": "clasped red grimoire"
+      },
+      {
+        "id": "arcane_03",
+        "name": "黎明权杖",
+        "description": "gold winged scepter"
+      },
+      {
+        "id": "arcane_04",
+        "name": "星轨法球",
+        "description": "purple crystal orb in stand"
+      },
+      {
+        "id": "arcane_05",
+        "name": "灰烬魔杖",
+        "description": "charred wand with fire tip"
+      },
+      {
+        "id": "arcane_06",
+        "name": "鬼面灯笼",
+        "description": "skull lantern"
+      },
+      {
+        "id": "arcane_07",
+        "name": "幻月法杖",
+        "description": "crescent moon staff"
+      },
+      {
+        "id": "arcane_08",
+        "name": "符文石板",
+        "description": "upright rune tablet"
+      },
+      {
+        "id": "arcane_09",
+        "name": "雷鸣法铃",
+        "description": "ornate bronze handbell"
+      },
+      {
+        "id": "arcane_10",
+        "name": "时砂之漏",
+        "description": "arcane hourglass"
+      }
+    ]
+  }
+]

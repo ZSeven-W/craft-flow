@@ -117,7 +117,7 @@ In **Flows → Plaza**, review a pack’s source and options before running it. 
 
 Choose **Workflows → Plaza → Refresh community** for six examples, including **Before & After** and **Three-shot Lookbook**. Install one from GitHub, then use FFmpeg and FFprobe to render your own photos locally. Choose **Save as workflow** to reuse project or form settings. See [sharing, import and submission](COMMUNITY_PLAZA.md).
 
-**In development** · The development branch adds stills from six rendered examples to the client. Stills appear only when the workflow ID and SHA-256 digest both match. Viewing them never runs a workflow. The 0.6.0 downloads do not include these previews or the draft editor. See [sample outputs and local submission drafts](COMMUNITY_PLAZA.md#in-development).
+**In development** · The development branch adds stills from six rendered examples to the client. Stills appear only when the workflow ID and SHA-256 digest both match. Viewing them never runs a workflow. The 0.6.0 downloads do not include these previews or the draft editor. See [sample outputs and local submission drafts](COMMUNITY_PLAZA.md#in-development). [Gear, stickers and product ads](FLAGSHIP_WORKFLOWS.md) raise the bundled count from 10 in 0.6.0 to 13 in development.
 
 ### Make a pop-out clip from two images
 
