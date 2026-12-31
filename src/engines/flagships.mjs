@@ -213,7 +213,9 @@ export async function prepareFlagship({ pack, prepared, projectId, configFile, s
       prepared.imageHashes.push(hash);
       return { path: file, previewImagePath: file, outputs: [{ path: file, kind: "image", label: key }] };
     } catch (error) {
-      throw new Error("第 " + (index + 1) + "/" + plan.length + " 组（" + key + "）已暂停，未自动重试。请核对 API 用量和本次原图 " + runDir + "。\n" + error.message);
+      const interruption = !signal?.aborted && (error.code === "ECONNRESET" || /^(aborted|terminated|socket hang up)$/i.test(error.message));
+      const detail = interruption ? "接收原图时连接中断，服务端可能已处理请求。请先核对用量。" : error.message;
+      throw new Error("第 " + (index + 1) + "/" + plan.length + " 组（" + key + "）已暂停，未自动重试。请核对 API 用量和本次原图 " + runDir + "。\n" + detail);
     }
   };
 }

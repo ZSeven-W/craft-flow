@@ -5988,7 +5988,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
             },
           };
         }
-        if (err?.partialRun && (signal?.aborted || /取消|abort/i.test(err?.message || ""))) {
+        // The provider or a broken response stream can report "aborted" too.
+        // For the built-in AI plans, only the actual signal denotes cancellation.
+        const wasCancelled = signal?.aborted || (!prepared.planHash && /取消|abort/i.test(err?.message || ""));
+        if (err?.partialRun && wasCancelled) {
           const histRes = recordPartialCancelHistory(
             (err.partialRun.project || project).id,
             err.partialRun,

@@ -47,7 +47,9 @@ jobs:
         run: npm run validate:packs
 
       - name: Run unit tests
-        run: npm test
+        # Keep real headless Chrome startup separate from CPU-heavy FFmpeg
+        # fixtures on hosted runners. Retain the same cases and timeouts.
+        run: node --test --test-concurrency=1 tests/*.test.mjs
 
       - name: Syntax-check Linux verification script
         run: bash -n scripts/verify-linux.sh

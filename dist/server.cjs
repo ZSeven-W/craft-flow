@@ -47039,7 +47039,9 @@ async function prepareFlagship({ pack, prepared, projectId, configFile, signal, 
       prepared.imageHashes.push(hash4);
       return { path: file, previewImagePath: file, outputs: [{ path: file, kind: "image", label: key2 }] };
     } catch (error2) {
-      throw new Error("\u7B2C " + (index + 1) + "/" + plan.length + " \u7EC4\uFF08" + key2 + "\uFF09\u5DF2\u6682\u505C\uFF0C\u672A\u81EA\u52A8\u91CD\u8BD5\u3002\u8BF7\u6838\u5BF9 API \u7528\u91CF\u548C\u672C\u6B21\u539F\u56FE " + runDir + "\u3002\n" + error2.message);
+      const interruption = !signal2?.aborted && (error2.code === "ECONNRESET" || /^(aborted|terminated|socket hang up)$/i.test(error2.message));
+      const detail = interruption ? "\u63A5\u6536\u539F\u56FE\u65F6\u8FDE\u63A5\u4E2D\u65AD\uFF0C\u670D\u52A1\u7AEF\u53EF\u80FD\u5DF2\u5904\u7406\u8BF7\u6C42\u3002\u8BF7\u5148\u6838\u5BF9\u7528\u91CF\u3002" : error2.message;
+      throw new Error("\u7B2C " + (index + 1) + "/" + plan.length + " \u7EC4\uFF08" + key2 + "\uFF09\u5DF2\u6682\u505C\uFF0C\u672A\u81EA\u52A8\u91CD\u8BD5\u3002\u8BF7\u6838\u5BF9 API \u7528\u91CF\u548C\u672C\u6B21\u539F\u56FE " + runDir + "\u3002\n" + detail);
     }
   };
 }
@@ -52530,7 +52532,8 @@ ${committed2.blueprint.items.map((it) => `- [${it.id}] ${it.name} (${it.category
             }
           };
         }
-        if (err?.partialRun && (signal?.aborted || /取消|abort/i.test(err?.message || ""))) {
+        const wasCancelled = signal?.aborted || !prepared.planHash && /取消|abort/i.test(err?.message || "");
+        if (err?.partialRun && wasCancelled) {
           const histRes = recordPartialCancelHistory(
             (err.partialRun.project || project).id,
             err.partialRun,

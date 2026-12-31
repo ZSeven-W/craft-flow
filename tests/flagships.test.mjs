@@ -68,6 +68,11 @@ for i in range(1,4):
     for await (const b of req) body += b;
     calls.push(JSON.parse(body));
     const result = results[calls.length - 1];
+    if (result === "upstream-abort") {
+      res.writeHead(503, {"Content-Type":"application/json"});
+      res.end(JSON.stringify({error:{message:"upstream aborted response"}}));
+      return;
+    }
     if (!result) { res.writeHead(400); res.end(); return; }
     const data = (result === "score" ? score : fs.readFileSync(fixture(result))).toString("base64");
     const mimeType = result === "score" ? "audio/wav" : "image/png";
@@ -191,6 +196,17 @@ for i in range(1,4):
     assert.equal(calls.length,24);
     assert.deepEqual(calls[23].generationConfig.responseModalities,["AUDIO","TEXT"]);
     assert.ok(!JSON.stringify(calls[23]).includes("inlineData"));
+    // A provider saying "aborted" is not a cancellation by the user. Keep
+    // verified images available and do not submit the next billable step.
+    results.push("scene1","upstream-abort");
+    const dropped = await run(ad,{...inputs[ad],mode:"ai",confirmApi:true,lyria:true});
+    assert.ok(dropped.isError);
+    assert.equal(calls.length,26);
+    assert.match(dropped.content[0].text,/upstream aborted response/);
+    assert.equal(dropped.structuredContent.run.status,"failed_partial");
+    assert.equal(dropped.structuredContent.run.reusableCount,1);
+    assert.equal(dropped.structuredContent.run.imageHashes.length,1);
+    assert.equal(dropped.structuredContent.run.outputs[0].label,"scene1");
   } finally {
     await client.close();
   }
