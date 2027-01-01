@@ -15,7 +15,7 @@
 
 <a id="lyria-4"></a>
 
-## 用 Lyria 4 给短片配乐 · 0.6.0
+## 用 Lyria 4 给短片配乐 · 0.7.0
 
 **Flow Music 仍属实验功能。** Mac 默认使用 Chrome，也可在 Google Flow 面板选择 Ego-lite，在它的 **Craft Flow** 工作区只保留一个音乐对话。Windows 支持 Chrome 或 Edge。Linux 可按[安装指南](LINUX_QUICKSTART.md)连接 Chrome、Chromium 或 Edge。 点左侧 **配音乐**，在 **音轨工坊** 选择来源。
 
@@ -98,12 +98,15 @@ Mac 上已用 Chrome 在独立工程中完成一次生成和自动入轨。Ego-l
 
 **工作流** 页另有 `list_workflows`、`run_flow_pack`、`create_flow_pack` 和 `manage_flow_packs`。`flow_browser_task` 专供内置浏览器实验模式接收明确发起的请求。使用普通 Chrome 连接时无需发起聊天任务。
 
-## 10 套内置工作流和 6 套社区示例
+## 13 套内置工作流和 6 套社区示例
 
 在 **工作流 → 广场** 中先看源码和选项，再决定是否运行。可以把已安装的工作流钉选到侧栏，也可以从本机文件夹或 GitHub 导入。运行前请核对哪些步骤会调用外部服务。
 
 | 工作流 | 产物 | 哪些步骤使用 API |
 | --- | --- | --- |
+| `gear-foundry` | 100 枚透明游戏图标、图集和离线图鉴 | 用 10 张素材图本地制作，或输入主题付费生图 10 次 |
+| `sticker-factory` | 24 枚透明表情、封面和图标 | 用 4 张素材图本地制作，或用角色参考图付费生图 4 次 |
+| `commerce-director` | 8 秒竖屏有声短片 | 用 1 张商品图本地制作，或付费生图 3 次并可选 Lyria 4 配乐 |
 | `wechat-sticker-pack` | 贴纸切图、表情包 ZIP 和本地预览页 | 本机处理，需 Python 3 和 Pillow。请提供已有贴纸图。 |
 | `flow-storyboard-reel` | 用现有视频和图片剪成短片，可加字幕和配乐 | 本机处理，需 Python 3、Pillow、FFmpeg 和 FFprobe。 |
 | `naked-eye-3d` | 破框海报，可选 30 帧每秒的 MP4 | 「本地两张图」和「当前图层」只做本地合成。「单图拆层」会调用单独计费的 API。 |
@@ -117,11 +120,11 @@ Mac 上已用 Chrome 在独立工程中完成一次生成和自动入轨。Ego-l
 
 点 **工作流 → 广场 → 刷新社区** 查看「原图与成片对比」「三镜头竖版画册」等 6 套在线示例。模板需要从 GitHub 安装，运行时用本机 FFmpeg 和 FFprobe 处理自己的照片。选择 **保存为工作流** 可另存工程或表单参数。详见[分享、导入和投稿指南](COMMUNITY_PLAZA.md)。
 
-**下个版本开发中，0.6.0 暂未提供**　新版客户端将内置六款工作流的成片静帧。只有工作流 ID 和 SHA-256 摘要都匹配才显示对应静帧，查看时不会运行工作流。详见[示例效果与本机投稿草稿](COMMUNITY_PLAZA.md#in-development)。开发版新增[装备、表情和电商广告](FLAGSHIP_WORKFLOWS.md)，共内置 13 套工作流。0.6.0 仍内置 10 套。
+[装备、表情和电商短片](FLAGSHIP_WORKFLOWS.md)默认使用本地制作，AI 任务中断后可复用已校验的完整图片。广场里还可以[查看社区成片静帧和整理投稿草稿](COMMUNITY_PLAZA.md#previews-and-drafts)。查看静帧不会运行工作流。
 
 ### 用两张图制作破框裸眼 3D
 
-[机甲示例素材](https://github.com/ZSeven-W/craft-flow/releases/download/v0.6.0/Craft-Flow-Mecha-Sample.zip)
+[机甲示例素材](https://github.com/ZSeven-W/craft-flow/releases/download/v0.7.0/Craft-Flow-Mecha-Sample.zip)
 
 内置工作流 1.1.0 提供三种素材来源。在 **工作流 → 破框裸眼 3D → 本地两张图** 依次放入背景和透明前景 PNG，尽量用同尺寸、已对齐的图。确认预览后点击运行，插件会另建工程，导出海报和可选的无声视频。也可以在有图层的工程里选择 **当前图层**，最底下的可见图层作背景。只有 **单图拆层 · API** 会请求 Nano Banana 3。
 
@@ -170,6 +173,6 @@ L1 声明式工作流组合内置操作。L2 脚本工作流会以你的用户�
 
 **导入失败怎么办？** Google Flow 面板支持不超过 6 MiB 的 PNG、JPEG、WebP，以及不超过 128 MiB 的 MP4。较大的图片可改用支持本机路径的工具。SVG 工程磁盘上限为 128 MiB，单张内嵌图片上限为 6 MiB。拆出大图后，传输的 SVG 文本仍须控制在 7,500,000 字节内，超出时可先精简复杂路径。
 
-**Mac 找不到 FFmpeg？**　Mac 0.6.0 也会在 `~/.local/bin` 查找 ffmpeg 和 ffprobe。把两个可执行文件放在同一目录，重启 Craft Flow 服务后打开设置，复制诊断信息核对检测结果。
+**Mac 找不到 FFmpeg？**　Mac 0.7.0 也会在 `~/.local/bin` 查找 ffmpeg 和 ffprobe。把两个可执行文件放在同一目录，重启 Craft Flow 服务后打开设置，复制诊断信息核对检测结果。
 
 **保存或导出失败怎么办？** 遇到 `UNSUPPORTED_STORAGE` 时，请将数据放到支持硬链接的本机磁盘。导出 MP4 时需确认 FFmpeg 能解码源文件。有效的 WebM 或 QuickTime 文件可以转码，损坏的片段需要重新取得原件。

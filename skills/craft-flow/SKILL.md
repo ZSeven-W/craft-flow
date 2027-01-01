@@ -253,6 +253,15 @@ For Lyria 4, start from a text prompt alone or add at most one of these inputs.
 - `list_workflows`: Discover built-in Flow Packs (`naked-eye-3d`, `x-article-cover`,
   `sticker-to-reel`, `wechat-sticker-pack`, `flow-storyboard-reel`) plus user (`~/.craft-flow/workflows/<slug>/`) and workspace
   (`<cwd>/.craft-flow/workflows/<slug>/`) extensions.
+- For a 100-item equipment atlas (`gear-foundry`), 24 transparent stickers
+  (`sticker-factory`) or an eight-second product spot (`commerce-director`),
+  start a new project and use local mode by default. Check the input schema
+  first. Local processing needs Python and Pillow. The spot also needs FFmpeg
+  and FFprobe. For AI mode, open `open_studio({ mode: "flows", workflowId })`
+  and let the user review the request count and confirm in the panel. These
+  requests use separately billed APIs. After an interruption, use **Find
+  interrupted runs** in the same panel to reuse verified images. Never submit
+  a paid request again automatically.
 - `run_flow_pack`: Execute any Flow Pack (`workflowId`, `inputs`, optional
   `projectId`). Passing an explicit `projectId` targets that project directly;
   otherwise packs default to `projectScope="new"` so running a pack never wipes

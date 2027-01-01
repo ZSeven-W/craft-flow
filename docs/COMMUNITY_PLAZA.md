@@ -2,11 +2,11 @@
 
 [English home](../README.md) · [中文首页](README.zh-CN.md) · [Community catalog · 社区仓库](https://github.com/ZSeven-W/craft-flow-community) · [Flow Pack spec · 开发规范](FLOW_PACK_AUTHORING.md)
 
-**Craft Flow 0.6.0** · [Mac stable](FLOW_QUICKSTART.md) · [Windows x64 unsigned preview](WINDOWS_QUICKSTART.md) · [Linux preview](LINUX_QUICKSTART.md)
+**Craft Flow 0.7.0** · [Mac stable](FLOW_QUICKSTART.md) · [Windows x64 unsigned preview](WINDOWS_QUICKSTART.md) · [Linux preview](LINUX_QUICKSTART.md)
 
-Browse [10 bundled workflows](../dist/plaza/registry.json) offline, including WeChat Sticker Slicer and Flow Storyboard Reel. **Refresh community** adds six local video workflows, including **Before & After** and **Three-shot Lookbook**. Some bundled workflows use separately billed APIs.
+Browse [13 bundled workflows](../dist/plaza/registry.json) offline, including [Game Gear Foundry, WeChat Sticker Factory and AI Product Ad Director](FLAGSHIP_WORKFLOWS.md). These three default to local processing. AI generation uses a separately billed API. **Refresh community** adds six local video templates, including **Before & After** and **Three-shot Lookbook**.
 
-**0.6.0** 提供 Mac 正式版、Windows x64 未签名预览版和 Linux 预览版。可离线浏览 10 套内置工作流，新增「微信表情包」和「多镜头成片」。点「刷新社区」可获取「原图与成片对比」「三镜头竖版画册」等 6 款模板，全部在本机合成短片。部分内置工作流会调用另行计费的 API。
+**0.7.0** 提供 Mac 正式版、Windows x64 未签名预览版和 Linux 预览版。13 套内置工作流可离线浏览。新增的[游戏装备工厂、微信表情包工厂、AI 电商广告导演](FLAGSHIP_WORKFLOWS.md)默认使用本地制作，AI 生成走单独计费的 API。另可点「刷新社区」获取「原图与成片对比」「三镜头竖版画册」等 6 套本地短片模板。
 
 ## Try a community workflow · 试用社区模板
 
@@ -46,7 +46,7 @@ Open **Workflows → Save as workflow** and choose a source. 打开「工作流 
 
 ## Submit to the community catalog · 向独立社区仓投稿
 
-**Available in 0.6.0 · 现有版本投稿方式**
+**GitHub submission options · GitHub 投稿方式**
 
 - **Share an idea** · [Submit to community](https://github.com/ZSeven-W/craft-flow-community/issues/new?template=flow-pack-submission.yml) opens a public GitHub form. Describe the task, materials, steps and result in English or Chinese. Opening the form does not upload a project or publish anything.
 - **Submit a working pack** · Follow the [community contribution guide](https://github.com/ZSeven-W/craft-flow-community/blob/main/CONTRIBUTING.md). The current catalog accepts a single local declarative step, `timeline.render` or `compositor.parallax`, in `packs/community-<slug>/flow.json`. No scripts, API charges, downloads or embedded media. Only required image inputs and bounded numbers are accepted. Adapt your exported JSON to the sample ID, bilingual labels and parameter limits. Use the community checker to generate `registry.json`, test locally and open a PR for review.
@@ -54,17 +54,13 @@ Open **Workflows → Save as workflow** and choose a source. 打开「工作流 
 - **有想法就能投**　「向社区投稿」只打开 GitHub 公开表单。用中文或英文写清谁会用、输入素材、处理步骤和结果，有作品可附公开链接与署名。打开表单不会上传工程或自动发帖。
 - **有成品可提 PR**　按[社区仓投稿指南](https://github.com/ZSeven-W/craft-flow-community/blob/main/CONTRIBUTING.md)准备一个 `flow.json`。当前只收单步本机时间线或视差，输入限必选图片和有范围的数字。脚本、收费步骤、远程调用和内嵌素材均不收录。分享文件可作为起点，仍需按示例整理 ID、双语字段和参数，用社区脚本生成索引，并附上本机测试结果。维护者审核后才会进入目录。
 
-## In development
-
-**Next release · 下个版本开发中**　The draft editor and sample stills below are unreleased. The 0.6.0 downloads use the submission options above. 下方的投稿草稿和效果静帧尚未发布。使用 0.6.0 请按上方方式投稿。
-
-[Gear, stickers and product ads · 装备、表情和电商广告](FLAGSHIP_WORKFLOWS.md) bring the development build to 13 bundled workflows. 开发版内置 13 套，0.6.0 内置 10 套，6 套社区模板另计。
+## Previews and drafts
 
 ### Sample results · 成片效果
 
-The development client includes one still per shot from actual example videos. A card shows the stills only when both the workflow ID and the SHA-256 digest of `flow.json` match the bundled reference. Viewing a still never runs the workflow. All six workflows are available in 0.6.0 through **Refresh community**.
+Craft Flow 0.7.0 includes one still per shot from actual example videos. A card shows the stills only when both the workflow ID and the SHA-256 digest of `flow.json` match the bundled reference. Viewing a still never runs the workflow. All six workflows are available in 0.7.0 through **Refresh community**.
 
-开发版客户端内置的预览取自实际示例成片，每个镜头各截一帧。只有工作流 ID 和 `flow.json` 的 SHA-256 摘要都与内置记录一致，卡片才会显示对应静帧。查看静帧不会运行工作流。六款模板都已上线，0.6.0 用户可通过「刷新社区」获取。
+0.7.0 内置的预览取自实际示例成片，每个镜头各截一帧。只有工作流 ID 和 `flow.json` 的 SHA-256 摘要都与内置记录一致，卡片才会显示对应静帧。查看静帧不会运行工作流。六款模板都已上线，0.7.0 用户可通过「刷新社区」获取。
 
 | Workflow · 工作流 | Community status · 社区状态 | Input order · 选图顺序 | Sample MP4 · 示例成片 |
 | --- | --- | --- | --- |

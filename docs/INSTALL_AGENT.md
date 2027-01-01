@@ -6,9 +6,9 @@
 
 | Platform | Setup |
 | --- | --- |
-| [macOS 0.6.0](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.6.0) | [Mac 安装与使用 · Mac quick start](FLOW_QUICKSTART.md). The user must grant Antigravity Accessibility access to control Chrome. Manual import remains available without it. |
-| [Windows x64 preview 0.6.0](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.6.0-windows-preview) | [Windows 安装与使用 · Windows quick start](WINDOWS_QUICKSTART.md) and [device checks](WINDOWS_VERIFY.md). Use the Windows ZIP under a standard user account. Its native helpers are unsigned. On Windows 11, the 0.5.1 plugin service submitted one image quoted at zero credits in a signed-in Chats project. It imported the image as a layer in about 52 seconds and reopened it after a service restart. First sign-in, paid generation and automatic return of newly generated videos and music still need device testing. |
-| [Linux preview 0.6.0](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.6.0-linux-preview) | [Linux 安装与使用 · Linux quick start](LINUX_QUICKSTART.md). Use Node.js 22+ and Chrome, Chromium or Edge with local CDP. From 0.5.9 or 0.5.10, install 0.6.0 manually once. Standard ZIP installs from 0.5.11 onward can use **Settings → Check for updates**. |
+| [macOS 0.7.0](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.7.0) | [Mac 安装与使用 · Mac quick start](FLOW_QUICKSTART.md). The user must grant Antigravity Accessibility access to control Chrome. Manual import remains available without it. |
+| [Windows x64 preview 0.7.0](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.7.0-windows-preview) | [Windows 安装与使用 · Windows quick start](WINDOWS_QUICKSTART.md) and [device checks](WINDOWS_VERIFY.md). Use the Windows ZIP under a standard user account. Its native helpers are unsigned. On Windows 11, the 0.5.1 plugin service submitted one image quoted at zero credits in a signed-in Chats project. It imported the image as a layer in about 52 seconds and reopened it after a service restart. First sign-in, paid generation and automatic return of newly generated videos and music still need device testing. |
+| [Linux preview 0.7.0](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.7.0-linux-preview) | [Linux 安装与使用 · Linux quick start](LINUX_QUICKSTART.md). Use Node.js 22+ and Chrome, Chromium or Edge with local CDP. From 0.5.9 or 0.5.10, install 0.7.0 manually once. Standard ZIP installs from 0.5.11 onward can use **Settings → Check for updates**. |
 
 Use the [release assets](https://github.com/ZSeven-W/craft-flow/releases) for the intended version and platform. Check the asset name and published checksum, when available. Skip the automatically generated source archives for a normal install. If the matching package is missing, report that and keep the current installation intact.
 
@@ -20,7 +20,7 @@ Use the [release assets](https://github.com/ZSeven-W/craft-flow/releases) for th
 
 ## Install and verify the ZIP
 
-For Mac stable (0.5.0–0.5.11) and Windows previews (0.4.6–0.4.8 or 0.5.1–0.5.11), use **Settings → Check for updates**. Older Mac previews and 0.3.6 need a manual ZIP install to switch to stable. Earlier Windows versions also require a manual install.
+For Mac stable (0.5.0–0.6.0) and Windows previews (0.4.6–0.4.8 or 0.5.1–0.6.0), use **Settings → Check for updates**. Older Mac previews and 0.3.6 need a manual ZIP install to switch to stable. Earlier Windows versions also require a manual install.
 
 1. Confirm the target platform. For upgrades, wait for active downloads to finish and back up the previous plugin outside the discovery directory. Keep project data and pending recovery records intact. For a title that previously failed to import, use **Find completed work** in the original project within 7 days of submission.
 2. Extract the package. Copy the complete `craft-flow` folder, with `plugin.json` directly inside, to the [global plugins directory](https://antigravity.google/docs/plugins/). Use `~/.gemini/config/plugins/` on Mac or Linux, or `%USERPROFILE%\.gemini\config\plugins\` on Windows. Do not merge old and new copies.
@@ -115,4 +115,4 @@ The published Windows preview stays on its own release tag until hardware checks
 
 ## Build and verify a Linux preview
 
-Run `npm ci`, `npm run build` and `npm run package:linux -- .tmp/linux` in a trusted checkout. Use `npm run package:linux -- --verify .tmp/linux/Craft-Flow-0.6.0-Linux.zip` to recheck the archive. Follow the [Linux quick start](LINUX_QUICKSTART.md) on the target desktop. Keep the debugging port on loopback. For upgrades, replace the old plugin directory as a unit and keep the backup outside the plugins directory.
+Run `npm ci`, `npm run build` and `npm run package:linux -- .tmp/linux` in a trusted checkout. Use `npm run package:linux -- --verify .tmp/linux/Craft-Flow-0.7.0-Linux.zip` to recheck the archive. Follow the [Linux quick start](LINUX_QUICKSTART.md) on the target desktop. Keep the debugging port on loopback. For upgrades, replace the old plugin directory as a unit and keep the backup outside the plugins directory.

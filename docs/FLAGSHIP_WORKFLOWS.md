@@ -1,8 +1,12 @@
 # 装备、表情与电商广告 · Gear, stickers and product ads
 
-**开发中**　0.6.0 下载包内置 10 套，开发版内置 13 套。下列三套在「工作流 → 广场」中选择，每次新建工程。[6 套社区模板](COMMUNITY_PLAZA.md)另计，刷新社区不会安装这三套。
+**0.7.0**　Mac 正式版、Windows x64 未签名预览版和 Linux 预览版均内置 13 套工作流。打开「工作流 → 广场」，在下列三套中选一套，点「去运行」。每次运行会新建工程。[6 套社区模板](COMMUNITY_PLAZA.md)另计。旧版用户请升级插件，刷新社区不会安装这三套。
 
-**In development** · The 0.6.0 downloads include 10 workflows. The development branch has 13. Choose one of the three additions in **Workflows → Plaza**. Each run creates a new project. The six community templates are separate.
+**0.7.0** · The Mac stable, Windows x64 unsigned preview and Linux preview packages include 13 workflows. Go to **Workflows → Plaza** and choose **Open** on one of the three cards below. Each run creates a new project. Upgrade the plugin to get these features. The [six online community templates](COMMUNITY_PLAZA.md) are separate.
+
+**实测范围**　这三套在 Mac、Windows 和 Linux 上均通过了使用测试素材的本地处理检查。真实付费生成只在 Mac 测试。本次复用 6 张已有原图，补齐 11 张新图并请求 1 次 Lyria 4 配乐。网络和服务状态会影响等待时间。
+
+**Test coverage** · All three workflows passed local processing checks with test assets on Mac, Windows and Linux. The live paid run on Mac reused six saved originals, generated eleven more images and requested one Lyria 4 soundtrack. Network and provider conditions can affect completion time.
 
 ## 制作方式与费用 · Modes and costs
 
@@ -24,6 +28,20 @@
 - **装备 / Gear**　100 张 256 × 256 透明 PNG，2560 × 2560 图集、坐标、预览、离线图鉴和压缩包。100 transparent 256 × 256 icons, a 2560 × 2560 `atlas.png`, `items.json` coordinates, `preview.jpg`, offline `inventory.html` and `equipment.zip`.
 - **表情 / Stickers**　24 张 240 × 240 透明 PNG、同尺寸封面、50 × 50 图标和含义清单收进 `stickers.zip`。另有明暗底检查图。24 transparent 240 × 240 PNGs, a matching cover, 50 × 50 icon and `manifest.json` in the ZIP. Separate light and dark previews help check legibility. 请自行核对动作和含义，插件不会代为上架。Check the poses and meanings before submitting to WeChat yourself.
 - **广告 / Ad**　三镜头按 2、3、3 秒剪成 8 秒竖片，成片作为一个片段进入时间线。Three shots of 2, 3 and 3 seconds form one 8-second timeline clip. `spot.mp4` (720 × 1280, 30 fps, H.264/AAC), `storyboard.jpg`, `storyboard.json` and `score.wav` (48 kHz stereo). 默认本机合成配乐。Lyria 4 默认关闭，启用需选择已开通付费服务的 Gemini API Key。The default soundtrack is composed locally. Optional Lyria 4 costs extra and requires paid Gemini API key mode.
+
+### 实测作品 · Sample outputs
+
+<p align="center">
+  <img src="./screenshots/flagship-gear.png" alt="游戏装备工厂 · Game Gear Foundry offline inventory" width="90%" />
+</p>
+
+| 微信表情包工厂 · WeChat Sticker Factory | AI 电商广告导演 · AI Product Ad Director |
+| --- | --- |
+| <img src="./screenshots/flagship-stickers.png" alt="24 枚表情预览 · Sticker sheet preview" width="100%" /> | <img src="./screenshots/flagship-product.jpg" alt="商品短片分镜 · Product video storyboard" width="100%" /> |
+
+这些作品来自上方的 Mac 付费实测。商品短片用三张 AI 分镜在本地剪辑，配乐由 Lyria 4 生成。使用「本地制作」时，插件会用你提供的一张商品图编排三个镜头并在本机合成配乐。
+
+These examples come from the paid Mac test above. The product video uses three AI-generated stills edited locally with a Lyria 4 soundtrack. In **Local** mode, the editor creates three shots from one supplied product photo and composes the music locally.
 
 ## 运行环境与中断处理 · Setup and recovery
 

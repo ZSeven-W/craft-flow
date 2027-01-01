@@ -1,7 +1,7 @@
 {
   "name": "craft-flow",
   "displayName": "Craft Flow",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Craft Flow for Antigravity on macOS, Windows, and Linux. Use your Google Flow credits to create images and videos. Check the cost, confirm once and bring originals into layers or a timeline. Uses regular Chrome (Accessibility on macOS, UI Automation on Windows, local CDP on Linux). No extension or API key needed for Flow. Experimental Flow Music uses separate music credits. Optional API tools are billed separately. Independent plugin.",
   "logo": "assets/logo.svg",
   "author": {
