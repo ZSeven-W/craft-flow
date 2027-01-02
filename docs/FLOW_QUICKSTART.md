@@ -106,7 +106,7 @@ macOS 的「辅助功能」允许 Antigravity 控制其他应用。Craft Flow �
 
 ## 给短片配乐 · Mac 0.7.0
 
-**Flow Music 是实验功能。** 默认使用 Chrome。要试用 Ego-lite，请先配置 `ego-browser`，在 Google Flow 面板选择 Ego-lite，在它的 **Craft Flow** 工作区只保留一个音乐对话。 在左侧点 **配音乐** 打开 **音轨工坊**，任选一种方式。
+默认使用 Chrome。要试用 Ego-lite，请先配置 `ego-browser`，在 Google Flow 面板选择 Ego-lite，在它的 **Craft Flow** 工作区只保留一个音乐对话。 在左侧点 **配音乐** 打开 **音轨工坊**，任选一种方式。
 
 ### Flow Music · 免 Key
 
@@ -253,7 +253,7 @@ Check your email, project and balance. If the balance is missing, choose **Check
 
 ### Add a soundtrack · Mac 0.7.0
 
-**Flow Music is experimental.** Chrome is the default. To try Ego-lite, configure `ego-browser`, select Ego-lite in the Google Flow panel and keep a single music chat in its **Craft Flow** workspace. Select **Audio** to open **Audio Studio**.
+Chrome is the default. To try Ego-lite, configure `ego-browser`, select Ego-lite in the Google Flow panel and keep a single music chat in its **Craft Flow** workspace. Select **Audio** to open **Audio Studio**.
 
 #### Flow Music · no API key
 
