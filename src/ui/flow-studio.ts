@@ -978,7 +978,7 @@ export function flowStudioPanel(host: FlowHost) {
         <h3 id="flow-title" class="cf-modal-title">Google Flow ${windows
           ? `<span class="cf-flow-badge" data-flow-windows-preview>${t("Windows 预览版","Windows preview")}</span>`
           : linux
-            ? `<span class="cf-flow-badge" data-flow-linux-preview>${t("Linux 预览版","Linux preview")}</span>`
+            ? `<small data-flow-linux>${t("会员积分创作","Create with credits")}</small>`
             : `<small>${t("会员积分创作","Create with credits")}</small>`}</h3>
         <button class="cf-icon-btn" id="btn-close-modal" aria-label="${t("关闭","Close")}">${close}</button>
       </div>`;

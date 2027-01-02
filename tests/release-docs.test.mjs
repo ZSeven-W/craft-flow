@@ -52,8 +52,8 @@ test("Mac stable and Windows preview have separate download and update paths",()
 });
 
 
-test("Linux preview keeps its own ZIP and explains the transition to in-panel updates",()=>{
-  const tag="v"+version+"-linux-preview";
+test("Linux stable uses the main release tag and explains the transition to in-panel updates",()=>{
+  const tag="v"+version;
   assert.ok(read("packaging/arch/PKGBUILD").includes("\npkgver="+version+"\n"));
   const base="https://github.com/ZSeven-W/craft-flow/releases/";
   const zip=base+"download/"+tag+"/Craft-Flow-"+version+"-Linux.zip";
@@ -65,7 +65,18 @@ test("Linux preview keeps its own ZIP and explains the transition to in-panel up
     assert.match(read(file),/0\.5\.10[^\n]*manually once/i);
     assert.ok(read(file).toLowerCase().includes("install "+version+" manually once"),file);
     assert.match(read(file),/Settings → Check for updates/);
-    assert.doesNotMatch(read(file),/updates are manual|后续需手动更新/i);
+  }
+  for (const file of [
+    "README.md",
+    "docs/README.zh-CN.md",
+    "docs/CREATIVE_TOOLS.zh-CN.md",
+    "docs/INSTALL_AGENT.md",
+    "docs/LINUX_QUICKSTART.md",
+    "docs/COMMUNITY_PLAZA.md",
+    "docs/FLAGSHIP_WORKFLOWS.md",
+    "install.sh",
+  ]) {
+    assert.doesNotMatch(read(file),/-linux-preview|Linux (?:preview|预览版)|updates are manual|后续需手动更新/i,file);
   }
 });
 

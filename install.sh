@@ -177,7 +177,7 @@ show_next_steps() {
     echo "  3. 在面板核对账号、下载目录与项目，点「查看所需积分」即可检查连接，无需确认生成或安装扩展。"
     echo "  Linux guide · ${TARGET_DIR}/docs/LINUX_QUICKSTART.md"
   else
-    echo "  2. 可在官网生成后拖入原件。免扩展连接普通 Chrome 请使用 Mac 版、Linux 预览版或独立的 Windows x64 预览版 ZIP。"
+    echo "  2. 可在官网生成后拖入原件。免扩展连接普通 Chrome 请使用 Mac 版、Linux 正式版或独立的 Windows x64 预览版 ZIP。"
   fi
   echo "  Google Flow 积分模式无需 API Key。可选 API 服务单独计费。"
 }

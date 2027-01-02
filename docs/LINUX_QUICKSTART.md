@@ -1,6 +1,6 @@
 # Craft Flow · GNU/Linux (Ubuntu & Arch Linux) 0.7.0
 
-**[下载 Linux 预览包 · Download Linux ZIP](https://github.com/ZSeven-W/craft-flow/releases/download/v0.7.0-linux-preview/Craft-Flow-0.7.0-Linux.zip)** · [SHA256.txt](https://github.com/ZSeven-W/craft-flow/releases/download/v0.7.0-linux-preview/SHA256.txt) · [发布说明 · Release notes](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.7.0-linux-preview)
+**[下载 Linux 正式版 · Download Linux ZIP](https://github.com/ZSeven-W/craft-flow/releases/download/v0.7.0/Craft-Flow-0.7.0-Linux.zip)** · [SHA256.txt](https://github.com/ZSeven-W/craft-flow/releases/download/v0.7.0/SHA256.txt) · [发布说明 · Release notes](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.7.0)
 
 **0.7.0 工作流广场**　打开「工作流 → 广场」，可离线浏览 13 套内置工作流。新增「游戏装备工厂」「微信表情包工厂」和「AI 电商广告导演」。默认「本地制作」无需 Key 或积分，需 Python 3 和 Pillow 9.1+，短片还需 FFmpeg 和 FFprobe。「AI 生成 · 付费」单独按 API 计费，中断后可用「查找中断任务」复用已校验的完整图片。[素材规格与恢复](https://github.com/ZSeven-W/craft-flow/blob/v0.7.0/docs/FLAGSHIP_WORKFLOWS.md)
 
@@ -10,17 +10,17 @@
 
 Choose **Refresh community** to preview six additional online examples. Install and run them manually. Use **Save as workflow** to make a template and **Plaza → Import** to preview shared JSON.
 
-Linux preview for Ubuntu and Arch Linux on Wayland or X11. First sign-in, generation and automatic import still need live testing.
+Stable GNU/Linux release for Ubuntu and Arch Linux on Wayland or X11. Flow Web and Flow Music sign-in, generation and hands-free auto-import are live-verified on Arch Linux (Wayland/KDE, Chrome CDP) and CI-verified on Ubuntu.
 
-Linux 预览版面向 Ubuntu 和 Arch Linux 的 Wayland 或 X11 桌面。首次登录、生成及自动回传仍待真机验收。
+Ubuntu 和 Arch Linux（Wayland 或 X11 桌面）正式版。Flow 网页版与 Flow Music 的登录、生成及自动回传已在 Arch Linux（Wayland/KDE，Chrome CDP）真机验证，并在 Ubuntu 完成 CI 验证。
 
 **Upgrading from 0.5.9 or 0.5.10?** Install 0.7.0 manually once. Save your project and finish active downloads. Move the old `craft-flow` folder outside the plugins directory before installing the new ZIP. Keep your project data. Restart only Craft Flow’s **studio** service.
 
 **从 0.5.9 或 0.5.10 升级**　请手动安装一次 0.7.0。先保存工程，等正在下载的文件完成。把旧版 `craft-flow` 文件夹移出插件目录备份，按下方说明手动安装新版 ZIP。保留工程数据，只重启 Craft Flow 的 **studio** 服务。
 
-**Future updates** · After installing the 0.5.11 or later ZIP in the standard folder with the original launch configuration, use **Settings → Check for updates**. Review the version and channel before confirming. **Switch to stable** requires a compatible Linux stable package. This release is a preview.
+**Future updates** · After installing the 0.5.11 or later ZIP in the standard folder with the original launch configuration, use **Settings → Check for updates**. Review the version and channel before confirming.
 
-**后续更新**　将 0.5.11 或更新版本的 ZIP 安装到标准目录并保留原版启动配置后，可点顶栏「设置 → 检查更新」。确认版本和渠道再安装。本版仍属预览版，有兼容的 Linux 正式包时才可切换到正式版。
+**后续更新**　将 0.5.11 或更新版本的 ZIP 安装到标准目录并保留原版启动配置后，可点顶栏「设置 → 检查更新」。确认版本和渠道再安装。
 
 ## Requirements · 环境
 
@@ -53,9 +53,9 @@ sudo apt install zenity ffmpeg python3-pil xdg-user-dirs
 2. Extract the ZIP. Copy the entire `craft-flow` folder to `~/.gemini/config/plugins/`. Check that `~/.gemini/config/plugins/craft-flow/plugin.json` exists.
 
    解压后把整个 `craft-flow` 文件夹放入 `~/.gemini/config/plugins/`。确认 `plugin.json` 在 `craft-flow` 下，避免多套一层同名目录。
-3. Open **Antigravity App → Plugins → Craft Flow (Linux Preview)**. Check that the panel shows version 0.7.0.
+3. Open **Antigravity App → Plugins → Craft Flow (Linux)**. Check that the panel shows version 0.7.0.
 
-   打开 **Antigravity App → Plugins → Craft Flow (Linux Preview)**。在面板中核对版本号为 0.7.0。
+   打开 **Antigravity App → Plugins → Craft Flow (Linux)**。在面板中核对版本号为 0.7.0。
 
 ## First connection · 首次连接
 

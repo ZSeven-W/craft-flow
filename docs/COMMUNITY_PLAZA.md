@@ -2,11 +2,11 @@
 
 [English home](../README.md) · [中文首页](README.zh-CN.md) · [Community catalog · 社区仓库](https://github.com/ZSeven-W/craft-flow-community) · [Flow Pack spec · 开发规范](FLOW_PACK_AUTHORING.md)
 
-**Craft Flow 0.7.0** · [Mac stable](FLOW_QUICKSTART.md) · [Windows x64 unsigned preview](WINDOWS_QUICKSTART.md) · [Linux preview](LINUX_QUICKSTART.md)
+**Craft Flow 0.7.0** · [Mac stable](FLOW_QUICKSTART.md) · [Windows x64 unsigned preview](WINDOWS_QUICKSTART.md) · [Linux stable](LINUX_QUICKSTART.md)
 
 Browse [13 bundled workflows](../dist/plaza/registry.json) offline, including [Game Gear Foundry, WeChat Sticker Factory and AI Product Ad Director](FLAGSHIP_WORKFLOWS.md). These three default to local processing. AI generation uses a separately billed API. **Refresh community** adds six local video templates, including **Before & After** and **Three-shot Lookbook**.
 
-**0.7.0** 提供 Mac 正式版、Windows x64 未签名预览版和 Linux 预览版。13 套内置工作流可离线浏览。新增的[游戏装备工厂、微信表情包工厂、AI 电商广告导演](FLAGSHIP_WORKFLOWS.md)默认使用本地制作，AI 生成走单独计费的 API。另可点「刷新社区」获取「原图与成片对比」「三镜头竖版画册」等 6 套本地短片模板。
+**0.7.0** 提供 Mac 正式版、Windows x64 未签名预览版和 Linux 正式版。13 套内置工作流可离线浏览。新增的[游戏装备工厂、微信表情包工厂、AI 电商广告导演](FLAGSHIP_WORKFLOWS.md)默认使用本地制作，AI 生成走单独计费的 API。另可点「刷新社区」获取「原图与成片对比」「三镜头竖版画册」等 6 套本地短片模板。
 
 ## Try a community workflow · 试用社区模板
 

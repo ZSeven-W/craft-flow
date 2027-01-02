@@ -1,8 +1,8 @@
 # 装备、表情与电商广告 · Gear, stickers and product ads
 
-**0.7.0**　Mac 正式版、Windows x64 未签名预览版和 Linux 预览版均内置 13 套工作流。打开「工作流 → 广场」，在下列三套中选一套，点「去运行」。每次运行会新建工程。[6 套社区模板](COMMUNITY_PLAZA.md)另计。旧版用户请升级插件，刷新社区不会安装这三套。
+**0.7.0**　Mac 正式版、Windows x64 未签名预览版和 Linux 正式版均内置 13 套工作流。打开「工作流 → 广场」，在下列三套中选一套，点「去运行」。每次运行会新建工程。[6 套社区模板](COMMUNITY_PLAZA.md)另计。旧版用户请升级插件，刷新社区不会安装这三套。
 
-**0.7.0** · The Mac stable, Windows x64 unsigned preview and Linux preview packages include 13 workflows. Go to **Workflows → Plaza** and choose **Open** on one of the three cards below. Each run creates a new project. Upgrade the plugin to get these features. The [six online community templates](COMMUNITY_PLAZA.md) are separate.
+**0.7.0** · The Mac stable, Windows x64 unsigned preview and Linux stable packages include 13 workflows. Go to **Workflows → Plaza** and choose **Open** on one of the three cards below. Each run creates a new project. Upgrade the plugin to get these features. The [six online community templates](COMMUNITY_PLAZA.md) are separate.
 
 **实测范围**　这三套在 Mac、Windows 和 Linux 上均通过了使用测试素材的本地处理检查。真实付费生成只在 Mac 测试。本次复用 6 张已有原图，补齐 11 张新图并请求 1 次 Lyria 4 配乐。网络和服务状态会影响等待时间。
 

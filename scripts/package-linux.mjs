@@ -96,15 +96,15 @@ function releaseBytes(name, source) {
     const manifest = JSON.parse(text);
     assert.equal(manifest.name, "craft-flow");
     assert.equal(manifest.version, version);
-    manifest.displayName = "Craft Flow (Linux Preview)";
-    manifest.description = "GNU/Linux preview (Ubuntu & Arch Linux) for Antigravity. Use Google Flow and Flow Music credits in Chrome, Chromium or Microsoft Edge via native local CDP on Wayland and X11. No browser extension or API key needed for this workflow. Independent plugin.";
+    manifest.displayName = "Craft Flow (Linux)";
+    manifest.description = "GNU/Linux (Ubuntu & Arch Linux) for Antigravity. Use Google Flow and Flow Music credits in Chrome, Chromium or Microsoft Edge via native local CDP on Wayland and X11. No browser extension or API key needed for this workflow. Independent plugin.";
     return Buffer.from(JSON.stringify(manifest, null, 2) + "\n");
   }
   if (name === "skills/craft-flow/SKILL.md") {
     const skill = text
       .replace(
         /## Google Flow membership[\s\S]*?(?=\*\*Sign in to Flow with Google\*\*)/,
-        "## Google Flow membership\n\nGNU/Linux preview (Ubuntu & Arch Linux). Open the Google Flow panel in Craft Flow. " +
+        "## Google Flow membership\n\nGNU/Linux (Ubuntu & Arch Linux). Open the Google Flow panel in Craft Flow. " +
         "Craft Flow uses native local Chrome DevTools Protocol (CDP) on Wayland and X11 with Google Chrome, Chromium, or Microsoft Edge (no browser extension or API key needed). " +
         "Sign in via Craft Flow's managed profile or enable chrome://inspect/#remote-debugging in your regular Chrome/Edge. " +
         "Leave sign-in, verification, welcome prompts, permissions, new project creation and spending to the user. " +
@@ -119,7 +119,7 @@ function releaseBytes(name, source) {
         "  Choose **Find existing track** to review the last song in the selected\n" +
         "  chat. If needed, download the track and choose **Import audio** for a local MP3 or WAV up to 64 MiB.\n" +
         "  Never call the app-only `studio_flow_music` from chat.\n");
-    assert.ok(skill.includes("GNU/Linux preview") && !/\bMac(?:OS)?\b/i.test(skill), "Review Linux skill instructions");
+    assert.ok(skill.includes("GNU/Linux (Ubuntu & Arch Linux)") && !/\bMac(?:OS)?\b/i.test(skill), "Review Linux skill instructions");
     return Buffer.from(skill);
   }
   return data;
@@ -137,7 +137,7 @@ function validateServer(folder, home) {
   const server = file("dist/server.cjs");
   assert.ok(Buffer.byteLength(ui) <= 10 * 1024 * 1024);
   assert.ok(
-    ui.includes("data-flow-linux-preview") && server.includes("DevToolsActivePort"),
+    ui.includes("data-flow-linux") && !ui.includes("data-flow-linux-preview") && server.includes("DevToolsActivePort"),
     "Rebuild the Linux CDP client and panel before packaging"
   );
   assert.ok(

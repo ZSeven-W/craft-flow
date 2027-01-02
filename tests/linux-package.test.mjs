@@ -194,10 +194,11 @@ test("Linux package builds deterministic ZIP for Ubuntu & Arch, validates isolat
   assert.match(guide, /Arch Linux/);
   assert.match(guide, /Ubuntu/);
   const skill = read("skills/craft-flow/SKILL.md");
-  assert.match(skill, /GNU\/Linux preview/);
+  assert.match(skill, /GNU\/Linux \(Ubuntu & Arch Linux\)/);
+  assert.doesNotMatch(skill, /GNU\/Linux preview/);
   assert.doesNotMatch(skill, /\bMac(?:OS)?\b/i);
   const manifest = JSON.parse(read("plugin.json"));
-  assert.equal(manifest.displayName, "Craft Flow (Linux Preview)");
+  assert.equal(manifest.displayName, "Craft Flow (Linux)");
   assert.match(manifest.description, /Arch Linux/);
 
   // Deterministic across input timestamp changes
