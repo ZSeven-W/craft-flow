@@ -210,10 +210,36 @@ test("Linux package builds deterministic ZIP for Ubuntu & Arch, validates isolat
   // --verify mode passes on valid archive
   assert.equal(pack("--verify", zip), zip);
 
-  // Refuse unrelated checksum manifest without overwriting
-  fs.writeFileSync(sums, "separate product");
-  assert.throws(() => pack(dest), /dedicated Linux output/);
-  assert.equal(fs.readFileSync(sums, "utf8"), "separate product");
+  // Merge into an existing matching-version Mac release SHA256.txt idempotently
+  const macSums = [
+    "a".repeat(64) + `  Craft-Flow-${version}-Mac.zip`,
+    "b".repeat(64) + "  Craft-Flow-Mac.html",
+  ].join("\n") + "\n";
+  fs.writeFileSync(sums, macSums);
+  assert.ok(bytes.equals(fs.readFileSync(pack(dest))), "Merged-manifest repack changed ZIP bytes");
+  const mergedSums = macSums + expectedDigest;
+  assert.equal(fs.readFileSync(sums, "utf8"), mergedSums);
+  // Re-running on the merged manifest replaces only the Linux entry (no duplicates)
+  assert.ok(bytes.equals(fs.readFileSync(pack(dest))), "Second merged-manifest repack changed ZIP bytes");
+  assert.equal(fs.readFileSync(sums, "utf8"), mergedSums);
+  // Verify sha256sum --ignore-missing validates the Linux ZIP against the merged manifest
+  if (!spawnSync("sha256sum", ["--version"], {stdio: "ignore"}).error) {
+    const out = execFileSync("sha256sum", ["--ignore-missing", "-c", "SHA256.txt"], {
+      cwd: dest, encoding: "utf8", stdio: "pipe",
+    });
+    assert.match(out, new RegExp(`Craft-Flow-${version.replaceAll(".", "\\.")}-Linux\\.zip: OK`));
+  }
+
+  // Refuse unrelated, wrong-version, or Windows-preview checksum manifests without overwriting
+  for (const bad of [
+    "separate product",
+    "c".repeat(64) + "  Craft-Flow-0.0.1-Mac.zip\n",
+    "d".repeat(64) + `  Craft-Flow-${version}-Windows-x64-preview.zip\n`,
+  ]) {
+    fs.writeFileSync(sums, bad);
+    assert.throws(() => pack(dest), /dedicated Linux output/);
+    assert.equal(fs.readFileSync(sums, "utf8"), bad);
+  }
   fs.writeFileSync(sums, expectedDigest);
 
   // Refuse private home path without overwriting previous ZIP

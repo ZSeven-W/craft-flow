@@ -3,7 +3,7 @@
 // npm run package:release -- --preview OUTPUT_DIR
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
@@ -62,7 +62,13 @@ try {
     }
   }
   const sums = join(tmp, "SHA256.txt");
-  writeFileSync(sums,files.map(f=>hash(readFileSync(f))+"  "+basename(f)+"\n").join(""));
+  const sumLines = files.map(f => hash(readFileSync(f)) + "  " + basename(f));
+  if (!preview) {
+    const linuxZip = join(dest, "Craft-Flow-" + version + "-Linux.zip");
+    const linuxStat = lstatSync(linuxZip, {throwIfNoEntry: false});
+    if (linuxStat?.isFile()) sumLines.push(hash(readFileSync(linuxZip)) + "  " + basename(linuxZip));
+  }
+  writeFileSync(sums, sumLines.join("\n") + "\n");
   for (const file of [...files,sums]) renameSync(file,join(dest,basename(file)));
   console.log((local ? "Local QA only " : "Prepared ")+tag+" in "+dest);
 } finally {
