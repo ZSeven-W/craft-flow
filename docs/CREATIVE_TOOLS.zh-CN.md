@@ -17,7 +17,7 @@
 
 ## 用 Lyria 4 给短片配乐 · 0.7.0
 
-**Flow Music 仍属实验功能。** Mac 默认使用 Chrome，也可在 Google Flow 面板选择 Ego-lite，在它的 **Craft Flow** 工作区只保留一个音乐对话。Windows 支持 Chrome 或 Edge。Linux 可按[安装指南](LINUX_QUICKSTART.md)连接 Chrome、Chromium 或 Edge。 点左侧 **配音乐**，在 **音轨工坊** 选择来源。
+Mac 默认使用 Chrome，也可在 Google Flow 面板选择 Ego-lite，在它的 **Craft Flow** 工作区只保留一个音乐对话。Windows 支持 Chrome 或 Edge。Linux 可按[安装指南](LINUX_QUICKSTART.md)连接 Chrome、Chromium 或 Edge。 点左侧 **配音乐**，在 **音轨工坊** 选择来源。
 
 ### Flow Music · 免 API Key
 
@@ -93,7 +93,7 @@ Mac 上已用 Chrome 在独立工程中完成一次生成和自动入轨。Ego-l
 | 材质字 | 用 API 把文字塑造成玻璃、陶土等材质。 | `create_form_fill` |
 | 改空间 | 用 API 分析和重绘房间，在本机平面图里调整家具布局。 | `blueprint_studio` |
 | 生视频 | 面板可选 Google Flow。聊天工具支持 Omni、已配置的 Veo 和 Kinetic，使用条件见上文。 | `generate_video` |
-| 配音乐 | Mac 正式版、Windows 和 Linux 预览版可在面板试用 Flow Music，也可通过 API 请求 Lyria 配乐或 Gemini 旁白。 | `generate_audio`（仅 API） |
+| 配音乐 | Mac 正式版、Windows 和 Linux 预览版可在面板使用 Flow Music，也可通过 API 请求 Lyria 配乐或 Gemini 旁白。 | `generate_audio`（仅 API） |
 | 剪成片 | 在本机裁剪镜头、混合配乐和旁白、把现有字幕压入画面，再导出成片。自动转写语音会调用 API。 | `build_scene_timeline`、`caption_video`、`export_project` |
 
 **工作流** 页另有 `list_workflows`、`run_flow_pack`、`create_flow_pack` 和 `manage_flow_packs`。`flow_browser_task` 专供内置浏览器实验模式接收明确发起的请求。使用普通 Chrome 连接时无需发起聊天任务。

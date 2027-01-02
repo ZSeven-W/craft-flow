@@ -17,7 +17,7 @@
 
 ## Score a clip with Lyria 4 · 0.7.0
 
-**Flow Music is experimental.** On Mac, use Chrome or select Ego-lite in the Google Flow panel and open one chat in its **Craft Flow** workspace. Windows supports Chrome and Edge. For Chrome, Chromium or Edge on Linux, follow the [Linux guide](LINUX_QUICKSTART.md). Select **Audio** in the sidebar and choose a source in **Audio Studio**.
+On Mac, use Chrome or select Ego-lite in the Google Flow panel and open one chat in its **Craft Flow** workspace. Windows supports Chrome and Edge. For Chrome, Chromium or Edge on Linux, follow the [Linux guide](LINUX_QUICKSTART.md). Select **Audio** in the sidebar and choose a source in **Audio Studio**.
 
 ### Flow Music without an API key
 
@@ -93,7 +93,7 @@ Chat and the side pane share a local project. Use `get_studio_state` to inspect 
 | Form Fill | Render letters in glass, clay or another material via API. | `create_form_fill` |
 | Blueprint | Analyze and redraw a room via API. Reposition furniture on the local floor plan. | `blueprint_studio` |
 | Video Studio | Use Google Flow in the panel. Chat offers Omni, configured Veo or Kinetic with the conditions above. | `generate_video` |
-| Audio Studio | Try Flow Music in the audio panel or request Lyria music or Gemini narration via API. | `generate_audio` (API only) |
+| Audio Studio | Use Flow Music in the audio panel or request Lyria music or Gemini narration via API. | `generate_audio` (API only) |
 | Scene Builder | Trim clips, mix voice and music, burn existing subtitles and export locally. Automatic speech transcription uses the API. | `build_scene_timeline`, `caption_video`, `export_project` |
 
 The **Flows** tab adds `list_workflows`, `run_flow_pack`, `create_flow_pack` and `manage_flow_packs`. The separate `flow_browser_task` tool handles explicit requests from the experimental built-in browser mode. The ordinary Chrome connection works without a chat task.

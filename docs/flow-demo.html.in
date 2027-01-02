@@ -75,7 +75,7 @@ footer{padding:23px 0 34px;border-top:1px solid var(--line);gap:8px;flex-wrap:wr
 <div>
 <details><summary>如何从旧版升级？</summary><p>从 0.3.6 或 0.4.x 预览版升级，请手动安装一次此页的正式版 ZIP。先保存工程，等待取回完成，再按上面的步骤备份并替换插件文件夹。保留工程和设置，在 Craft Flow 的 MCP 页面只重启 studio 服务。今后可在「设置 → 检查更新」获取正式版。</p></details>
 <details><summary>每次生成会扣多少积分？</summary><p>本页原图和视频是此前分别生成的作品，当时图片报价 0 积分，视频报价 8 积分。具体以你的账号和所选设置在官网显示的价格为准。查价不会提交生成。请先核对正在使用的 Google 账号。</p></details>
-<details><summary>还需要 API Key 吗？</summary><p>Google Flow 面板里的生图和生视频只用所选账号的 Flow 积分。实验性 Flow Music 配乐使用独立的音乐积分。自动拆层、Omni API 和 Lyria API 等功能需另行配置和计费。聊天工具 generate_video 不使用会员积分。</p></details>
+<details><summary>还需要 API Key 吗？</summary><p>Google Flow 面板里的生图和生视频只用所选账号的 Flow 积分。Flow Music 配乐使用独立的音乐积分。自动拆层、Omni API 和 Lyria API 等功能需另行配置和计费。聊天工具 generate_video 不使用会员积分。</p></details>
 <details><summary>两个 Gmail 怎么切换？</summary><p>在 Google Flow 面板点「切换账号」，选择能核实的账号。把不同账号的 Flow 项目各放在一个 Chrome 窗口里，保持项目标签页选中，之后就能直接在插件里切换。点「刷新列表」可更新账号。若记住的项目已关，点「在 Chrome 打开」，等插件重新核对账号。</p><p>没看到想用的账号？点「添加账号」，在 Chrome 中亲自切换或登录，打开目标项目的素材库，再点「连接当前项目」。切换后核对邮箱、项目和余额，重新查看所需积分。若有待取回作品，请先处理。切换不影响个人资料或独立计费的 API 设置。</p></details>
 <details><summary>为什么需要 Mac 辅助功能权限？</summary><p>这项系统权限允许 Antigravity 控制其他应用。Craft Flow 用它查看 Chrome 中 Flow 的「账号详情」、核对邮箱和积分、操作生成按钮并下载作品。也可以拒绝权限，手动把下载的作品拖入插件。登录验证由你完成，提交时提示词会发送给 Google Flow。</p></details>
 <details><summary>插件会记住哪些信息？</summary><p>本机会记住上次项目编号和网址中的账号数字路径，并为最多 10 个最近使用的账号保存邮箱摘要、打码邮箱和最近项目路径。待取回记录保留项目路径、状态和比对摘要。提交后 7 天内可查找作品，过期记录会在后续检查时尝试清理。这些记录不保存完整邮箱、余额、密码、Cookie 或提示词。</p><p>要忘记其他账号的项目，点「切换账号」→「忘记」→「确认忘记」。对当前连接，点「断开并忘记」。这不会退出 Google 或删除官网项目。Chrome 里仍打开的项目还可能出现在列表中。</p></details>

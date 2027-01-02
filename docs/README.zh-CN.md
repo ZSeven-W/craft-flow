@@ -50,7 +50,7 @@
 | 🧾 **先查价再确认，可恢复排队任务** | 点 **查看所需积分** 核对模型、比例和点数，再决定是否提交。提交后 30 分钟内可恢复检查，7 天内可尝试找回作品。找回时不会重新提交生成。 |
 | 👤 **多 Gmail 换号与草稿隔离** | 支持在面板里切换多个 Gmail 账号（本机仅以打码邮箱和摘要记住最近最多 10 个账号），换号自动隔离提示词草稿，避免串号误发。 |
 | 🧊 **4 层 RGBA 3D 拆层与可编辑 SVG** | 摆放图层、查看 3D 爆炸拆层、双击直改分层 SVG 矢量文字、裁剪时间线均可在本机完成。配置 Gemini API Key 或 Vertex AI 后还支持自动拆层和 8K 透明图层放大。 |
-| 🎵 **Lyria 4 / Flow Music 配乐与剪成片** | Mac 正式版、Windows 和 Linux 预览版均可试用免 Key 配乐。Mac 上已用 Chrome 实测 MP3 自动入轨，Windows 11 已验证从原对话取回已有歌曲。也可用单独计费的 Gemini API 生成 Lyria 4 配乐、修改指定片段。 |
+| 🎵 **Lyria 4 / Flow Music 配乐与剪成片** | Mac 正式版、Windows 和 Linux 预览版均可使用免 Key 配乐。Mac 上已用 Chrome 实测 MP3 自动入轨，Windows 11 已验证从原对话取回已有歌曲。也可用单独计费的 Gemini API 生成 Lyria 4 配乐、修改指定片段。 |
 | 🧩 **开放工作流广场与 SHA-256 审计** | 内置 13 套工作流可离线浏览，点「刷新社区」可获取 6 套在线示例。支持[另存、分享和复用模板](COMMUNITY_PLAZA.md)，导入时先预览，手动确认运行。外部脚本请审查源码后再授权。 |
 
 ## 0.7.0 新增三套内置工作流
@@ -181,7 +181,7 @@
 | 自动拆层、生成 SVG、Omni API、Lyria 3.5 配乐等 | 可在 **设置** 选择 Gemini API Key 或 Vertex AI，按对应服务单独计费。聊天工具 `generate_video` 不使用会员积分。 |
 | 摆放图层、修改 SVG 文字、剪辑已有素材 | 在本机处理。渲染和导出可能需要 FFmpeg 或 Python。 |
 
-**Lyria 4 · Flow Music 实验功能**　在 **配音乐 → 音轨工坊 → Flow Music** 连接已登录的 [Flow Music 对话](https://www.flowmusic.app/session)，核对草稿后确认发送一次。音乐积分独立结算，单次扣点未知，余额可能延迟更新。如果同一条回复里能识别出 2 至 4 首歌，可按标题和时长选一首导入，无需再次发送。只有一首匹配时，插件会尝试自动取回，时间线未配乐时自动加入。Mac 上已用 Chrome 实测一次生成、取回和自动入轨，Ego-lite 仍待全流程实测。Windows 11 已验证取回已有歌曲，新歌发送后自动入轨仍待实测。也可手动导入 MP3 或 WAV。详见[配乐指南](CREATIVE_TOOLS.zh-CN.md#lyria-4)。
+**Lyria 4 · Flow Music**　在 **配音乐 → 音轨工坊 → Flow Music** 连接已登录的 [Flow Music 对话](https://www.flowmusic.app/session)，核对草稿后确认发送一次。音乐积分独立结算，单次扣点未知，余额可能延迟更新。如果同一条回复里能识别出 2 至 4 首歌，可按标题和时长选一首导入，无需再次发送。只有一首匹配时，插件会尝试自动取回，时间线未配乐时自动加入。Mac 上已用 Chrome 实测一次生成、取回和自动入轨，Ego-lite 仍待全流程实测。Windows 11 已验证取回已有歌曲，新歌发送后自动入轨仍待实测。也可手动导入 MP3 或 WAV。详见[配乐指南](CREATIVE_TOOLS.zh-CN.md#lyria-4)。
 
 完整的 [12 个创作模块、13 套内置工作流和 6 套社区示例](CREATIVE_TOOLS.zh-CN.md) 与 [工作流开发指南](FLOW_PACK_AUTHORING.md) 包含依赖和费用说明。使用已有素材做本地运镜时，请为 Kinetic 提供首帧或可用图层，否则提示词可能触发图片 API。
 

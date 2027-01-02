@@ -136,7 +136,7 @@ downloaded file manually without submitting another generation.
 
 Call `open_studio({ mode: "audio", projectId })` for the intended project.
 
-- **Flow Music** is experimental and uses separate music credits without an API key. For an existing song, select the original chat
+- **Flow Music** uses separate music credits without an API key. For an existing song, select the original chat
   and choose **Find existing track**. Confirm the account, title and duration
   before importing. If a single reply has two to four identifiable tracks,
   ask the user to select one in Audio Studio. No new request is needed. Never call the app-only `studio_flow_music` from chat.

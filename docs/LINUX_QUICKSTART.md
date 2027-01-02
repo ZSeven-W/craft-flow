@@ -65,9 +65,9 @@ sudo apt install zenity ffmpeg python3-pil xdg-user-dirs
 2. Open one Flow project, select **All media** in Chats and connect it in Craft Flow. Check the image or video quote. Stop before confirming to avoid spending credits.
 
    打开一个 Flow 项目，在 Chats 中选择「所有媒体」，回到插件连接项目并查看图片或视频报价。只查价时请停在确认前，不消耗积分。
-3. For experimental music, use **Audio → Audio Studio → Flow Music** and open a [Flow Music session](https://www.flowmusic.app/session). Music uses separate credits and the cost per request may be unknown.
+3. For keyless music, use **Audio → Audio Studio → Flow Music** and open a [Flow Music session](https://www.flowmusic.app/session). Music uses separate credits and the cost per request may be unknown.
 
-   试用配乐请在「配音乐 → 音轨工坊 → Flow Music」打开音乐对话。音乐积分单独结算，发送前可能看不到单次费用。
+   使用配乐请在「配音乐 → 音轨工坊 → Flow Music」打开音乐对话。音乐积分单独结算，发送前可能看不到单次费用。
 
 If a single reply lists two to four identifiable tracks, choose one by title and duration in Audio Studio. If no choice appears, check the original chat before sending anything else.
 

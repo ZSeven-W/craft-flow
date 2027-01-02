@@ -79,3 +79,43 @@ test("Mac release labels and declared versions agree in the panel, server, insta
   }
   assert.equal(JSON.parse(read("package-lock.json")).packages[""].version,version);
 });
+
+test("Lyria 4 and Flow Music release copy has no stale experimental labels",()=>{
+  const stale=/Experimental Flow Music|Flow Music is experimental|Flow Music 是实验功能|Flow Music 仍属实验功能|The Mac integration is experimental|实验性 Flow Music|For experimental music|Flow Music 实验功能|试用(?:免 Key )?(?:配乐|Flow Music)|Try (?:keyless music|Flow Music)/i;
+  const targets=[
+    "plugin.json",
+    "skills/craft-flow/SKILL.md",
+    "README.md",
+    "docs/README.zh-CN.md",
+    "docs/CREATIVE_TOOLS.md",
+    "docs/CREATIVE_TOOLS.zh-CN.md",
+    "docs/FLOW_QUICKSTART.md",
+    "docs/LINUX_QUICKSTART.md",
+    "docs/flow-demo.html.in",
+  ];
+  for (const file of targets) {
+    assert.doesNotMatch(read(file).replace(/\s+/g," "), stale, file);
+  }
+  assert.match(read("plugin.json"), /Flow Music uses separate music credits/);
+  assert.match(read("skills/craft-flow/SKILL.md"), /uses separate music credits without an API key/);
+  assert.match(read("skills/craft-flow/SKILL.md"), /Never call the app-only `studio_flow_music` from chat/);
+  assert.match(read("README.md"), /\*\*Lyria 4 · Flow Music\*\*/);
+  assert.match(read("README.md"), /Use keyless music on Mac(?: and Linux|,? Linux)?,? or in the Windows (?:preview|and Linux previews)/);
+  assert.match(read("README.md"), /Music uses separate credits\. The cost per request is unknown/);
+  assert.match(read("README.md"), /If one reply contains two to four identifiable tracks/);
+  assert.match(read("README.md"), /Experimental Ego-lite support/);
+  assert.match(read("README.md"), /Windows 11, we tested importing an existing track/);
+  assert.match(read("docs/README.zh-CN.md"), /\*\*Lyria 4 · Flow Music\*\*/);
+  assert.match(read("docs/README.zh-CN.md"), /Mac(?:[、和]\s*Linux)?\s*正式版[、，]\s*Windows (?:和 Linux )?预览版均可使用免 Key 配乐/);
+  assert.match(read("docs/README.zh-CN.md"), /如果同一条回复里能识别出 2 至 4 首歌/);
+  assert.match(read("docs/CREATIVE_TOOLS.md"), /Use Flow Music in the audio panel/);
+  assert.match(read("docs/CREATIVE_TOOLS.md"), /Music credits are separate from image and video credits/);
+  assert.match(read("docs/CREATIVE_TOOLS.md"), /cost unknown/);
+  assert.match(read("docs/CREATIVE_TOOLS.zh-CN.md"), /可在面板使用 Flow Music/);
+  assert.match(read("docs/CREATIVE_TOOLS.zh-CN.md"), /音乐积分与图片、视频积分分开计算/);
+  assert.match(read("docs/FLOW_QUICKSTART.md"), /Send once · cost unknown/);
+  assert.match(read("docs/FLOW_QUICKSTART.md"), /发送一次 · 扣点未知/);
+  assert.match(read("docs/LINUX_QUICKSTART.md"), /For keyless music/);
+  assert.match(read("docs/LINUX_QUICKSTART.md"), /使用配乐/);
+  assert.match(read("docs/flow-demo.html.in"), /Flow Music 配乐使用独立的音乐积分/);
+});
