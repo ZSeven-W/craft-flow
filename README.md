@@ -16,8 +16,8 @@
 
 <p align="center">
   <a href="https://github.com/ZSeven-W/craft-flow/releases/download/v0.7.0/Craft-Flow-0.7.0-Mac.zip"><strong>Download Mac 0.7.0 stable ZIP</strong></a> &middot;
-  <a href="https://github.com/ZSeven-W/craft-flow/releases/tag/v0.7.0-windows-preview"><strong>Windows x64 0.7.0 unsigned preview</strong></a> &middot;
-  <a href="https://github.com/ZSeven-W/craft-flow/releases/tag/v0.7.0-linux-preview"><strong>Linux 0.7.0 preview</strong></a><br />
+  <a href="https://github.com/ZSeven-W/craft-flow/releases/download/v0.7.0/Craft-Flow-0.7.0-Linux.zip"><strong>Download Linux 0.7.0 stable ZIP</strong></a> &middot;
+  <a href="https://github.com/ZSeven-W/craft-flow/releases/tag/v0.7.0-windows-preview"><strong>Windows x64 0.7.0 unsigned preview</strong></a><br />
   <sub>New in 0.7.0 · <a href="docs/FLAGSHIP_WORKFLOWS.md">100 game icons, 24 stickers or an 8-second product video</a></sub><br />
   <a href="https://github.com/ZSeven-W/craft-flow/releases/download/v0.7.0/Craft-Flow-Mac.html">Offline Mac Demo</a> &middot;
   <a href="docs/CREATIVE_TOOLS.md">Creative Tools &amp; Gallery</a> &middot;
@@ -50,7 +50,7 @@ To create new images or videos with **Google Flow credits**, sign in to Flow in 
 | 🧾 **Check price first, recover safely** | Click **Check credits** to inspect the exact model, aspect ratio and credit quote before spending anything. Resume queued checks within 30 minutes or look for completed work for up to 7 days without resubmitting. |
 | 👤 **Multi-Gmail switching with isolated drafts** | Switch between Gmail accounts right inside the panel (remembers up to 10 recent accounts via masked address and hash). Each account keeps its own prompt draft. |
 | 🧊 **4-Layer RGBA 3D Explode &amp; Live SVG** | Arrange layers, inspect 3D exploded depth, double-click live `<text>` typography in layered SVGs, and trim timelines locally — or connect Gemini API / Vertex AI for automated extraction, 8K alpha upscale and AI edits. |
-| 🎵 **Lyria 4 &amp; Flow Music + Scene Builder** | Try keyless music on Mac or in the Windows and Linux previews. A Mac test with Chrome imported a new song into the timeline. On Windows 11, we tested importing an existing song. The separately billed Gemini API also supports Lyria 4 generation and segment edits. |
+| 🎵 **Lyria 4 &amp; Flow Music + Scene Builder** | Try keyless music on Mac and Linux, or in the Windows preview. Mac and Arch Linux (Wayland/KDE, Chrome CDP) tests imported a new song into the timeline. On Windows 11, we tested importing an existing song. The separately billed Gemini API also supports Lyria 4 generation and segment edits. |
 | 🧩 **Open Workflow Plaza &amp; SHA-256 Audit** | Browse 13 bundled packs offline. Choose **Refresh community** for 6 online examples. [Save and share workflows](docs/COMMUNITY_PLAZA.md) or preview a friend’s template before running it. Review external scripts before granting trust. |
 
 ## Three new workflows in 0.7.0
@@ -133,7 +133,7 @@ Use [Antigravity App 2.34.0 or later](https://antigravity.google/docs/mcp-apps/)
 | --- | --- | --- |
 | Mac | [Download 0.7.0 ZIP](https://github.com/ZSeven-W/craft-flow/releases/download/v0.7.0/Craft-Flow-0.7.0-Mac.zip) · [Setup and removal](docs/FLOW_QUICKSTART.md) | Connecting Chrome requires Accessibility access for Antigravity. The app can use its bundled Node.js. Chrome and Flow controls are recognized in English and Simplified Chinese, with initial support for Traditional Chinese. |
 | Windows x64 | [Download 0.7.0 preview ZIP](https://github.com/ZSeven-W/craft-flow/releases/download/v0.7.0-windows-preview/Craft-Flow-0.7.0-Windows-x64-preview.zip) · [Setup](docs/WINDOWS_QUICKSTART.md) · [Checklist](docs/WINDOWS_VERIFY.md) | Both helpers are unsigned. On Windows 11, the 0.5.1 plugin service submitted one image quoted at zero credits in a signed-in Chats project. It imported the image as a layer in about 52 seconds and reopened it after a service restart. First sign-in, paid generation and automatic return of newly generated videos and music still need device testing. If blocked, stop and keep security protections enabled. |
-| Linux | [Download 0.7.0 preview ZIP](https://github.com/ZSeven-W/craft-flow/releases/download/v0.7.0-linux-preview/Craft-Flow-0.7.0-Linux.zip) · [Setup](docs/LINUX_QUICKSTART.md) | Preview for Ubuntu and Arch Linux. Requires Node.js 22+ and Chrome, Chromium or Edge. On 0.5.9 or 0.5.10, install 0.7.0 manually once. Standard ZIP installs from 0.5.11 onward can use **Settings → Check for updates**. First sign-in, generation and automatic import still need live testing. |
+| Linux | [Download 0.7.0 ZIP](https://github.com/ZSeven-W/craft-flow/releases/download/v0.7.0/Craft-Flow-0.7.0-Linux.zip) · [Setup](docs/LINUX_QUICKSTART.md) | Stable release for Ubuntu and Arch Linux. Requires Node.js 22+ and Chrome, Chromium or Edge via native local CDP. On 0.5.9 or 0.5.10, install 0.7.0 manually once. Standard ZIP installs from 0.5.11 onward can use **Settings → Check for updates**. Flow Web and Flow Music sign-in, generation and hands-free auto-import are live-verified on Arch Linux (Wayland/KDE, Chrome CDP) and CI-verified on Ubuntu. |
 
 **Settings in 0.7.0** · Use the gear in the header to check for updates or copy diagnostics. The adjacent **API** or **Vertex AI** button opens the optional generation settings directly.
 
@@ -189,7 +189,7 @@ See [12 creative modules, 13 bundled workflows and 6 community examples](docs/CR
 
 ## Permissions and privacy
 
-- Craft Flow operates visible Flow controls in the browser. On Mac, Accessibility lets Antigravity control other apps. The Windows preview uses UI Automation. The Linux preview uses the Chrome DevTools Protocol (CDP) on localhost. You can also download originals yourself and drag them into the panel.
+- Craft Flow operates visible Flow controls in the browser. On Mac, Accessibility lets Antigravity control other apps. The Windows preview uses UI Automation. Linux uses the Chrome DevTools Protocol (CDP) on localhost. You can also download originals yourself and drag them into the panel.
 - Complete sign-in and verification on Google’s page. Craft Flow checks the displayed email and balance without reading passwords or cookies. Submission sends your prompt to Flow. Folder-based imports check new filenames for up to 60 seconds. Ego-lite receives downloads directly in the Craft Flow workspace.
 - The local list keeps a masked address, email hash and last project path for up to 10 recent accounts. Forget saved projects from the panel. Optional API keys saved in Settings go into a local configuration file. Keep it private and run only external scripts you trust.
 

@@ -2,13 +2,13 @@
 
 **Most users should install the prebuilt ZIP.** The panel needs [Antigravity App 2.34.0 or later](https://antigravity.google/docs/mcp-apps/). The desktop app can use its bundled Node runtime for these packages. The IDE and CLI alone do not display the interactive panel.
 
-**普通用户请优先选择预编译 ZIP。** 使用 Antigravity App 2.34.0 或更新版本，在面板里连接普通版 Chrome。Windows 也可直接使用 Microsoft Edge。Linux 预览版需要单独启用浏览器本地调试，详见下方指南。Mac 的实验性浏览器选项见下方安装说明。用 Google Flow 积分生图和生视频无需另装 Chrome 扩展、申请 OAuth 客户端或配置 API Key。Windows x64 仍处于真机测试阶段。
+**普通用户请优先选择预编译 ZIP。** 使用 Antigravity App 2.34.0 或更新版本，在面板里连接普通版 Chrome。Windows 也可直接使用 Microsoft Edge。Linux 正式版支持通过原生本机 CDP 连接 Chrome、Chromium 或 Edge，详见下方指南。Mac 的实验性浏览器选项见下方安装说明。用 Google Flow 积分生图和生视频无需另装 Chrome 扩展、申请 OAuth 客户端或配置 API Key。Windows x64 仍处于真机测试阶段。
 
 | Platform | Setup |
 | --- | --- |
 | [macOS 0.7.0](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.7.0) | [Mac 安装与使用 · Mac quick start](FLOW_QUICKSTART.md). The user must grant Antigravity Accessibility access to control Chrome. Manual import remains available without it. |
 | [Windows x64 preview 0.7.0](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.7.0-windows-preview) | [Windows 安装与使用 · Windows quick start](WINDOWS_QUICKSTART.md) and [device checks](WINDOWS_VERIFY.md). Use the Windows ZIP under a standard user account. Its native helpers are unsigned. On Windows 11, the 0.5.1 plugin service submitted one image quoted at zero credits in a signed-in Chats project. It imported the image as a layer in about 52 seconds and reopened it after a service restart. First sign-in, paid generation and automatic return of newly generated videos and music still need device testing. |
-| [Linux preview 0.7.0](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.7.0-linux-preview) | [Linux 安装与使用 · Linux quick start](LINUX_QUICKSTART.md). Use Node.js 22+ and Chrome, Chromium or Edge with local CDP. From 0.5.9 or 0.5.10, install 0.7.0 manually once. Standard ZIP installs from 0.5.11 onward can use **Settings → Check for updates**. |
+| [Linux 0.7.0](https://github.com/ZSeven-W/craft-flow/releases/tag/v0.7.0) | [Linux 安装与使用 · Linux quick start](LINUX_QUICKSTART.md). Download [`Craft-Flow-0.7.0-Linux.zip`](https://github.com/ZSeven-W/craft-flow/releases/download/v0.7.0/Craft-Flow-0.7.0-Linux.zip). Use Node.js 22+ and Chrome, Chromium or Edge with local CDP. From 0.5.9 or 0.5.10, install 0.7.0 manually once. Standard ZIP installs from 0.5.11 onward can use **Settings → Check for updates**. |
 
 Use the [release assets](https://github.com/ZSeven-W/craft-flow/releases) for the intended version and platform. Check the asset name and published checksum, when available. Skip the automatically generated source archives for a normal install. If the matching package is missing, report that and keep the current installation intact.
 
@@ -113,6 +113,6 @@ The stable Mac release contains the Mac ZIP, its offline demo and SHA256.txt. Pa
 
 The published Windows preview stays on its own release tag until hardware checks and distribution are resolved. Use Zig 0.15.2 to cross-compile the two x64 helpers from `native/windows` with `npm run build:windows`, then run `npm run package:windows -- .tmp/windows`. This produces a local preview for the current source version. Run the [Windows device checks](WINDOWS_VERIFY.md) on Windows before considering a stable build.
 
-## Build and verify a Linux preview
+## Build and verify a Linux release
 
-Run `npm ci`, `npm run build` and `npm run package:linux -- .tmp/linux` in a trusted checkout. Use `npm run package:linux -- --verify .tmp/linux/Craft-Flow-0.7.0-Linux.zip` to recheck the archive. Follow the [Linux quick start](LINUX_QUICKSTART.md) on the target desktop. Keep the debugging port on loopback. For upgrades, replace the old plugin directory as a unit and keep the backup outside the plugins directory.
+Run `npm ci`, `npm run build` and `npm run package:linux -- .tmp/linux` in a trusted checkout. Use `npm run package:linux -- --verify .tmp/linux/Craft-Flow-0.7.0-Linux.zip` to recheck the archive. When publishing Mac and Linux assets together under the shared `v0.7.0` tag, run `npm run package:linux -- .tmp/release` into the same release directory after `npm run package:release` (or merge the Linux line into `SHA256.txt`) so the single published `SHA256.txt` verifies both platforms for manual checksum checks and in-panel updates. Follow the [Linux quick start](LINUX_QUICKSTART.md) on the target desktop. Keep the debugging port on loopback. For upgrades, replace the old plugin directory as a unit and keep the backup outside the plugins directory.

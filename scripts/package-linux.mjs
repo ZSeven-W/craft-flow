@@ -96,15 +96,15 @@ function releaseBytes(name, source) {
     const manifest = JSON.parse(text);
     assert.equal(manifest.name, "craft-flow");
     assert.equal(manifest.version, version);
-    manifest.displayName = "Craft Flow (Linux Preview)";
-    manifest.description = "GNU/Linux preview (Ubuntu & Arch Linux) for Antigravity. Use Google Flow and Flow Music credits in Chrome, Chromium or Microsoft Edge via native local CDP on Wayland and X11. No browser extension or API key needed for this workflow. Independent plugin.";
+    manifest.displayName = "Craft Flow (Linux)";
+    manifest.description = "GNU/Linux (Ubuntu & Arch Linux) for Antigravity. Use Google Flow and Flow Music credits in Chrome, Chromium or Microsoft Edge via native local CDP on Wayland and X11. No browser extension or API key needed for this workflow. Independent plugin.";
     return Buffer.from(JSON.stringify(manifest, null, 2) + "\n");
   }
   if (name === "skills/craft-flow/SKILL.md") {
     const skill = text
       .replace(
         /## Google Flow membership[\s\S]*?(?=\*\*Sign in to Flow with Google\*\*)/,
-        "## Google Flow membership\n\nGNU/Linux preview (Ubuntu & Arch Linux). Open the Google Flow panel in Craft Flow. " +
+        "## Google Flow membership\n\nGNU/Linux (Ubuntu & Arch Linux). Open the Google Flow panel in Craft Flow. " +
         "Craft Flow uses native local Chrome DevTools Protocol (CDP) on Wayland and X11 with Google Chrome, Chromium, or Microsoft Edge (no browser extension or API key needed). " +
         "Sign in via Craft Flow's managed profile or enable chrome://inspect/#remote-debugging in your regular Chrome/Edge. " +
         "Leave sign-in, verification, welcome prompts, permissions, new project creation and spending to the user. " +
@@ -119,7 +119,7 @@ function releaseBytes(name, source) {
         "  Choose **Find existing track** to review the last song in the selected\n" +
         "  chat. If needed, download the track and choose **Import audio** for a local MP3 or WAV up to 64 MiB.\n" +
         "  Never call the app-only `studio_flow_music` from chat.\n");
-    assert.ok(skill.includes("GNU/Linux preview") && !/\bMac(?:OS)?\b/i.test(skill), "Review Linux skill instructions");
+    assert.ok(skill.includes("GNU/Linux (Ubuntu & Arch Linux)") && !/\bMac(?:OS)?\b/i.test(skill), "Review Linux skill instructions");
     return Buffer.from(skill);
   }
   return data;
@@ -137,7 +137,7 @@ function validateServer(folder, home) {
   const server = file("dist/server.cjs");
   assert.ok(Buffer.byteLength(ui) <= 10 * 1024 * 1024);
   assert.ok(
-    ui.includes("data-flow-linux-preview") && server.includes("DevToolsActivePort"),
+    ui.includes("data-flow-linux") && !ui.includes("data-flow-linux-preview") && server.includes("DevToolsActivePort"),
     "Rebuild the Linux CDP client and panel before packaging"
   );
   assert.ok(
@@ -236,16 +236,35 @@ if (verifyOnly) {
     verify(zip, expected);
     const manifest = path.join(dest, "SHA256.txt");
     const basename = path.basename(archive);
+    const allowedManifestAssets = new Set([
+      basename,
+      `Craft-Flow-${version}-Mac.zip`,
+      "Craft-Flow-Mac.html",
+      "Craft-Flow-Mecha-Sample.zip",
+    ]);
     const previous = fs.lstatSync(manifest, {throwIfNoEntry: false});
+    const preserved = [];
     if (previous) {
       assert.ok(
-        previous.isFile() && previous.size < 1024 &&
-        fs.readFileSync(manifest, "utf8").trimEnd().replace(/^[a-f0-9]{64}  /i, "") === basename,
-        "Use a dedicated Linux output folder with no unrelated checksum manifest"
+        previous.isFile() && previous.size > 0 && previous.size <= 8192,
+        "Use a dedicated Linux output folder or matching Craft Flow release checksum manifest"
       );
+      const seen = new Set();
+      const lines = fs.readFileSync(manifest, "utf8").split(/\r?\n/).filter(Boolean);
+      assert.ok(lines.length > 0, "Use a dedicated Linux output folder or matching Craft Flow release checksum manifest");
+      for (const line of lines) {
+        const match = /^([a-f0-9]{64})  (Craft-Flow-[A-Za-z0-9._-]+)$/.exec(line);
+        assert.ok(
+          match && allowedManifestAssets.has(match[2]) && !seen.has(match[2]),
+          "Use a dedicated Linux output folder with no unrelated checksum manifest"
+        );
+        seen.add(match[2]);
+        if (match[2] !== basename) preserved.push(line);
+      }
     }
+    const linuxLine = createHash("sha256").update(fs.readFileSync(zip)).digest("hex") + "  " + basename;
     const checks = path.join(tmp, "SHA256.txt");
-    fs.writeFileSync(checks, createHash("sha256").update(fs.readFileSync(zip)).digest("hex") + "  " + basename + "\n");
+    fs.writeFileSync(checks, [...preserved, linuxLine].join("\n") + "\n");
     fs.renameSync(zip, archive);
     fs.renameSync(checks, manifest);
   } finally {

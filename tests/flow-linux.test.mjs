@@ -239,7 +239,7 @@ test("Linux picks a POSIX download folder, rejects symlinks and unsafe paths, pr
   assert.deepEqual(output, ["/home/user/Downloads", validDir, "/home/user/Downloads"]);
 });
 
-test("Panel renders Linux Downloads, preview badge, and CDP guidance (not macOS Settings) when desktop is linux", async () => {
+test("Panel renders Linux Downloads, GA header, and CDP guidance (not macOS Settings) when desktop is linux", async () => {
   const {outputFiles} = buildSync({entryPoints: ["src/ui/flow-studio.ts"], bundle: true, write: false, format: "cjs"});
   const button = {dataset: {downloadAction: "linuxPickDownloads"}, isConnected: true};
   const sandbox = {module: {exports: {}}, window: {clearTimeout}, document: {
@@ -260,7 +260,8 @@ test("Panel renders Linux Downloads, preview badge, and CDP guidance (not macOS 
   });
   await panel.refresh();
   const connectedHtml = panel.modal("x");
-  assert.match(connectedHtml, /data-flow-linux-preview/);
+  assert.match(connectedHtml, /data-flow-linux/);
+  assert.doesNotMatch(connectedHtml, /data-flow-linux-preview|Linux preview|Linux 预览版/);
   assert.match(connectedHtml, /Linux Downloads/);
   assert.match(connectedHtml, /linuxPickDownloads/);
   assert.match(connectedHtml, /CDP/);

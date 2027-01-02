@@ -7,7 +7,7 @@
 | 想做什么 | 从哪里开始 | 怎样计费 |
 | --- | --- | --- |
 | 用自己的 Google Flow 积分生图、生视频 | 在 Craft Flow 点 **登录 Google Flow** 或 **Google Flow**，核对账号和项目，点 **查看所需积分**。 | 先看报价，再决定是否确认。积分由 Google Flow 结算。这条路径无需 API Key 或 Chrome 扩展。 |
-| 在 Mac 正式版、Windows 和 Linux 预览版用 [Flow Music](#lyria-4) 积分配乐 | **配音乐 → 音轨工坊 → Flow Music**。可连接浏览器中的音乐对话，或导入下载好的音轨。 | 音乐积分独立结算，余额可能延迟更新。 |
+| 在 Mac 和 Linux 正式版、Windows 预览版用 [Flow Music](#lyria-4) 积分配乐 | **配音乐 → 音轨工坊 → Flow Music**。可连接浏览器中的音乐对话，或导入下载好的音轨。 | 音乐积分独立结算，余额可能延迟更新。 |
 | 通过 API 拆层、生成 SVG、配乐、旁白或视频 | 在 **设置** 里选择 Gemini API Key 或 Vertex AI。使用前核对服务、项目和计费方式。 | 按对应服务单独计费。一次工作流可能发起多次请求。在 Flow 面板切换 Gmail 不会更改 API 设置。 |
 | 摆放图层、改 SVG 文案、剪辑已有素材 | 在编辑器或时间线打开现有文件。 | 这些操作在本机完成。渲染和导出可能需要下文列出的本机软件。 |
 
@@ -93,7 +93,7 @@ Mac 上已用 Chrome 在独立工程中完成一次生成和自动入轨。Ego-l
 | 材质字 | 用 API 把文字塑造成玻璃、陶土等材质。 | `create_form_fill` |
 | 改空间 | 用 API 分析和重绘房间，在本机平面图里调整家具布局。 | `blueprint_studio` |
 | 生视频 | 面板可选 Google Flow。聊天工具支持 Omni、已配置的 Veo 和 Kinetic，使用条件见上文。 | `generate_video` |
-| 配音乐 | Mac 正式版、Windows 和 Linux 预览版可在面板试用 Flow Music，也可通过 API 请求 Lyria 配乐或 Gemini 旁白。 | `generate_audio`（仅 API） |
+| 配音乐 | Mac 和 Linux 正式版、Windows 预览版可在面板试用 Flow Music，也可通过 API 请求 Lyria 配乐或 Gemini 旁白。 | `generate_audio`（仅 API） |
 | 剪成片 | 在本机裁剪镜头、混合配乐和旁白、把现有字幕压入画面，再导出成片。自动转写语音会调用 API。 | `build_scene_timeline`、`caption_video`、`export_project` |
 
 **工作流** 页另有 `list_workflows`、`run_flow_pack`、`create_flow_pack` 和 `manage_flow_packs`。`flow_browser_task` 专供内置浏览器实验模式接收明确发起的请求。使用普通 Chrome 连接时无需发起聊天任务。

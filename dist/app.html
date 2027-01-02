@@ -31761,7 +31761,7 @@ container holding the app. Specify either width or maxWidth, and either height o
       const disabled = pending2 || setup || browser.active() ? "disabled" : "";
       const header = `<div class="cf-modal cf-flow-panel" role="dialog" aria-modal="true" aria-labelledby="flow-title">
       <div class="cf-modal-head">
-        <h3 id="flow-title" class="cf-modal-title">Google Flow ${windows ? `<span class="cf-flow-badge" data-flow-windows-preview>${t("Windows \u9884\u89C8\u7248", "Windows preview")}</span>` : linux ? `<span class="cf-flow-badge" data-flow-linux-preview>${t("Linux \u9884\u89C8\u7248", "Linux preview")}</span>` : `<small>${t("\u4F1A\u5458\u79EF\u5206\u521B\u4F5C", "Create with credits")}</small>`}</h3>
+        <h3 id="flow-title" class="cf-modal-title">Google Flow ${windows ? `<span class="cf-flow-badge" data-flow-windows-preview>${t("Windows \u9884\u89C8\u7248", "Windows preview")}</span>` : linux ? `<small data-flow-linux>${t("\u4F1A\u5458\u79EF\u5206\u521B\u4F5C", "Create with credits")}</small>` : `<small>${t("\u4F1A\u5458\u79EF\u5206\u521B\u4F5C", "Create with credits")}</small>`}</h3>
         <button class="cf-icon-btn" id="btn-close-modal" aria-label="${t("\u5173\u95ED", "Close")}">${close2}</button>
       </div>`;
       if (tracking) return `${header}
