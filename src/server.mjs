@@ -913,7 +913,7 @@ function resolveActiveProject(projectId) {
     const p = loadProject(id);
     if (p) return p;
   }
-  throw new Error("Craft Flow 当前没有活跃工程，请先调用 open_studio 或任意生成工具。");
+  throw new Error("No active Craft Flow project. Call open_studio or a generation tool first.");
 }
 
 function listAllProjectIds() {
@@ -3127,7 +3127,7 @@ async function buildBootstrapPayload(preferredProjectId) {
 }
 
 function summarizeProjectMarkdown(project, svgManifest = null) {
-  if (!project) return "Craft Flow 当前没有活跃工程。";
+  if (!project) return "No active Craft Flow project.";
   const lines = [
     `## Craft Flow 工程状态 · ${project.title}`,
     `- 工程 ID：\`${project.id}\` | 模式：\`${project.mode}\`（${project.canvasWidth}×${project.canvasHeight}）`,
