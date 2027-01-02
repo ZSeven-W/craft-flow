@@ -8,7 +8,7 @@ export const controls = {
   one: /^[×x]\s*1$/i,
   details: /^(Account details|Información de la cuenta|Detalles de la cuenta|账号详情|帳號詳細資料|帳戶詳細資料)$/i,
   account: /^(Account settings|Configuración de la cuenta|Ajustes de la cuenta|账号设置|帳戶設定|帳號設定)$/i,
-  close: /^(Close account panel|Cerrar panel de la cuenta|关闭账号面板|關閉帳號面板|關閉帳戶面板|選擇帳戶面板)$/i,
+  close: /^(Close account panel|Cerrar (?:el )?panel de la cuenta|关闭账号面板|關閉帳號面板|關閉帳戶面板|選擇帳戶面板)$/i,
   switch: /^(Switch account|Cambiar de cuenta|切换账号|切換帳號|切換帳戶)$/i,
   family: /^(Select model family|Seleccionar familia de modelos|Seleccionar modelo|选择模型系列|选择模型|選擇模型系列|選擇模型|選取模型系列)$/i,
   download: /^(Download|Descargar|下载|下載)$/i,
@@ -22,7 +22,7 @@ export const controls = {
   aspect: /^(Aspect ratio|Relación de aspecto|宽高比|画幅|長寬比|寬高比|畫幅|顯示比例)[：:]/i,
   modes: /^(Image|Video|Imagen|Vídeo|图片|图像|视频|圖片|圖像|影片)$/i,
   videoName: /(?:video|vídeo|视频|影片)(?:内容|內容)?$/,
-  balance: /^(\d{1,3}(?:,\d{3})+|\d+)\s*(?:[个個點]\s*)?(?:Google Flow\s*(?:credits?|点数|點數|积分|積分|點)|créditos? de Google Flow)$/i,
+  balance: /^(\d{1,3}(?:[.,]\d{3})+|\d+)\s*(?:[个個點]\s*)?(?:Google Flow\s*(?:credits?|点数|點數|积分|積分|點)|(?:créditos?|puntos?)\s+de\s+Google Flow)$/i,
   imageMode: /^(Image|Imagen|图片|图像|圖片|圖像)$/i,
   videoMode: /^(Video|Vídeo|视频|影片)$/i,
 

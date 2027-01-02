@@ -433,7 +433,7 @@ export function buildFlowPageScript(payload) {
         if (r === "link") {
           if (C.switch.test(name)) switches.push(el);
           const m = C.balance.exec(name);
-          if (m) amounts.push(Number(m[1].replace(/,/g, "")));
+          if (m) amounts.push(Number(m[1].replace(/[.,]/g, "")));
         }
       }
       const account = {};
